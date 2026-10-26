@@ -1,8 +1,8 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { useState, useMemo } from "react";
+import { useState, useMemo, useEffect } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { ClipboardList, Check, X, Clock, FileText, Plus, Trash2, LogOut, AlertCircle } from "lucide-react";
+import { ClipboardList, Check, X, Clock, FileText, Plus, Trash2, LogOut, AlertCircle, Calendar } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/lib/auth-context";
 import { useMyDocente } from "@/lib/use-my-docente";
@@ -49,6 +49,29 @@ function AsistenciaPage() {
   const cursos = useCursosVisibles();
   const [cursoId, setCursoId] = useState<string>("");
   const [fecha, setFecha] = useState<string>(() => new Date().toISOString().slice(0, 10));
+
+  // Auto-seleccionar primer curso cuando esté disponible
+  useEffect(() => {
+    if (!cursoId && (cursos.data?.length ?? 0) > 0) {
+      setCursoId(cursos.data![0].id);
+    }
+  }, [cursoId, cursos.data]);
+
+  const { data: fechaReciente } = useQuery({
+    queryKey: ["asistencia-fecha-reciente", cursoId],
+    enabled: !!cursoId,
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from("asistencias")
+        .select("fecha")
+        .eq("curso_id", cursoId)
+        .order("fecha", { ascending: false })
+        .limit(1)
+        .maybeSingle();
+      if (error) return null;
+      return (data as { fecha: string } | null)?.fecha ?? null;
+    },
+  });
 
   const alumnosQ = useQuery({
     queryKey: ["alumnos", cursoId, fecha],
@@ -172,6 +195,25 @@ function AsistenciaPage() {
         <EmptyState icon={ClipboardList} title="Sin alumnos en este curso" description="Importa o agrega alumnos al curso desde Importar datos." />
       ) : (
         <>
+          {counts.sin > 0 && fechaReciente && fecha !== fechaReciente && (
+            <div className="mb-3 p-3 rounded-xl bg-blue-500/10 border border-blue-500/20 text-xs flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2 text-blue-400">
+              <div className="flex items-center gap-2">
+                <AlertCircle className="w-4 h-4 shrink-0 text-blue-400" />
+                <span>
+                  No hay marcas registradas para el {fecha}. La fecha con registros más reciente es el <strong>{fechaReciente}</strong>.
+                </span>
+              </div>
+              <Button
+                size="sm"
+                variant="outline"
+                className="h-7 text-xs border-blue-500/30 hover:bg-blue-500/20 text-blue-300"
+                onClick={() => setFecha(fechaReciente)}
+              >
+                Ver registros del {fechaReciente}
+              </Button>
+            </div>
+          )}
+
           <div className="flex flex-wrap gap-2 mb-3 text-xs">
             <Badge color="emerald" label={`Presentes ${counts.presente}`} />
             <Badge color="red" label={`Ausentes ${counts.ausente}`} />

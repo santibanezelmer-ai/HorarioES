@@ -1,5 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { useMemo, useState } from "react";
+import { useMemo, useState, useEffect } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import type { LucideIcon } from "lucide-react";
 import { AlertTriangle, BookOpen, CalendarCheck, GraduationCap, MessageSquare, RefreshCw, Target } from "lucide-react";
@@ -97,7 +97,35 @@ function MisResumenesPage() {
     },
   });
 
-  const cursosMine = cursos.filter((c) => cursoIds.includes(c.id));
+  const isDocenteOnly = roles.includes("docente") && roles.every((r) => r === "docente");
+  const cursosMine = useMemo(() => {
+    if (!isDocenteOnly || cursoIds.length === 0) return cursos;
+    return cursos.filter((c) => cursoIds.includes(c.id));
+  }, [isDocenteOnly, cursoIds, cursos]);
+
+  // Auto-seleccionar primer curso cuando esté disponible
+  useEffect(() => {
+    if (!cursoId && cursosMine.length > 0) {
+      setCursoId(cursosMine[0].id);
+    }
+  }, [cursoId, cursosMine]);
+
+  const { data: mesesConDatos = [] } = useQuery({
+    queryKey: ["meses-con-datos", cursoId, year],
+    enabled: !!cursoId,
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from("asistencias")
+        .select("fecha")
+        .eq("curso_id", cursoId)
+        .gte("fecha", `${year}-01-01`)
+        .lte("fecha", `${year}-12-31`);
+      if (error) return [];
+      const mSet = new Set((data ?? []).map((r) => parseInt(r.fecha.split("-")[1], 10) - 1));
+      return Array.from(mSet).sort((a, b) => a - b);
+    },
+  });
+
   const asigMine = asignaturas.filter((a) => asigIdsCurso.includes(a.id));
 
   const fmt = (d: Date) =>
@@ -481,6 +509,51 @@ function MisResumenesPage() {
           description="Elige uno de tus cursos para generar el resumen del mes." />
       ) : (
         <>
+          {stats.asistencia.total === 0 && mesesConDatos.length > 0 && (
+            <div className="mb-4 p-3 rounded-xl bg-blue-500/10 border border-blue-500/20 text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-blue-400">
+              <span className="text-muted-foreground">
+                No hay registros en <strong>{periodoLabel}</strong>. Este curso tiene asistencia en:
+              </span>
+              <div className="flex flex-wrap gap-1.5 items-center">
+                {mesesConDatos.map((mIdx) => (
+                  <Button
+                    key={mIdx}
+                    size="sm"
+                    variant="outline"
+                    className="h-6 text-xs px-2 border-blue-500/30 text-blue-300 hover:bg-blue-500/20"
+                    onClick={() => { setRango("mes"); setMonth(mIdx); }}
+                  >
+                    {MESES[mIdx]}
+                  </Button>
+                ))}
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  className="h-6 text-xs px-2"
+                  onClick={() => { setMonth(2); setRango("semestre"); }}
+                >
+                  1er Semestre
+                </Button>
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  className="h-6 text-xs px-2"
+                  onClick={() => { setMonth(9); setRango("semestre"); }}
+                >
+                  2do Semestre
+                </Button>
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  className="h-6 text-xs px-2"
+                  onClick={() => setRango("anio")}
+                >
+                  Año Completo
+                </Button>
+              </div>
+            </div>
+          )}
+
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 mb-4">
             <KPI icon={CalendarCheck} label={`Asistencia (${periodoLabel})`}
               value={`${stats.asistencia.pct.toFixed(1)}%`}
