@@ -58,35 +58,54 @@ export async function validateAndSetActiveColegioImpl(accessToken: string, slug:
     .from("user_roles").select("id")
     .eq("user_id", uid).eq("role", "superadmin").is("colegio_id", null).maybeSingle();
 
+  const userRes = await supabaseAdmin.auth.admin.getUserById(uid);
+  const email = userRes?.data?.user?.email?.toLowerCase().trim();
+
   if (!sa) {
     const { data: m } = await supabaseAdmin
       .from("user_roles").select("role")
       .eq("user_id", uid).eq("colegio_id", c.id);
     if (!m || m.length === 0) {
-      // Verificar si el usuario es un apoderado registrado por email en matriculas de este colegio
-      const userRes = await supabaseAdmin.auth.admin.getUserById(uid);
-      const email = userRes?.data?.user?.email?.toLowerCase().trim();
       let matched = false;
+      let matchedRole: "apoderado" | "docente" = "apoderado";
 
       if (email) {
-        const { data: matCheck } = await supabaseAdmin
-          .from("matriculas")
+        // 1. Verificar si el usuario corresponde a un docente registrado en este colegio
+        const { data: docCheck } = await supabaseAdmin
+          .from("docentes")
           .select("id")
           .eq("colegio_id", c.id)
-          .or(`apoderado_titular_email.ilike.${email},apoderado_suplente_email.ilike.${email}`)
+          .or(`invited_email.ilike.${email},ficha->>email.ilike.${email}`)
           .limit(1);
 
-        if (matCheck && matCheck.length > 0) {
+        if (docCheck && docCheck.length > 0) {
           matched = true;
+          matchedRole = "docente";
+          await supabaseAdmin
+            .from("docentes")
+            .update({ user_id: uid, invited_email: null } as never)
+            .eq("id", docCheck[0].id);
         } else {
-          const { data: alCheck } = await supabaseAdmin
-            .from("alumnos")
+          // 2. Verificar si es apoderado registrado por email en matriculas o alumnos
+          const { data: matCheck } = await supabaseAdmin
+            .from("matriculas")
             .select("id")
             .eq("colegio_id", c.id)
-            .ilike("apoderado", `%${email}%`)
+            .or(`apoderado_titular_email.ilike.${email},apoderado_suplente_email.ilike.${email}`)
             .limit(1);
-          if (alCheck && alCheck.length > 0) {
+
+          if (matCheck && matCheck.length > 0) {
             matched = true;
+          } else {
+            const { data: alCheck } = await supabaseAdmin
+              .from("alumnos")
+              .select("id")
+              .eq("colegio_id", c.id)
+              .ilike("apoderado", `%${email}%`)
+              .limit(1);
+            if (alCheck && alCheck.length > 0) {
+              matched = true;
+            }
           }
         }
       }
@@ -95,12 +114,28 @@ export async function validateAndSetActiveColegioImpl(accessToken: string, slug:
         await supabaseAdmin.from("user_roles").insert({
           user_id: uid,
           colegio_id: c.id,
-          role: "apoderado",
+          role: matchedRole,
         } as never);
       } else {
         throw new Error("No perteneces a este colegio");
       }
     }
+  }
+
+  // Asegurar que si el usuario tiene ficha de docente en este colegio quede vinculada con su user_id
+  if (email) {
+    await supabaseAdmin
+      .from("docentes")
+      .update({ user_id: uid, invited_email: null } as never)
+      .eq("colegio_id", c.id)
+      .ilike("invited_email", email);
+
+    await supabaseAdmin
+      .from("docentes")
+      .update({ user_id: uid } as never)
+      .eq("colegio_id", c.id)
+      .is("user_id", null)
+      .filter("ficha->>email", "ilike", email);
   }
 
   await supabaseAdmin.from("profiles").update({ colegio_id: c.id }).eq("user_id", uid);
@@ -366,6 +401,21 @@ export async function acceptInvitacionImpl(args: {
   await supabaseAdmin.from("profiles").update({ colegio_id: inv.colegio_id }).eq("user_id", userId);
   await supabaseAdmin.from("invitaciones").update({ accepted_at: new Date().toISOString() }).eq("id", inv.id);
 
+  if (inv.role === "docente") {
+    await supabaseAdmin
+      .from("docentes")
+      .update({ user_id: userId, invited_email: null } as never)
+      .eq("colegio_id", inv.colegio_id)
+      .ilike("invited_email", inv.email);
+
+    await supabaseAdmin
+      .from("docentes")
+      .update({ user_id: userId } as never)
+      .eq("colegio_id", inv.colegio_id)
+      .is("user_id", null)
+      .filter("ficha->>email", "ilike", inv.email);
+  }
+
   const { data: c } = await supabaseAdmin.from("colegios").select("slug").eq("id", inv.colegio_id).single();
   return { ok: true, slug: c!.slug };
 }
@@ -401,8 +451,14 @@ export async function linkPendingInvitationsImpl(accessToken: string) {
         .from("docentes")
         .update({ user_id: uid, invited_email: null } as never)
         .eq("colegio_id", inv.colegio_id)
-        .ilike("invited_email", email)
-        .is("user_id", null);
+        .ilike("invited_email", email);
+
+      await supabaseAdmin
+        .from("docentes")
+        .update({ user_id: uid } as never)
+        .eq("colegio_id", inv.colegio_id)
+        .is("user_id", null)
+        .filter("ficha->>email", "ilike", email);
     }
 
     await supabaseAdmin
@@ -417,6 +473,30 @@ export async function linkPendingInvitationsImpl(accessToken: string) {
       .eq("id", inv.id);
 
     linked.push({ colegio_id: inv.colegio_id, role: inv.role });
+  }
+
+  // Además, si el usuario tiene registros en docentes que coincidan con su email pero tengan user_id desactualizado o nulo
+  const { data: docMatches } = await supabaseAdmin
+    .from("docentes")
+    .select("id, colegio_id, user_id")
+    .or(`invited_email.ilike.${email},ficha->>email.ilike.${email}`);
+
+  for (const doc of docMatches ?? []) {
+    if (doc.user_id !== uid) {
+      await supabaseAdmin
+        .from("docentes")
+        .update({ user_id: uid, invited_email: null } as never)
+        .eq("id", doc.id);
+
+      await supabaseAdmin
+        .from("user_roles")
+        .upsert({ user_id: uid, colegio_id: doc.colegio_id, role: "docente" } as never, {
+          onConflict: "user_id,colegio_id,role",
+          ignoreDuplicates: true,
+        });
+
+      linked.push({ colegio_id: doc.colegio_id, role: "docente" });
+    }
   }
 
   return linked;

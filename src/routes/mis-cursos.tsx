@@ -7,7 +7,8 @@ import { useAuth } from "@/lib/auth-context";
 import { useMyDocente } from "@/lib/use-my-docente";
 import { PageHeader } from "@/components/PageHeader";
 import { EmptyState } from "@/components/EmptyState";
-import { GraduationCap, Star, Plus, Pencil, Trash2, ChevronDown, ChevronRight } from "lucide-react";
+import { GraduationCap, Star, Plus, Pencil, Trash2, ChevronDown, ChevronRight, RefreshCw } from "lucide-react";
+import { syncAndGetMyDocente } from "@/lib/docentes.functions";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -41,10 +42,32 @@ interface Alumno {
 
 
 function MisCursosPage() {
-  const { profile } = useAuth();
+  const { profile, session } = useAuth();
+  const qc = useQueryClient();
+  const [syncing, setSyncing] = useState(false);
   const colegioId = profile?.colegio_id;
   const { data: docente, isLoading } = useMyDocente();
   const [expanded, setExpanded] = useState<string | null>(null);
+
+  const handleSync = async () => {
+    if (!session?.access_token || !colegioId) return;
+    setSyncing(true);
+    try {
+      const res = await syncAndGetMyDocente({
+        data: { accessToken: session.access_token, colegioId },
+      });
+      if (res) {
+        toast.success(`Cuenta vinculada al docente ${res.nombre}`);
+        qc.invalidateQueries();
+      } else {
+        toast.info("No se encontró una ficha docente registrada con tu correo. Pide a un administrador que registre tu correo en la sección Docentes.");
+      }
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "Error al sincronizar");
+    } finally {
+      setSyncing(false);
+    }
+  };
 
   const { data: cursos = [] } = useQuery({
     queryKey: ["mis-cursos", colegioId, docente?.id],
@@ -63,7 +86,17 @@ function MisCursosPage() {
       <PageHeader title="Mis cursos" subtitle={`${cursos.length} curso(s) asignado(s)`} />
 
       {!isLoading && !docente && (
-        <EmptyState icon={GraduationCap} title="Cuenta no vinculada" description="Pide al administrador que vincule tu cuenta a tu ficha de docente." />
+        <EmptyState
+          icon={GraduationCap}
+          title="Cuenta no vinculada"
+          description="Pide al administrador que vincule tu cuenta a tu ficha de docente."
+          action={
+            <Button onClick={handleSync} disabled={syncing} className="gap-2">
+              <RefreshCw className={`w-4 h-4 ${syncing ? "animate-spin" : ""}`} />
+              {syncing ? "Sincronizando..." : "Sincronizar mi cuenta docente"}
+            </Button>
+          }
+        />
       )}
 
       {docente && cursos.length === 0 && (

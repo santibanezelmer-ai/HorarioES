@@ -1,13 +1,16 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useState } from "react";
 import { MiHorarioSemana } from "@/components/MiHorarioSemana";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/lib/auth-context";
 import { useMyDocente } from "@/lib/use-my-docente";
+import { syncAndGetMyDocente } from "@/lib/docentes.functions";
 import { PageHeader } from "@/components/PageHeader";
 import { EmptyState } from "@/components/EmptyState";
-import { CalendarCheck, ClipboardList, NotebookPen, BookOpen } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { CalendarCheck, ClipboardList, NotebookPen, BookOpen, RefreshCw } from "lucide-react";
 
 export const Route = createFileRoute("/mis-clases")({
   head: () => ({ meta: [{ title: "Mi horario — HorarioES" }] }),
@@ -24,10 +27,32 @@ function MisClasesPage() {
   const [tab, setTab] = useState<"hoy" | "semana">(
     typeof window !== "undefined" && window.location.search.includes("tab=semana") ? "semana" : "hoy",
   );
-  const { profile } = useAuth();
+  const { profile, session } = useAuth();
+  const qc = useQueryClient();
+  const [syncing, setSyncing] = useState(false);
   const colegioId = profile?.colegio_id;
   const { data: docente, isLoading: loadingDoc } = useMyDocente();
   const docenteId = docente?.id;
+
+  const handleSync = async () => {
+    if (!session?.access_token || !colegioId) return;
+    setSyncing(true);
+    try {
+      const res = await syncAndGetMyDocente({
+        data: { accessToken: session.access_token, colegioId },
+      });
+      if (res) {
+        toast.success(`Cuenta vinculada al docente ${res.nombre}`);
+        qc.invalidateQueries();
+      } else {
+        toast.info("No se encontró una ficha docente registrada con tu correo. Pide a un administrador que registre tu correo en la sección Docentes.");
+      }
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "Error al sincronizar");
+    } finally {
+      setSyncing(false);
+    }
+  };
   // 0 = Lunes en este sistema; getDay(): 0=Dom, 1=Lun ...
   const jsDay = new Date().getDay();
   const dia = jsDay === 0 ? 0 : jsDay - 1; // Domingo cae en lunes vista
@@ -116,6 +141,12 @@ function MisClasesPage() {
           icon={CalendarCheck}
           title="Tu cuenta aún no está vinculada a un docente"
           description="Pide a un administrador del colegio que vincule tu correo con tu ficha en la sección Docentes."
+          action={
+            <Button onClick={handleSync} disabled={syncing} className="gap-2">
+              <RefreshCw className={`w-4 h-4 ${syncing ? "animate-spin" : ""}`} />
+              {syncing ? "Sincronizando..." : "Sincronizar mi cuenta docente"}
+            </Button>
+          }
         />
       )}
 

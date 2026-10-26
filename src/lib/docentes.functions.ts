@@ -201,3 +201,100 @@ export const inviteDocentesBulk = createServerFn({ method: "POST" })
     return results;
   });
 
+const syncMyDocenteSchema = z.object({
+  accessToken: z.string().min(1),
+  colegioId: z.string().uuid(),
+});
+
+export const syncAndGetMyDocente = createServerFn({ method: "POST" })
+  .inputValidator((input: z.infer<typeof syncMyDocenteSchema>) => syncMyDocenteSchema.parse(input))
+  .handler(async ({ data }) => {
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const uid = await uidFromToken(data.accessToken);
+
+    // 1. Si ya está vinculado directamente por user_id
+    const { data: currentDoc } = await supabaseAdmin
+      .from("docentes")
+      .select("id, nombre, color")
+      .eq("colegio_id", data.colegioId)
+      .eq("user_id", uid)
+      .maybeSingle();
+
+    if (currentDoc) {
+      return currentDoc;
+    }
+
+    // 2. Obtener datos del usuario autenticado
+    const { data: userData } = await supabaseAdmin.auth.admin.getUserById(uid);
+    const email = userData?.user?.email?.trim().toLowerCase();
+    const meta = (userData?.user?.user_metadata ?? {}) as Record<string, unknown>;
+    const fullName = String(meta.full_name || meta.name || "").trim().toLowerCase();
+
+    let matchedDocId: string | null = null;
+
+    if (email) {
+      // Buscar por invited_email
+      const { data: byInvited } = await supabaseAdmin
+        .from("docentes")
+        .select("id")
+        .eq("colegio_id", data.colegioId)
+        .ilike("invited_email", email)
+        .maybeSingle();
+
+      if (byInvited) {
+        matchedDocId = byInvited.id;
+      } else {
+        // Buscar por ficha->email
+        const { data: byFicha } = await supabaseAdmin
+          .from("docentes")
+          .select("id")
+          .eq("colegio_id", data.colegioId)
+          .filter("ficha->>email", "ilike", email)
+          .maybeSingle();
+
+        if (byFicha) {
+          matchedDocId = byFicha.id;
+        }
+      }
+    }
+
+    // Si aún no hace match, intentar coincidencia por nombre completo si está disponible
+    if (!matchedDocId && fullName && fullName.length >= 3) {
+      const { data: byName } = await supabaseAdmin
+        .from("docentes")
+        .select("id, user_id")
+        .eq("colegio_id", data.colegioId)
+        .ilike("nombre", fullName)
+        .is("user_id", null);
+
+      if (byName && byName.length === 1) {
+        matchedDocId = byName[0].id;
+      }
+    }
+
+    if (matchedDocId) {
+      await supabaseAdmin
+        .from("docentes")
+        .update({ user_id: uid, invited_email: null } as never)
+        .eq("id", matchedDocId);
+
+      // Otorgar rol de docente si aún no lo tiene
+      await supabaseAdmin
+        .from("user_roles")
+        .upsert({ user_id: uid, colegio_id: data.colegioId, role: "docente" } as never, {
+          onConflict: "user_id,colegio_id,role",
+          ignoreDuplicates: true,
+        });
+
+      const { data: updatedDoc } = await supabaseAdmin
+        .from("docentes")
+        .select("id, nombre, color")
+        .eq("id", matchedDocId)
+        .single();
+
+      return updatedDoc;
+    }
+
+    return null;
+  });
+
