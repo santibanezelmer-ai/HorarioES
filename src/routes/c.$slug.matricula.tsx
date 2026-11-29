@@ -29,6 +29,7 @@ import {
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { getColegioBySlug } from "@/lib/tenant.functions";
+import { estadoPortalMatricula } from "@/lib/portal-matricula.functions";
 import { validateRut, formatRut, maskRut } from "@/lib/rut";
 import type { MatriculaEstado, Matricula } from "@/lib/matricula.types";
 
@@ -179,6 +180,21 @@ function PublicMatriculaPortal() {
   });
 
   const colegioId = colegio?.id;
+
+  // v7 (R1, B1): modo mantenimiento. Si el estado no se puede leer, R1 conserva el
+  // comportamiento anterior (muestra el formulario); R2 fallará cerrado.
+  const { data: estadoPortal } = useQuery({
+    queryKey: ["estado-portal-matricula", slug],
+    enabled: !!colegioId,
+    retry: false,
+    queryFn: async () => {
+      try {
+        return await estadoPortalMatricula({ data: { slug } });
+      } catch {
+        return null;
+      }
+    },
+  });
 
   // 2. Cargar período de matrícula activo del colegio
   const { data: periodoActivo } = useQuery({
@@ -449,6 +465,18 @@ function PublicMatriculaPortal() {
         >
           Ir al Inicio
         </Link>
+      </div>
+    );
+  }
+
+  if (estadoPortal?.modo === "mantenimiento") {
+    return (
+      <div className="min-h-screen bg-background flex flex-col items-center justify-center p-6 text-center">
+        <h1 className="text-2xl font-bold mb-2">{colegio.nombre}</h1>
+        <p className="text-sm text-muted-foreground max-w-md">
+          {estadoPortal.mensaje ||
+            "Las postulaciones en línea están temporalmente suspendidas. Contacta al establecimiento."}
+        </p>
       </div>
     );
   }

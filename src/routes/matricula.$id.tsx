@@ -28,6 +28,7 @@ import {
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/lib/auth-context";
+import { obtenerUrlDocumentoMatricula } from "@/lib/documentos-matricula.functions";
 import { PageHeader } from "@/components/PageHeader";
 import { printFit } from "@/lib/print";
 import type {
@@ -99,7 +100,7 @@ const ESTADO_BADGE: Record<
 function FichaMatriculaAdminPage() {
   const { id } = Route.useParams();
   const navigate = useNavigate();
-  const { user, profile } = useAuth();
+  const { user, profile, session } = useAuth();
   const colegioId = profile?.colegio_id;
   const queryClient = useQueryClient();
 
@@ -109,6 +110,29 @@ function FichaMatriculaAdminPage() {
   const [selectedCursoId, setSelectedCursoId] = useState("");
   const [isObservarModalOpen, setIsObservarModalOpen] = useState(false);
   const [motivoObservacion, setMotivoObservacion] = useState("");
+
+  // v7: los documentos se abren con una URL firmada de corta duración emitida por el servidor.
+  const abrirDocumento = async (documentoId: string) => {
+    const token = session?.access_token;
+    if (!token) {
+      toast.error("Tu sesión expiró. Vuelve a iniciar sesión.");
+      return;
+    }
+    // Se abre la pestaña antes del await para que el navegador no la bloquee.
+    const ventana = window.open("", "_blank");
+    if (ventana) ventana.opener = null;
+    try {
+      const r = await obtenerUrlDocumentoMatricula({ data: { accessToken: token, documentoId } });
+      if (r.sinVerificacion) {
+        toast.message("Documento sin verificación de integridad (registro antiguo).");
+      }
+      if (ventana) ventana.location.href = r.url;
+      else window.location.href = r.url;
+    } catch (e) {
+      ventana?.close();
+      toast.error(e instanceof Error ? e.message : "No fue posible abrir el documento");
+    }
+  };
 
   // Cargar registro de matrícula completo
   const {
@@ -248,7 +272,9 @@ function FichaMatriculaAdminPage() {
         updated_at: new Date().toISOString(),
       };
       if (observacion !== undefined) {
-        updates.observaciones_internas = observacion;
+        // v7 (D4): el motivo visible para el apoderado va en su propia columna;
+        // las notas internas de secretaría no se sobrescriben.
+        updates.motivo_observacion_publico = observacion;
       }
       const { error } = await supabase
         .from("matriculas")
@@ -325,6 +351,10 @@ function FichaMatriculaAdminPage() {
       </div>
     );
   }
+
+  // v7 (D4): motivo de observación visible para el apoderado (columna nueva de M1a)
+  const motivoPublico = (matricula as { motivo_observacion_publico?: string | null })
+    .motivo_observacion_publico;
 
   const badge = ESTADO_BADGE[matricula.estado] || ESTADO_BADGE.solicitada;
   const BadgeIcon = badge.icon;
@@ -749,6 +779,11 @@ function FichaMatriculaAdminPage() {
                           <div className="text-[11px] text-muted-foreground truncate max-w-[180px]">
                             {doc.nombre_archivo}
                           </div>
+                          {(doc as { sensible?: boolean }).sensible && (
+                            <span className="inline-block mt-1 text-[10px] font-bold px-1.5 py-0.5 rounded border text-rose-500 bg-rose-500/10 border-rose-500/30">
+                              Sensible
+                            </span>
+                          )}
                         </div>
                         <span
                           className={`text-[10px] font-bold px-2 py-0.5 rounded-full border capitalize ${docColors}`}
@@ -758,14 +793,13 @@ function FichaMatriculaAdminPage() {
                       </div>
 
                       <div className="flex items-center justify-between pt-1 border-t border-border/50">
-                        <a
-                          href={doc.archivo_url}
-                          target="_blank"
-                          rel="noopener noreferrer"
+                        <button
+                          type="button"
+                          onClick={() => abrirDocumento(doc.id)}
                           className="inline-flex items-center gap-1 text-[11px] text-primary hover:underline font-semibold"
                         >
                           <Download className="w-3.5 h-3.5" /> Ver / Descargar
-                        </a>
+                        </button>
 
                         <div className="flex items-center gap-1">
                           {doc.estado !== "aprobado" && (
@@ -814,6 +848,15 @@ function FichaMatriculaAdminPage() {
               <p className="text-xs text-foreground bg-surface-2/40 p-3 rounded-lg border border-border italic">
                 "{matricula.observaciones_apoderado}"
               </p>
+            </div>
+          )}
+
+          {motivoPublico && (
+            <div className="bg-orange-500/5 border border-orange-500/30 rounded-xl p-4 text-xs space-y-1">
+              <h4 className="font-bold text-orange-600 uppercase tracking-wider text-[11px]">
+                Motivo visible para el apoderado
+              </h4>
+              <p className="text-foreground">{motivoPublico}</p>
             </div>
           )}
 
