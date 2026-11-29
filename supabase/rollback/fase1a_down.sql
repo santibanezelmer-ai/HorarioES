@@ -21,11 +21,15 @@ drop function if exists public.encolar_borrado(text, uuid, text);
 drop function if exists public.seguimiento_publico(text, text, text, text, text);
 drop function if exists public.devolver_limite(text, interval);
 drop function if exists public.consumir_limite(text, integer, interval);
+drop function if exists public.consultar_estado_postulacion(text, text, text);
+drop function if exists public.fecha_iso_valida(text, date, date);
+drop function if exists public.normalizar_rut(text);
 drop table if exists public.cron_ejecuciones;
 drop table if exists public.matricula_storage_borrados;
 drop table if exists public.matricula_subidas_autorizadas;
 drop table if exists public.limite_contadores;
--- Se conservan: columnas, restricciones, triggers e índices de matricula_documentos,
+-- Se conservan: storage_colegio_id (la usa una restricción de matricula_documentos),
+-- los triggers y sus funciones, y las columnas, restricciones e índices de matricula_documentos,
 -- documento_accesos, portal_matricula_control y el índice único del código.
 commit;
 -- M1b: solo los límites del bucket se pueden revertir (nunca public):

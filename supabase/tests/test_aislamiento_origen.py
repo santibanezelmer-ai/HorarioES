@@ -119,5 +119,19 @@ for name in ['public.registrar_documento_postulacion','public.anular_subida_post
 print('== 6. Ninguna concesión a anon o authenticated sobre las funciones')
 check(not re.search(r'grant execute on function [^;]* to [^;]*\b(anon|authenticated|public)\b', src), 'sin GRANT EXECUTE a anon/authenticated/public')
 
+print('== 7. Cobertura de permisos y rollback')
+from pglast.ast import CreateTrigStmt
+trig = {'.'.join(n.sval for n in st.stmt.funcname) for st in parse_sql(src) if isinstance(st.stmt, CreateTrigStmt)}
+revocadas = set(re.findall(r"revoke all on function (public\.[a-z_]+\([^)]*\)) from", src))
+dropped = set(re.findall(r'drop function if exists (public\.[a-z_]+\([^)]*\))', down))
+CONSERVADAS = {'public.storage_colegio_id(text)'}   # la usa una restricción de matricula_documentos
+for name, f in sorted(funcs.items()):
+    if name in trig:
+        check(f['sig'] in revocadas, f"{f['sig']}: función de trigger con revoke explícito")
+        continue
+    check(f['sig'] in priv, f"{f['sig']}: en la lista de revoke/grant")
+    if f['sig'] not in CONSERVADAS:
+        check(f['sig'] in dropped, f"{f['sig']}: eliminada por el rollback")
+
 print('\nRESULTADO:', 'OK' if not fails else f'{len(fails)} FALLOS')
 sys.exit(1 if fails else 0)

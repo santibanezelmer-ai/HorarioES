@@ -1090,5 +1090,6 @@ begin
   end loop;
 end $$;
 revoke all on function public.clasificar_documento_matricula() from public, anon, authenticated;
+revoke all on function public.proteger_documento_matricula() from public, anon, authenticated;
 
 commit;
