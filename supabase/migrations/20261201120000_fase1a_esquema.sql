@@ -657,9 +657,9 @@ begin
                 when 'image/png' then 'png' when 'image/webp' then 'webp' else 'heic' end;
     v_ruta := v_colegio::text || '/entrantes/' || v_id::text || '.' || v_ext;
     insert into public.matricula_subidas_autorizadas
-      (id, colegio_id, matricula_id, tipo, ruta_subida, mime_esperado, tamano_declarado,
+      (id, colegio_id, matricula_id, origen, tipo, ruta_subida, mime_esperado, tamano_declarado,
        nombre_original, ticket_hash, expira_en)
-    values (v_id, v_colegio, v_mat, d->>'tipo', v_ruta, d->>'mime', (d->>'tamano')::bigint,
+    values (v_id, v_colegio, v_mat, 'postulacion_publica', d->>'tipo', v_ruta, d->>'mime', (d->>'tamano')::bigint,
             btrim(regexp_replace(d->>'nombre', '[[:cntrl:]]', '', 'g')),
             p_ticket_hash, now() + interval '2 hours');
     v_subidas := v_subidas || jsonb_build_object('tipo', d->>'tipo', 'ruta', v_ruta);
@@ -731,9 +731,11 @@ declare a record; v_final text;
 begin
   if coalesce(p_ticket_hash, '') !~ '^[0-9a-f]{64}$' then return; end if;
   if coalesce(p_slug, '') = '' then return; end if;
+  -- Solo autorizaciones del circuito público: nunca toca las de secretaría
   update public.matricula_subidas_autorizadas s
      set estado = 'expirada', motivo = 'vencida'
-   where s.ticket_hash = p_ticket_hash and s.estado = 'emitida' and s.expira_en <= now();
+   where s.ticket_hash = p_ticket_hash and s.origen = 'postulacion_publica'
+     and s.estado = 'emitida' and s.expira_en <= now();
   for a in
     select s.* from public.matricula_subidas_autorizadas s
       join public.matriculas m on m.id = s.matricula_id
@@ -790,16 +792,23 @@ end $$;
 --      no_encontrado NO anula: la reconciliación decide (el objeto puede estar en ruta_subida).
 -- v7: el servidor envía la identidad leída ANTES de descargar; si la identidad actual difiere,
 -- el archivo cambió entre la lectura y el registro: se marca 'revision' (sin borrar).
+-- Aislamiento de circuitos: p_origen es obligatorio y debe coincidir con el origen de la
+-- autorización. La confirmación pública pasa 'postulacion_publica', la de secretaría
+-- 'secretaria' y la reconciliación el origen que le devuelve reconciliar_reservas.
 -- Resultados: registrado | rechazado | revision | no_encontrado | sin_reserva
 create or replace function public.registrar_documento_postulacion(
-  p_autorizacion_id uuid, p_ticket_hash text, p_sha256 text, p_tamano bigint,
+  p_autorizacion_id uuid, p_ticket_hash text, p_origen text, p_sha256 text, p_tamano bigint,
   p_objeto_id uuid, p_objeto_version text, p_etag text)
 returns text
 language plpgsql volatile security invoker set search_path = '' as $$
 declare a record; o record; v_doc uuid;
 begin
+  if p_origen is null or p_origen not in ('postulacion_publica','secretaria') then
+    return 'sin_reserva';
+  end if;
   select s.* into a from public.matricula_subidas_autorizadas s
    where s.id = p_autorizacion_id and s.ticket_hash = p_ticket_hash
+     and s.origen = p_origen
    for update;
   if not found then return 'sin_reserva'; end if;
 
@@ -812,6 +821,19 @@ begin
     return 'sin_reserva';
   end if;
   if a.estado <> 'validando' then return 'sin_reserva'; end if;
+
+  -- Secretaría: el emisor debe conservar el rol en el colegio al momento del registro.
+  if a.origen = 'secretaria' and not exists (
+       select 1 from public.user_roles r
+        where r.user_id = a.emitida_por and r.colegio_id = a.colegio_id
+          and (r.role in ('admin','direccion','utp')
+               or (r.role = 'inspectoria' and not a.sensible_solicitado))) then
+    update public.matricula_subidas_autorizadas
+       set estado = 'anulada', motivo = 'rol_revocado' where id = a.id;
+    perform public.encolar_borrado(a.ruta_subida, a.id, 'rol_revocado');
+    perform public.encolar_borrado(a.ruta_final, a.id, 'rol_revocado');
+    return 'rechazado';
+  end if;
 
   select ob.id, ob.version, (ob.metadata->>'size')::bigint as size,
          ob.metadata->>'mimetype' as mime, ob.metadata->>'eTag' as etag
@@ -865,15 +887,18 @@ begin
 end $$;
 
 -- 12c. Anular (contenido inválido) y liberar (todavía no subido)
--- v7: exige el ticket; p_encolar_final = false cuando el destino estaba ocupado por un objeto ajeno
+-- v7: exige el ticket y el origen del circuito que llama (p_origen obligatorio);
+-- p_encolar_final = false cuando el destino estaba ocupado por un objeto ajeno
 create or replace function public.anular_subida_postulacion(
-  p_autorizacion_id uuid, p_ticket_hash text, p_motivo text, p_encolar_final boolean)
+  p_autorizacion_id uuid, p_ticket_hash text, p_origen text, p_motivo text, p_encolar_final boolean)
 returns void language plpgsql volatile security invoker set search_path = '' as $$
 declare a record;
 begin
+  if p_origen is null or p_origen not in ('postulacion_publica','secretaria') then return; end if;
   update public.matricula_subidas_autorizadas
      set estado = 'anulada', motivo = left(coalesce(p_motivo, 'anulada'), 60)
-   where id = p_autorizacion_id and ticket_hash = p_ticket_hash and estado = 'validando'
+   where id = p_autorizacion_id and ticket_hash = p_ticket_hash and origen = p_origen
+     and estado = 'validando'
   returning id, ruta_subida, ruta_final into a;
   if found then
     perform public.encolar_borrado(a.ruta_subida, a.id, 'anulada');
@@ -883,12 +908,15 @@ begin
   end if;
 end $$;
 
--- v7: exige el ticket y no libera si el objeto ya está en ruta_final (evita perderle el rastro)
-create or replace function public.liberar_subida_postulacion(p_autorizacion_id uuid, p_ticket_hash text)
+-- v7: exige el ticket y el origen del circuito que llama; no libera si el objeto ya está en
+-- ruta_final (evita perderle el rastro). Un p_origen nulo o desconocido no coincide con nada.
+create or replace function public.liberar_subida_postulacion(
+  p_autorizacion_id uuid, p_ticket_hash text, p_origen text)
 returns void language sql volatile security invoker set search_path = '' as $$
   update public.matricula_subidas_autorizadas s
      set estado = 'emitida', validando_desde = null, ruta_final = null
    where s.id = p_autorizacion_id and s.ticket_hash = p_ticket_hash
+     and p_origen in ('postulacion_publica','secretaria') and s.origen = p_origen
      and s.estado = 'validando' and s.expira_en > now()
      and not exists (select 1 from storage.objects o
                       where o.bucket_id = 'matriculas' and o.name = s.ruta_final)
@@ -1041,9 +1069,9 @@ begin
     'public.emitir_subida_secretaria(uuid, uuid, text, text, text, text, bigint, text, boolean)',
     'public.reservar_subidas_postulacion(text, text)',
     'public.reservar_subidas_secretaria(text, uuid)',
-    'public.registrar_documento_postulacion(uuid, text, text, bigint, uuid, text, text)',
-    'public.anular_subida_postulacion(uuid, text, text, boolean)',
-    'public.liberar_subida_postulacion(uuid, text)',
+    'public.registrar_documento_postulacion(uuid, text, text, text, bigint, uuid, text, text)',
+    'public.anular_subida_postulacion(uuid, text, text, text, boolean)',
+    'public.liberar_subida_postulacion(uuid, text, text)',
     'public.registrar_verificacion_contenido(uuid, text, uuid, text, text, uuid, text, text)',
     'public.bucket_matriculas_privado()',
     'public.iniciar_cron(text, uuid, interval)',
