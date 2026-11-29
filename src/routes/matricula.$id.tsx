@@ -29,6 +29,11 @@ import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/lib/auth-context";
 import { obtenerUrlDocumentoMatricula } from "@/lib/documentos-matricula.functions";
+import {
+  confirmarDocumentoSecretaria,
+  incorporarDocumentoSecretaria,
+} from "@/lib/secretaria-documentos.functions";
+import { MIMES_PERMITIDOS, TAMANO_MAXIMO_DOCUMENTO } from "@/lib/matricula-documentos.shared";
 import { PageHeader } from "@/components/PageHeader";
 import { printFit } from "@/lib/print";
 import type {
@@ -110,6 +115,68 @@ function FichaMatriculaAdminPage() {
   const [selectedCursoId, setSelectedCursoId] = useState("");
   const [isObservarModalOpen, setIsObservarModalOpen] = useState(false);
   const [motivoObservacion, setMotivoObservacion] = useState("");
+
+  // v7 (D16): secretaría adjunta documentos con autorización emitida por el servidor,
+  // token firmado de subida sin upsert y confirmación con ticket.
+  const [adjTipo, setAdjTipo] = useState<"nacimiento" | "notas" | "salud" | "otro">("otro");
+  const [adjSensible, setAdjSensible] = useState(false);
+  const [adjArchivo, setAdjArchivo] = useState<File | null>(null);
+  const [adjEnCurso, setAdjEnCurso] = useState(false);
+
+  const adjuntarDocumento = async () => {
+    const token = session?.access_token;
+    if (!token) {
+      toast.error("Tu sesión expiró. Vuelve a iniciar sesión.");
+      return;
+    }
+    if (!adjArchivo) return;
+    const mime = adjArchivo.type as (typeof MIMES_PERMITIDOS)[number];
+    if (!MIMES_PERMITIDOS.includes(mime)) {
+      toast.error("Formato no permitido. Usa PDF, JPEG, PNG, WebP o HEIC.");
+      return;
+    }
+    if (adjArchivo.size < 1 || adjArchivo.size > TAMANO_MAXIMO_DOCUMENTO) {
+      toast.error("El archivo debe pesar entre 1 byte y 10 MB.");
+      return;
+    }
+    setAdjEnCurso(true);
+    try {
+      const emitida = await incorporarDocumentoSecretaria({
+        data: {
+          accessToken: token,
+          matriculaId: id,
+          tipo: adjTipo,
+          mime,
+          tamano: adjArchivo.size,
+          nombre: adjArchivo.name.slice(0, 150),
+          sensible: adjSensible || adjTipo === "salud",
+        },
+      });
+      const subida = await supabase.storage
+        .from("matriculas")
+        .uploadToSignedUrl(emitida.ruta, emitida.token, adjArchivo, { contentType: mime });
+      if (subida.error) throw new Error("No fue posible subir el archivo");
+      const resultado = await confirmarDocumentoSecretaria({
+        data: { accessToken: token, ticket: emitida.ticket },
+      });
+      const estado = Object.values(resultado)[0];
+      if (!estado) {
+        toast.error("No fue posible confirmar el documento. Revisa tus permisos.");
+      } else if (estado === "registrado") {
+        toast.success("Documento incorporado");
+      } else if (estado === "rechazado") {
+        toast.error("El archivo no corresponde al formato o tamaño declarado");
+      } else {
+        toast.message("Documento recibido; se está verificando");
+      }
+      setAdjArchivo(null);
+      refetchDocs();
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "No fue posible adjuntar el documento");
+    } finally {
+      setAdjEnCurso(false);
+    }
+  };
 
   // v7: los documentos se abren con una URL firmada de corta duración emitida por el servidor.
   const abrirDocumento = async (documentoId: string) => {
@@ -751,6 +818,46 @@ function FichaMatriculaAdminPage() {
                 <FileCheck2 className="w-4 h-4 text-primary" />
                 Documentación ({documentos.length})
               </h3>
+            </div>
+
+            <div className="mb-3 p-3 bg-surface-2/50 border border-border rounded-lg space-y-2 text-xs">
+              <div className="font-semibold text-foreground">Adjuntar documento</div>
+              <div className="flex flex-wrap gap-2 items-center">
+                <select
+                  value={adjTipo}
+                  onChange={(e) => setAdjTipo(e.target.value as typeof adjTipo)}
+                  className="bg-surface border border-border rounded px-2 py-1"
+                  aria-label="Tipo de documento"
+                >
+                  <option value="nacimiento">Certificado de nacimiento</option>
+                  <option value="notas">Certificado de estudios / notas</option>
+                  <option value="salud">Informe de salud / PIE</option>
+                  <option value="otro">Otro documento</option>
+                </select>
+                <label className="inline-flex items-center gap-1">
+                  <input
+                    type="checkbox"
+                    checked={adjSensible || adjTipo === "salud"}
+                    disabled={adjTipo === "salud"}
+                    onChange={(e) => setAdjSensible(e.target.checked)}
+                  />
+                  Sensible
+                </label>
+              </div>
+              <input
+                type="file"
+                accept=".pdf,.jpg,.jpeg,.png,.webp,.heic,application/pdf,image/jpeg,image/png,image/webp,image/heic"
+                onChange={(e) => setAdjArchivo(e.target.files?.[0] ?? null)}
+                aria-label="Archivo"
+              />
+              <button
+                type="button"
+                disabled={!adjArchivo || adjEnCurso}
+                onClick={adjuntarDocumento}
+                className="px-3 py-1.5 bg-primary text-primary-foreground rounded font-semibold disabled:opacity-50"
+              >
+                {adjEnCurso ? "Subiendo…" : "Adjuntar"}
+              </button>
             </div>
 
             {documentos.length === 0 ? (
