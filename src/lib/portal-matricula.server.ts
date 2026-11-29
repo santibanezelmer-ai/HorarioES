@@ -7,6 +7,13 @@ import {
 export interface EstadoPortal {
   modo: "activo" | "mantenimiento";
   mensaje: string | null;
+  /**
+   * Si el formulario puede adjuntar documentos con la subida antigua (anónima, bucket público).
+   * Pasa a false en cuanto M1b deja privado el bucket y quita la subida anónima, sin desplegar
+   * nada más: el formulario oculta la subida y deriva los documentos a Secretaría hasta R2.
+   * null: no se pudo determinar.
+   */
+  documentosEnLinea: boolean | null;
 }
 
 /**
@@ -26,9 +33,13 @@ export async function estadoPortalMatriculaImpl(): Promise<EstadoPortal> {
     .eq("id", 1)
     .maybeSingle();
   if (error) throw new Error("No fue posible leer el estado del portal");
-  if (!data) return { modo: "mantenimiento", mensaje: null }; // sin fila: falla cerrado
+  // bucket_matriculas_privado (M1a): true cuando el bucket ya es privado (M1b aplicada).
+  const { data: privado, error: bErr } = await admin.rpc("bucket_matriculas_privado");
+  const documentosEnLinea = bErr || typeof privado !== "boolean" ? null : !privado;
+  if (!data) return { modo: "mantenimiento", mensaje: null, documentosEnLinea }; // sin fila: falla cerrado
   return {
     modo: data.modo === "activo" ? "activo" : "mantenimiento",
     mensaje: typeof data.mensaje === "string" ? data.mensaje : null,
+    documentosEnLinea,
   };
 }

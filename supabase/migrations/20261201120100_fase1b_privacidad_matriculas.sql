@@ -37,6 +37,51 @@ begin
   end if;
 end $$;
 
+-- 0b. Privilegios de service_role que necesitan los flujos autorizados -----------------------
+-- Las funciones de M1a son SECURITY INVOKER: se ejecutan con los privilegios de service_role.
+-- M1a no concede tablas a service_role explícitamente: en Supabase los recibe por los privilegios
+-- por defecto del esquema public. Si falta alguno, después de M1b la subida de secretaría, la
+-- confirmación o la descarga firmada fallarían con el bucket ya privado: M1b se detiene antes.
+do $$
+declare
+  r record;
+  v_falta text := '';
+begin
+  if not has_schema_privilege('service_role', 'storage', 'USAGE') then
+    v_falta := v_falta || ' USAGE(storage)';
+  end if;
+  for r in
+    select * from (values
+      ('storage.objects', 'SELECT'),
+      ('storage.buckets', 'SELECT'),
+      ('public.matricula_subidas_autorizadas', 'SELECT,INSERT,UPDATE'),
+      ('public.matricula_storage_borrados', 'SELECT,INSERT,UPDATE'),
+      ('public.limite_contadores', 'SELECT,INSERT,UPDATE'),
+      ('public.cron_ejecuciones', 'SELECT,INSERT,UPDATE'),
+      ('public.documento_accesos', 'SELECT,INSERT'),
+      ('public.portal_matricula_control', 'SELECT'),
+      ('public.matricula_documentos', 'SELECT,INSERT,UPDATE'),
+      ('public.matriculas', 'SELECT,INSERT'),
+      ('public.user_roles', 'SELECT'),
+      ('public.colegios', 'SELECT'),
+      ('public.cursos', 'SELECT'),
+      ('public.periodos_matricula', 'SELECT')) as t(tabla, privs)
+  loop
+    if to_regclass(r.tabla) is null then
+      v_falta := v_falta || ' ' || r.tabla || '(no existe)';
+    else
+      for i in 1 .. array_length(string_to_array(r.privs, ','), 1) loop
+        if not has_table_privilege('service_role', r.tabla, split_part(r.privs, ',', i)) then
+          v_falta := v_falta || ' ' || split_part(r.privs, ',', i) || '(' || r.tabla || ')';
+        end if;
+      end loop;
+    end if;
+  end loop;
+  if v_falta <> '' then
+    raise exception 'service_role no tiene los privilegios que usan los flujos autorizados:%. M1b no se ejecuta.', v_falta;
+  end if;
+end $$;
+
 -- 1. Bucket privado con límites ---------------------------------------------------------------
 update storage.buckets
    set public = false,
@@ -105,7 +150,7 @@ begin
 exception when others then
   return null;                                   -- UTF-8 inválido
 end $$;
-revoke all on function public.decodificar_porcentaje_url(text) from public, anon, authenticated;
+revoke all on function public.decodificar_porcentaje_url(text) from public, anon, authenticated, service_role;
 
 -- Ruta del bucket a la que corresponde una URL legada, o NULL si no se puede convertir con
 -- seguridad. Exige: prefijo exacto del bucket público del proyecto (V6), decodificación válida,
@@ -136,7 +181,7 @@ begin
   end if;
   return v_ruta;
 end $$;
-revoke all on function public.ruta_legada_valida(text, uuid, uuid, uuid) from public, anon, authenticated;
+revoke all on function public.ruta_legada_valida(text, uuid, uuid, uuid) from public, anon, authenticated, service_role;
 
 -- Registro de conversiones (permite revisar y, si hiciera falta, reconstruir la URL original)
 -- Sin clave foránea a propósito: el trigger BEFORE INSERT registra la conversión antes de que
@@ -191,7 +236,7 @@ begin
   end if;
   return new;
 end $$;
-revoke all on function public.normalizar_url_legada_documento() from public, anon, authenticated;
+revoke all on function public.normalizar_url_legada_documento() from public, anon, authenticated, service_role;
 drop trigger if exists normalizar_url_legada_documento on public.matricula_documentos;
 create trigger normalizar_url_legada_documento before insert on public.matricula_documentos
   for each row execute function public.normalizar_url_legada_documento();

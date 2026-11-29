@@ -14,7 +14,7 @@
 -- Reglas del envoltorio:
 --   - anon: sin EXECUTE.
 --   - authenticated: el usuario debe tener rol admin, direccion o utp en el colegio de la
---     matrícula, o ser superadmin. El revisor es SIEMPRE auth.uid(); si p_revisor_id viene y es
+--     matrícula, o ser superadmin (user_roles.role = 'superadmin' con colegio_id nulo). El revisor es SIEMPRE auth.uid(); si p_revisor_id viene y es
 --     distinto, se rechaza (no se puede falsificar).
 --   - service_role: se permite, pero exige p_revisor_id con rol válido en ese colegio.
 --   - La matrícula debe existir y estar en solicitada, en_revision u observada (con bloqueo de fila).
@@ -117,11 +117,14 @@ begin
     raise exception 'La matrícula no se puede aprobar en su estado actual (%)', v_estado using errcode = '22023';
   end if;
 
-  -- Rol del revisor en el colegio de la matrícula
-  if not (public.is_superadmin(v_revisor)
-          or exists (select 1 from public.user_roles r
-                      where r.user_id = v_revisor and r.colegio_id = v_colegio
-                        and r.role in ('admin', 'direccion', 'utp'))) then
+  -- Rol del revisor en el colegio de la matrícula, o superadmin de plataforma.
+  -- Superadmin = fila de user_roles con role 'superadmin' y colegio_id nulo, la misma regla que
+  -- aplica la aplicación (src/lib/tenant.server.ts, requireSuperadmin). No se usa
+  -- public.is_superadmin: su cuerpo no está en el repositorio y no se puede verificar.
+  if not exists (select 1 from public.user_roles r
+                  where r.user_id = v_revisor
+                    and ((r.colegio_id = v_colegio and r.role::text in ('admin', 'direccion', 'utp'))
+                         or (r.colegio_id is null and r.role::text = 'superadmin'))) then
     raise exception 'No autorizado para aprobar matrículas de este colegio' using errcode = '42501';
   end if;
 

@@ -15,6 +15,7 @@ M1B = (R / "migrations/20261201120100_fase1b_privacidad_matriculas.sql").read_te
 D1B = (R / "rollback/fase1b_down.sql").read_text()
 DAP = (R / "rollback/aprobar_matricula_down.sql").read_text()
 SRC = (R.parent / "src").rglob("*.ts*")
+SRC_TENANT = "tenant.server.ts\n" + (R.parent / "src/lib/tenant.server.ts").read_text()
 
 fails = []
 def check(c, m):
@@ -124,8 +125,8 @@ for name, f in list(f1b.items()) + list(fap.items()):
     check(any("search_path" in c and "''" in c for c in f["config"]), f"{name}: search_path vacío")
 for name in f1b:
     sig = name + "("
-    check(re.search(r"revoke all on function " + re.escape(name) + r"\([^)]*\) from public, anon, authenticated", M1B) is not None,
-          f"{name}: revoke a public, anon y authenticated")
+    check(re.search(r"revoke all on function " + re.escape(name) + r"\([^)]*\) from public, anon, authenticated, service_role;", M1B) is not None,
+          f"{name}: revoke a public, anon, authenticated y service_role (función interna)")
 
 print("== aprobar_matricula")
 w = fap["public.aprobar_matricula"]
@@ -139,10 +140,14 @@ for cond, txt in [("usuario autenticado", "if v_uid is null then raise exception
                   ("service_role exige revisor", "if p_revisor_id is null then raise exception"),
                   ("bloqueo de la matrícula", "for update"),
                   ("estado aprobable", "v_estado not in ('solicitada', 'en_revision', 'observada')"),
-                  ("rol en el colegio de la matrícula", "r.user_id = v_revisor and r.colegio_id = v_colegio and r.role in ('admin', 'direccion', 'utp')"),
+                  ("rol en el colegio de la matrícula", "r.colegio_id = v_colegio and r.role::text in ('admin', 'direccion', 'utp')"),
+                  ("superadmin = rol 'superadmin' sin colegio (regla de tenant.server.ts)", "r.colegio_id is null and r.role::text = 'superadmin'"),
                   ("curso del mismo colegio", "k.id = p_curso_id and k.colegio_id = v_colegio"),
                   ("llama al núcleo con el revisor validado", "public.aprobar_matricula_nucleo(p_matricula_id, p_curso_id, v_revisor)")]:
     check(txt in b, f"envoltorio valida {cond}")
+check("is_superadmin(" not in b, "no depende de public.is_superadmin (cuerpo no verificable en el repositorio)")
+check("tenant.server.ts" in SRC_TENANT and '.eq("role", "superadmin").is("colegio_id", null)' in SRC_TENANT,
+      "la aplicación define superadmin igual (role superadmin y colegio_id nulo)")
 # orden: todas las validaciones antes de la llamada al núcleo
 pos_nucleo = b.find("aprobar_matricula_nucleo(p_matricula_id")
 check(all(0 <= b.find(t) < pos_nucleo for t in ["v_uid is null", "for update", "v_estado not in", "k.colegio_id = v_colegio"]),

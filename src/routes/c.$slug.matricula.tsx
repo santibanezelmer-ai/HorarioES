@@ -298,6 +298,7 @@ function PublicMatriculaPortal() {
           estudiante_nombres: formData.estudiante_nombres,
           estudiante_apellidos: formData.estudiante_apellidos,
           codigo_seguimiento: "MAT-2026-OK",
+          documentosNoAdjuntados: 0,
         };
       }
 
@@ -377,10 +378,12 @@ function PublicMatriculaPortal() {
 
       if (insertError) throw insertError;
 
-      // 2. Subir archivos a Storage si fueron adjuntados
-      const uploadPromises: Promise<any>[] = [];
+      // 2. Subir archivos a Storage si fueron adjuntados.
+      // v7: tras M1b la subida anónima ya no existe (documentosEnLinea === false): no se intenta.
+      // Hasta R2 los documentos se entregan en Secretaría, que los incorpora con su propio flujo.
+      const uploadPromises: Promise<boolean>[] = [];
 
-      const uploadDoc = async (file: File, tipo: string) => {
+      const uploadDoc = async (file: File, tipo: string): Promise<boolean> => {
         const fileExt = file.name.split(".").pop();
         const filePath = `${colegioId}/${nuevaMatricula.id}/${Date.now()}_${tipo}.${fileExt}`;
 
@@ -388,46 +391,56 @@ function PublicMatriculaPortal() {
           .from("matriculas")
           .upload(filePath, file);
 
-        if (!uploadError) {
-          const { data: pubUrl } = supabase.storage
-            .from("matriculas")
-            .getPublicUrl(filePath);
+        if (uploadError) return false;
+        const { data: pubUrl } = supabase.storage
+          .from("matriculas")
+          .getPublicUrl(filePath);
 
-          await supabase.from("matricula_documentos").insert({
-            matricula_id: nuevaMatricula.id,
-            tipo_documento: tipo,
-            nombre_archivo: file.name,
-            archivo_url: pubUrl.publicUrl,
-            estado: "pendiente",
-          });
-        }
+        const { error: docError } = await supabase.from("matricula_documentos").insert({
+          matricula_id: nuevaMatricula.id,
+          tipo_documento: tipo,
+          nombre_archivo: file.name,
+          archivo_url: pubUrl.publicUrl,
+          estado: "pendiente",
+        });
+        return !docError;
       };
+      const subidaEnLinea = estadoPortal?.documentosEnLinea !== false;
 
-      if (filesToUpload.nacimiento) {
+      if (subidaEnLinea && filesToUpload.nacimiento) {
         uploadPromises.push(
           uploadDoc(filesToUpload.nacimiento, "Certificado de Nacimiento")
         );
       }
-      if (filesToUpload.notas) {
+      if (subidaEnLinea && filesToUpload.notas) {
         uploadPromises.push(
           uploadDoc(filesToUpload.notas, "Certificado de Estudios / Notas")
         );
       }
-      if (filesToUpload.salud) {
+      if (subidaEnLinea && filesToUpload.salud) {
         uploadPromises.push(
           uploadDoc(filesToUpload.salud, "Informe de Salud / PIE")
         );
       }
 
+      let documentosNoAdjuntados = 0;
       if (uploadPromises.length > 0) {
-        await Promise.allSettled(uploadPromises);
+        const resultados = await Promise.allSettled(uploadPromises);
+        documentosNoAdjuntados = resultados.filter(
+          (r) => r.status !== "fulfilled" || r.value !== true,
+        ).length;
       }
 
-      return nuevaMatricula;
+      return { ...nuevaMatricula, documentosNoAdjuntados };
     },
     onSuccess: (data) => {
       setSuccessMatricula(data);
       toast.success("¡Solicitud de matrícula enviada con éxito!");
+      if (data.documentosNoAdjuntados > 0) {
+        toast.warning(
+          "Algunos documentos no se pudieron adjuntar. Preséntalos directamente en Secretaría.",
+        );
+      }
     },
     onError: (err: any) => {
       toast.error(err.message || "Error al procesar la matrícula");
@@ -576,6 +589,14 @@ function PublicMatriculaPortal() {
                     fueron enviados exitosamente al equipo de secretaría de{" "}
                     {colegio.nombre}.
                   </p>
+                  {successMatricula.documentosNoAdjuntados > 0 && (
+                    <p className="text-xs font-semibold text-amber-600 max-w-md mx-auto">
+                      {successMatricula.documentosNoAdjuntados === 1
+                        ? "1 documento no se pudo adjuntar."
+                        : `${successMatricula.documentosNoAdjuntados} documentos no se pudieron adjuntar.`}{" "}
+                      Preséntalos directamente en Secretaría.
+                    </p>
+                  )}
                 </div>
 
                 {/* Código de Seguimiento */}
@@ -1366,91 +1387,98 @@ function PublicMatriculaPortal() {
                         </p>
                       </div>
 
-                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-                        {/* Doc 1: Nacimiento */}
-                        <div className="p-4 bg-surface-2/40 border border-border rounded-xl space-y-3">
-                          <div className="flex items-center gap-2 text-primary font-bold text-xs">
-                            <FileText className="w-4 h-4" />
-                            Cert. de Nacimiento
-                          </div>
-                          <p className="text-[11px] text-muted-foreground">
-                            Para Asignación Familiar o Matrícula (Registro Civil).
-                          </p>
-                          <label className="cursor-pointer block">
-                            <input
-                              type="file"
-                              accept=".pdf,image/*"
-                              className="hidden"
-                              onChange={(e) => {
-                                const f = e.target.files?.[0] || null;
-                                setFilesToUpload((prev) => ({ ...prev, nacimiento: f }));
-                              }}
-                            />
-                            <div className="w-full py-2 px-3 bg-surface border border-border rounded-lg text-[11px] font-semibold text-center hover:bg-surface-2 transition-colors flex items-center justify-center gap-1.5 truncate">
-                              <Upload className="w-3.5 h-3.5" />
-                              {filesToUpload.nacimiento
-                                ? filesToUpload.nacimiento.name
-                                : "Seleccionar archivo"}
-                            </div>
-                          </label>
+                      {estadoPortal?.documentosEnLinea === false ? (
+                        <div className="p-4 bg-amber-500/5 border border-amber-500/30 rounded-xl text-xs text-foreground">
+                          En este momento los documentos no se reciben en línea. Envía tu solicitud
+                          y presenta los certificados directamente en Secretaría.
                         </div>
+                      ) : (
+                        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                          {/* Doc 1: Nacimiento */}
+                          <div className="p-4 bg-surface-2/40 border border-border rounded-xl space-y-3">
+                            <div className="flex items-center gap-2 text-primary font-bold text-xs">
+                              <FileText className="w-4 h-4" />
+                              Cert. de Nacimiento
+                            </div>
+                            <p className="text-[11px] text-muted-foreground">
+                              Para Asignación Familiar o Matrícula (Registro Civil).
+                            </p>
+                            <label className="cursor-pointer block">
+                              <input
+                                type="file"
+                                accept=".pdf,image/*"
+                                className="hidden"
+                                onChange={(e) => {
+                                  const f = e.target.files?.[0] || null;
+                                  setFilesToUpload((prev) => ({ ...prev, nacimiento: f }));
+                                }}
+                              />
+                              <div className="w-full py-2 px-3 bg-surface border border-border rounded-lg text-[11px] font-semibold text-center hover:bg-surface-2 transition-colors flex items-center justify-center gap-1.5 truncate">
+                                <Upload className="w-3.5 h-3.5" />
+                                {filesToUpload.nacimiento
+                                  ? filesToUpload.nacimiento.name
+                                  : "Seleccionar archivo"}
+                              </div>
+                            </label>
+                          </div>
 
-                        {/* Doc 2: Notas */}
-                        <div className="p-4 bg-surface-2/40 border border-border rounded-xl space-y-3">
-                          <div className="flex items-center gap-2 text-primary font-bold text-xs">
-                            <FileText className="w-4 h-4" />
-                            Cert. de Estudios / Notas
-                          </div>
-                          <p className="text-[11px] text-muted-foreground">
-                            Certificado anual de notas o informe del colegio anterior.
-                          </p>
-                          <label className="cursor-pointer block">
-                            <input
-                              type="file"
-                              accept=".pdf,image/*"
-                              className="hidden"
-                              onChange={(e) => {
-                                const f = e.target.files?.[0] || null;
-                                setFilesToUpload((prev) => ({ ...prev, notas: f }));
-                              }}
-                            />
-                            <div className="w-full py-2 px-3 bg-surface border border-border rounded-lg text-[11px] font-semibold text-center hover:bg-surface-2 transition-colors flex items-center justify-center gap-1.5 truncate">
-                              <Upload className="w-3.5 h-3.5" />
-                              {filesToUpload.notas
-                                ? filesToUpload.notas.name
-                                : "Seleccionar archivo"}
+                          {/* Doc 2: Notas */}
+                          <div className="p-4 bg-surface-2/40 border border-border rounded-xl space-y-3">
+                            <div className="flex items-center gap-2 text-primary font-bold text-xs">
+                              <FileText className="w-4 h-4" />
+                              Cert. de Estudios / Notas
                             </div>
-                          </label>
-                        </div>
+                            <p className="text-[11px] text-muted-foreground">
+                              Certificado anual de notas o informe del colegio anterior.
+                            </p>
+                            <label className="cursor-pointer block">
+                              <input
+                                type="file"
+                                accept=".pdf,image/*"
+                                className="hidden"
+                                onChange={(e) => {
+                                  const f = e.target.files?.[0] || null;
+                                  setFilesToUpload((prev) => ({ ...prev, notas: f }));
+                                }}
+                              />
+                              <div className="w-full py-2 px-3 bg-surface border border-border rounded-lg text-[11px] font-semibold text-center hover:bg-surface-2 transition-colors flex items-center justify-center gap-1.5 truncate">
+                                <Upload className="w-3.5 h-3.5" />
+                                {filesToUpload.notas
+                                  ? filesToUpload.notas.name
+                                  : "Seleccionar archivo"}
+                              </div>
+                            </label>
+                          </div>
 
-                        {/* Doc 3: Salud / PIE */}
-                        <div className="p-4 bg-surface-2/40 border border-border rounded-xl space-y-3">
-                          <div className="flex items-center gap-2 text-primary font-bold text-xs">
-                            <FileText className="w-4 h-4" />
-                            Informe Médico / PIE
-                          </div>
-                          <p className="text-[11px] text-muted-foreground">
-                            Diagnóstico especialista o informe psicopedagógico (si aplica).
-                          </p>
-                          <label className="cursor-pointer block">
-                            <input
-                              type="file"
-                              accept=".pdf,image/*"
-                              className="hidden"
-                              onChange={(e) => {
-                                const f = e.target.files?.[0] || null;
-                                setFilesToUpload((prev) => ({ ...prev, salud: f }));
-                              }}
-                            />
-                            <div className="w-full py-2 px-3 bg-surface border border-border rounded-lg text-[11px] font-semibold text-center hover:bg-surface-2 transition-colors flex items-center justify-center gap-1.5 truncate">
-                              <Upload className="w-3.5 h-3.5" />
-                              {filesToUpload.salud
-                                ? filesToUpload.salud.name
-                                : "Seleccionar archivo"}
+                          {/* Doc 3: Salud / PIE */}
+                          <div className="p-4 bg-surface-2/40 border border-border rounded-xl space-y-3">
+                            <div className="flex items-center gap-2 text-primary font-bold text-xs">
+                              <FileText className="w-4 h-4" />
+                              Informe Médico / PIE
                             </div>
-                          </label>
+                            <p className="text-[11px] text-muted-foreground">
+                              Diagnóstico especialista o informe psicopedagógico (si aplica).
+                            </p>
+                            <label className="cursor-pointer block">
+                              <input
+                                type="file"
+                                accept=".pdf,image/*"
+                                className="hidden"
+                                onChange={(e) => {
+                                  const f = e.target.files?.[0] || null;
+                                  setFilesToUpload((prev) => ({ ...prev, salud: f }));
+                                }}
+                              />
+                              <div className="w-full py-2 px-3 bg-surface border border-border rounded-lg text-[11px] font-semibold text-center hover:bg-surface-2 transition-colors flex items-center justify-center gap-1.5 truncate">
+                                <Upload className="w-3.5 h-3.5" />
+                                {filesToUpload.salud
+                                  ? filesToUpload.salud.name
+                                  : "Seleccionar archivo"}
+                              </div>
+                            </label>
+                          </div>
                         </div>
-                      </div>
+                      )}
 
                       {/* Observaciones adicionales */}
                       <div>
