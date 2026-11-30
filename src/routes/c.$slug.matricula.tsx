@@ -30,8 +30,16 @@ import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { getColegioBySlug } from "@/lib/tenant.functions";
 import { estadoPortalMatricula } from "@/lib/portal-matricula.functions";
-import { validateRut, formatRut, maskRut } from "@/lib/rut";
-import type { MatriculaEstado, Matricula } from "@/lib/matricula.types";
+import { validateRut, formatRut } from "@/lib/rut";
+import type { MatriculaEstado } from "@/lib/matricula.types";
+import {
+  confirmarDocumentosPostulacion,
+  consultarSeguimientoPostulacion,
+  enviarPostulacion,
+} from "@/lib/matricula-publica.functions";
+import type { ResultadoDocumento, TipoDocumentoPublico } from "@/lib/matricula-publica.shared";
+import { MIMES_PERMITIDOS, TAMANO_MAXIMO_DOCUMENTO } from "@/lib/matricula-documentos.shared";
+import { firmaCoincide } from "@/lib/firma-archivos.shared";
 
 export const Route = createFileRoute("/c/$slug/matricula")({
   head: () => ({ meta: [{ title: "Portal de Matrícula — HorarioES" }] }),
@@ -100,13 +108,61 @@ const ESTADO_INFO: Record<
   },
 };
 
+// v7 (R2): mensajes para cada resultado de crear_postulacion_publica.
+const MENSAJE_ENVIO: Record<string, string> = {
+  documentos_no_disponibles:
+    "La recepción de documentos en línea no está disponible. Envía la solicitud sin adjuntos y preséntalos en Secretaría.",
+  documentos_invalidos: "Algún documento no es válido (tipo, formato o tamaño).",
+  colegio_no_disponible: "El establecimiento no está recibiendo postulaciones en línea.",
+  sin_periodo: "El período de matrícula no se encuentra habilitado en este establecimiento.",
+  curso_invalido: "El curso seleccionado no es válido.",
+  datos_invalidos: "Revisa los datos obligatorios, los RUT y la fecha de nacimiento.",
+  limitado: "Se alcanzó el máximo de envíos desde esta conexión. Intenta nuevamente en una hora.",
+};
+
+const NOMBRE_DOCUMENTO: Record<TipoDocumentoPublico, string> = {
+  nacimiento: "Certificado de nacimiento",
+  notas: "Certificado de estudios / notas",
+  salud: "Informe de salud / PIE",
+};
+
+const ESTADO_DOCUMENTO: Record<ResultadoDocumento, { texto: string; ok: boolean }> = {
+  registrado: { texto: "Recibido", ok: true },
+  pendiente: { texto: "Recibido, en verificación", ok: true },
+  revision: { texto: "Recibido, en revisión por el establecimiento", ok: true },
+  rechazado: {
+    texto: "No válido: el archivo no corresponde al formato o tamaño declarado",
+    ok: false,
+  },
+  no_subido: { texto: "No se pudo adjuntar", ok: false },
+};
+
+const ACCEPT_DOCUMENTOS = ".pdf,.jpg,.jpeg,.png,.webp,.heic," + MIMES_PERMITIDOS.join(",");
+
+/** Validación previa en el navegador (la definitiva la hace el servidor con el archivo completo). */
+async function validarArchivo(file: File): Promise<string | null> {
+  if (!(MIMES_PERMITIDOS as readonly string[]).includes(file.type)) {
+    return "Formato no permitido. Usa PDF, JPEG, PNG, WebP o HEIC.";
+  }
+  if (file.size < 1 || file.size > TAMANO_MAXIMO_DOCUMENTO) {
+    return "Cada archivo debe pesar como máximo 10 MB.";
+  }
+  const cabecera = new Uint8Array(await file.slice(0, 16).arrayBuffer());
+  if (!firmaCoincide(cabecera, file.type)) {
+    return "El contenido del archivo no corresponde a su formato.";
+  }
+  return null;
+}
+
 function PublicMatriculaPortal() {
   const { slug } = useParams({ from: "/c/$slug/matricula" });
   const [activeTab, setActiveTab] = useState<"formulario" | "seguimiento">("formulario");
 
   // Consulta de seguimiento
   const [trackingCodeInput, setTrackingCodeInput] = useState("");
-  const [searchTriggeredCode, setSearchTriggeredCode] = useState<string | null>(null);
+  const [trackingRutInput, setTrackingRutInput] = useState("");
+  // v7 (R2): el seguimiento exige código + RUT del estudiante (D1); n fuerza una nueva consulta.
+  const [consulta, setConsulta] = useState<{ codigo: string; rut: string; n: number } | null>(null);
 
   // Formulario multi-pasos (1 a 4)
   const [paso, setPaso] = useState<1 | 2 | 3 | 4>(1);
@@ -181,9 +237,8 @@ function PublicMatriculaPortal() {
 
   const colegioId = colegio?.id;
 
-  // v7 (R1, B1): modo mantenimiento. Si el estado no se puede leer, R1 conserva el
-  // comportamiento anterior (muestra el formulario); R2 fallará cerrado.
-  const { data: estadoPortal } = useQuery({
+  // v7 (R2, B1): modo mantenimiento. Si el estado no se puede leer, el portal falla cerrado.
+  const { data: estadoPortal, isFetched: estadoPortalLeido } = useQuery({
     queryKey: ["estado-portal-matricula", slug],
     enabled: !!colegioId,
     retry: false,
@@ -227,82 +282,27 @@ function PublicMatriculaPortal() {
     },
   });
 
-  // 4. Búsqueda de seguimiento por código o RUT
-  const { data: trackingResult, isLoading: loadingTracking, refetch: refetchTracking } = useQuery({
-    queryKey: ["tracking-matricula", searchTriggeredCode],
-    enabled: !!searchTriggeredCode,
-    queryFn: async () => {
-      const code = searchTriggeredCode!.trim();
-
-      // 1. Intentar consulta RPC protegida (sin exponer la tabla completa)
-      try {
-        const { data: rpcData, error: rpcError } = await supabase.rpc(
-          "consultar_seguimiento_matricula",
-          {
-            p_codigo: code,
-            p_rut: code,
-          }
-        );
-
-        if (!rpcError && rpcData) {
-          return {
-            id: rpcData.id,
-            codigo_seguimiento: rpcData.codigo_seguimiento,
-            estado: rpcData.estado,
-            numero_matricula: rpcData.numero_matricula,
-            estudiante_nombres: rpcData.estudiante_nombres,
-            estudiante_apellidos: rpcData.estudiante_apellidos,
-            estudiante_rut: rpcData.estudiante_rut,
-            cursos_postula: rpcData.curso_postula_nombre ? { nombre: rpcData.curso_postula_nombre } : null,
-            cursos_asignado: rpcData.curso_asignado_nombre ? { nombre: rpcData.curso_asignado_nombre } : null,
-            apoderado_titular_nombres: rpcData.apoderado_titular_nombre,
-            apoderado_titular_apellidos: "",
-            observaciones_internas: rpcData.observaciones_colegio,
-            created_at: rpcData.created_at,
-          } as any;
-        }
-      } catch (e) {
-        // Fallback si la función aún no fue creada
-      }
-
-      // 2. Consulta de respaldo con filtrado específico
-      let query = supabase
-        .from("matriculas")
-        .select(
-          `
-          *,
-          cursos_postula:cursos!matriculas_curso_postula_id_fkey(id, nombre),
-          cursos_asignado:cursos!matriculas_curso_asignado_id_fkey(id, nombre),
-          periodos_matricula:periodos_matricula(id, anio, nombre)
-        `
-        )
-        .or(`codigo_seguimiento.ilike.${code},estudiante_rut.eq.${code}`)
-        .order("created_at", { ascending: false })
-        .limit(1)
-        .maybeSingle();
-
-      const { data, error } = await query;
-      if (error) throw error;
-      return data as (Matricula & { [k: string]: any }) | null;
-    },
+  // 4. Seguimiento (R2): función de servidor con límites HMAC; responde solo datos mínimos.
+  const {
+    data: trackingRespuesta,
+    isLoading: loadingTracking,
+    isError: trackingError,
+  } = useQuery({
+    queryKey: ["tracking-matricula", slug, consulta?.codigo, consulta?.rut, consulta?.n],
+    enabled: !!consulta,
+    retry: false,
+    staleTime: 0,
+    queryFn: () =>
+      consultarSeguimientoPostulacion({
+        data: { slug, codigo: consulta!.codigo, rut: consulta!.rut },
+      }),
   });
+  const trackingResult = trackingRespuesta?.resultado === "ok" ? trackingRespuesta.datos : null;
 
-  // Mutación: Enviar solicitud de matrícula
+  // Mutación (R2): envío por función de servidor, subida con URL firmada y confirmación.
+  // El navegador no inserta en tablas ni sube a rutas propias: la base genera las rutas.
   const mutationSubmit = useMutation({
     mutationFn: async () => {
-      // Bloqueo silencioso de bots mediante honeypot
-      if (hpField.trim() !== "") {
-        console.warn("Spam bot request deflected");
-        return {
-          id: "bot",
-          estudiante_nombres: formData.estudiante_nombres,
-          estudiante_apellidos: formData.estudiante_apellidos,
-          codigo_seguimiento: "MAT-2026-OK",
-          documentosNoAdjuntados: 0,
-        };
-      }
-
-      if (!colegioId) throw new Error("Colegio no encontrado");
       if (!periodoActivo) {
         throw new Error(
           "El período de matrícula no se encuentra habilitado en este establecimiento actualmente."
@@ -314,146 +314,108 @@ function PublicMatriculaPortal() {
       if (!formData.apoderado_titular_nombres.trim() || !formData.apoderado_titular_telefono.trim()) {
         throw new Error("Por favor completa los datos de contacto del apoderado titular.");
       }
+      if (!validateRut(formData.apoderado_titular_rut)) {
+        throw new Error("El RUT del apoderado titular no es válido.");
+      }
 
-      // Formateo y limpieza de RUTs
-      const cleanRutEst = formData.estudiante_rut.trim()
-        ? formatRut(formData.estudiante_rut.trim())
-        : null;
-      const cleanRutApo = formatRut(formData.apoderado_titular_rut.trim());
-      const cleanRutSup = formData.apoderado_suplente_rut.trim()
-        ? formatRut(formData.apoderado_suplente_rut.trim())
-        : null;
+      // Documentos: validación previa (MIME, tamaño y firma de formato)
+      const adjuntos: Array<{ tipo: TipoDocumentoPublico; file: File }> = [];
+      for (const tipo of ["nacimiento", "notas", "salud"] as const) {
+        const file = filesToUpload[tipo];
+        if (!file) continue;
+        const problema = await validarArchivo(file);
+        if (problema) throw new Error(`${NOMBRE_DOCUMENTO[tipo]}: ${problema}`);
+        adjuntos.push({ tipo, file });
+      }
 
-      // 1. Insertar registro en matriculas
-      const insertData = {
-        colegio_id: colegioId,
-        periodo_id: periodoActivo.id,
-        curso_postula_id: formData.curso_postula_id || null,
-        estado: "solicitada" as MatriculaEstado,
+      const r = await enviarPostulacion({
+        data: {
+          slug,
+          hp: hpField,
+          datos: formData,
+          documentos: adjuntos.map(({ tipo, file }) => ({
+            tipo,
+            mime: file.type as (typeof MIMES_PERMITIDOS)[number],
+            tamano: file.size,
+            nombre: file.name.slice(0, 150) || "documento",
+          })),
+        },
+      });
+      if (r.resultado !== "ok") {
+        if (r.resultado === "mantenimiento") {
+          throw new Error(
+            ("mensaje" in r && r.mensaje) ||
+              "Las postulaciones en línea están temporalmente suspendidas. Contacta al establecimiento.",
+          );
+        }
+        throw new Error(MENSAJE_ENVIO[r.resultado] ?? "No fue posible enviar la solicitud.");
+      }
 
+      // Subida de cada documento a su URL firmada (sin upsert) y confirmación con el ticket
+      const documentos: Partial<Record<TipoDocumentoPublico, ResultadoDocumento>> = {};
+      for (const t of r.sin_firma) documentos[t] = "no_subido";
+      let subidos = 0;
+      for (const s of r.subidas) {
+        const file = adjuntos.find((a) => a.tipo === s.tipo)?.file;
+        if (!file) continue;
+        const up = await supabase.storage
+          .from("matriculas")
+          .uploadToSignedUrl(s.ruta, s.token, file, { contentType: file.type });
+        if (up.error) documentos[s.tipo] = "no_subido";
+        else subidos++;
+      }
+      if (r.ticket && subidos > 0) {
+        try {
+          const conf = await confirmarDocumentosPostulacion({ data: { slug, ticket: r.ticket } });
+          for (const [tipo, estado] of Object.entries(conf)) {
+            if (estado) documentos[tipo as TipoDocumentoPublico] = estado;
+          }
+        } catch {
+          // Sin respuesta: los archivos ya subidos los rescata el mantenimiento programado.
+        }
+        for (const s of r.subidas) documentos[s.tipo] ??= "pendiente";
+      }
+
+      return {
+        codigo_seguimiento: r.codigo_seguimiento,
         estudiante_nombres: formData.estudiante_nombres.trim(),
         estudiante_apellidos: formData.estudiante_apellidos.trim(),
-        estudiante_rut: cleanRutEst,
-        estudiante_fecha_nacimiento: formData.estudiante_fecha_nacimiento || null,
-        estudiante_genero: formData.estudiante_genero,
-        estudiante_nacionalidad: formData.estudiante_nacionalidad,
-        estudiante_direccion: formData.estudiante_direccion.trim() || null,
-        estudiante_comuna: formData.estudiante_comuna.trim() || null,
-        estudiante_region: formData.estudiante_region,
-        estudiante_vive_con: formData.estudiante_vive_con,
-
-        prevision_salud: formData.prevision_salud,
-        es_pie: formData.es_pie,
-        diagnostico_pie: formData.es_pie ? formData.diagnostico_pie.trim() || null : null,
-        alergias_enfermedades: formData.alergias_enfermedades.trim() || null,
-        medicamentos: formData.medicamentos.trim() || null,
-
-        apoderado_titular_nombres: formData.apoderado_titular_nombres.trim(),
-        apoderado_titular_apellidos: formData.apoderado_titular_apellidos.trim(),
-        apoderado_titular_rut: cleanRutApo,
-        apoderado_titular_parentesco: formData.apoderado_titular_parentesco,
-        apoderado_titular_telefono: formData.apoderado_titular_telefono.trim(),
-        apoderado_titular_email: formData.apoderado_titular_email.trim() || null,
-        apoderado_titular_direccion: formData.apoderado_titular_direccion.trim() || null,
-        apoderado_titular_nivel_estudios: formData.apoderado_titular_nivel_estudios,
-        apoderado_titular_ocupacion: formData.apoderado_titular_ocupacion.trim() || null,
-
-        apoderado_suplente_nombres: formData.apoderado_suplente_nombres.trim() || null,
-        apoderado_suplente_rut: cleanRutSup,
-        apoderado_suplente_telefono: formData.apoderado_suplente_telefono.trim() || null,
-        apoderado_suplente_parentesco: formData.apoderado_suplente_parentesco || null,
-        apoderado_suplente_email: formData.apoderado_suplente_email.trim() || null,
-
-        colegio_procedencia: formData.colegio_procedencia.trim() || null,
-        repite_grado: formData.repite_grado,
-        prioritario_preferente: formData.prioritario_preferente,
-        observaciones_apoderado: formData.observaciones_apoderado.trim() || null,
+        estudiante_rut: formData.estudiante_rut.trim(),
+        seguimiento_en_linea: r.seguimiento_en_linea,
+        documentos,
       };
-
-      const { data: nuevaMatricula, error: insertError } = await supabase
-        .from("matriculas")
-        .insert(insertData)
-        .select()
-        .single();
-
-      if (insertError) throw insertError;
-
-      // 2. Subir archivos a Storage si fueron adjuntados.
-      // v7: tras M1b la subida anónima ya no existe (documentosEnLinea === false): no se intenta.
-      // Hasta R2 los documentos se entregan en Secretaría, que los incorpora con su propio flujo.
-      const uploadPromises: Promise<boolean>[] = [];
-
-      const uploadDoc = async (file: File, tipo: string): Promise<boolean> => {
-        const fileExt = file.name.split(".").pop();
-        const filePath = `${colegioId}/${nuevaMatricula.id}/${Date.now()}_${tipo}.${fileExt}`;
-
-        const { error: uploadError } = await supabase.storage
-          .from("matriculas")
-          .upload(filePath, file);
-
-        if (uploadError) return false;
-        const { data: pubUrl } = supabase.storage
-          .from("matriculas")
-          .getPublicUrl(filePath);
-
-        const { error: docError } = await supabase.from("matricula_documentos").insert({
-          matricula_id: nuevaMatricula.id,
-          tipo_documento: tipo,
-          nombre_archivo: file.name,
-          archivo_url: pubUrl.publicUrl,
-          estado: "pendiente",
-        });
-        return !docError;
-      };
-      const subidaEnLinea = estadoPortal?.documentosEnLinea !== false;
-
-      if (subidaEnLinea && filesToUpload.nacimiento) {
-        uploadPromises.push(
-          uploadDoc(filesToUpload.nacimiento, "Certificado de Nacimiento")
-        );
-      }
-      if (subidaEnLinea && filesToUpload.notas) {
-        uploadPromises.push(
-          uploadDoc(filesToUpload.notas, "Certificado de Estudios / Notas")
-        );
-      }
-      if (subidaEnLinea && filesToUpload.salud) {
-        uploadPromises.push(
-          uploadDoc(filesToUpload.salud, "Informe de Salud / PIE")
-        );
-      }
-
-      let documentosNoAdjuntados = 0;
-      if (uploadPromises.length > 0) {
-        const resultados = await Promise.allSettled(uploadPromises);
-        documentosNoAdjuntados = resultados.filter(
-          (r) => r.status !== "fulfilled" || r.value !== true,
-        ).length;
-      }
-
-      return { ...nuevaMatricula, documentosNoAdjuntados };
     },
     onSuccess: (data) => {
       setSuccessMatricula(data);
       toast.success("¡Solicitud de matrícula enviada con éxito!");
-      if (data.documentosNoAdjuntados > 0) {
+      if (Object.values(data.documentos).some((e) => e && !ESTADO_DOCUMENTO[e].ok)) {
         toast.warning(
           "Algunos documentos no se pudieron adjuntar. Preséntalos directamente en Secretaría.",
         );
       }
     },
-    onError: (err: any) => {
-      toast.error(err.message || "Error al procesar la matrícula");
+    onError: (err: unknown) => {
+      const m = err instanceof Error ? err.message : "";
+      // Errores de validación del servidor (Zod) no se muestran en crudo
+      toast.error(
+        !m || m.trim().startsWith("[") || m.trim().startsWith("{")
+          ? "Revisa los datos del formulario e inténtalo nuevamente."
+          : m,
+      );
     },
   });
 
   const handleSearchTracking = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!trackingCodeInput.trim()) {
-      toast.error("Ingresa tu código de seguimiento o RUT");
+    if (!trackingCodeInput.trim() || !trackingRutInput.trim()) {
+      toast.error("Ingresa el código de seguimiento y el RUN del estudiante");
       return;
     }
-    setSearchTriggeredCode(trackingCodeInput.trim());
+    setConsulta({
+      codigo: trackingCodeInput.trim(),
+      rut: trackingRutInput.trim(),
+      n: Date.now(),
+    });
   };
 
   if (loadingColegio) {
@@ -478,6 +440,18 @@ function PublicMatriculaPortal() {
         >
           Ir al Inicio
         </Link>
+      </div>
+    );
+  }
+
+  if (estadoPortalLeido && !estadoPortal) {
+    return (
+      <div className="min-h-screen bg-background flex flex-col items-center justify-center p-6 text-center">
+        <h1 className="text-2xl font-bold mb-2">{colegio.nombre}</h1>
+        <p className="text-sm text-muted-foreground max-w-md">
+          El portal de matrícula no está disponible en este momento. Intenta más tarde o contacta al
+          establecimiento.
+        </p>
       </div>
     );
   }
@@ -583,21 +557,40 @@ function PublicMatriculaPortal() {
                   <p className="text-xs text-muted-foreground max-w-md mx-auto">
                     Los antecedentes de{" "}
                     <strong className="text-foreground">
-                      {successMatricula.estudiante_nombres}{" "}
-                      {successMatricula.estudiante_apellidos}
+                      {successMatricula.estudiante_nombres} {successMatricula.estudiante_apellidos}
                     </strong>{" "}
-                    fueron enviados exitosamente al equipo de secretaría de{" "}
-                    {colegio.nombre}.
+                    fueron enviados exitosamente al equipo de secretaría de {colegio.nombre}.
                   </p>
-                  {successMatricula.documentosNoAdjuntados > 0 && (
-                    <p className="text-xs font-semibold text-amber-600 max-w-md mx-auto">
-                      {successMatricula.documentosNoAdjuntados === 1
-                        ? "1 documento no se pudo adjuntar."
-                        : `${successMatricula.documentosNoAdjuntados} documentos no se pudieron adjuntar.`}{" "}
-                      Preséntalos directamente en Secretaría.
-                    </p>
-                  )}
                 </div>
+
+                {Object.keys(successMatricula.documentos ?? {}).length > 0 && (
+                  <ul className="max-w-md mx-auto text-left text-xs space-y-1.5">
+                    {(
+                      Object.entries(successMatricula.documentos) as Array<
+                        [TipoDocumentoPublico, ResultadoDocumento]
+                      >
+                    ).map(([tipo, estado]) => (
+                      <li
+                        key={tipo}
+                        className={`flex items-start gap-2 ${
+                          ESTADO_DOCUMENTO[estado].ok ? "text-foreground" : "text-amber-600"
+                        }`}
+                      >
+                        {ESTADO_DOCUMENTO[estado].ok ? (
+                          <CheckCircle2 className="w-4 h-4 text-emerald-500 shrink-0" />
+                        ) : (
+                          <AlertTriangle className="w-4 h-4 shrink-0" />
+                        )}
+                        <span>
+                          <strong>{NOMBRE_DOCUMENTO[tipo]}:</strong>{" "}
+                          {ESTADO_DOCUMENTO[estado].texto}
+                          {!ESTADO_DOCUMENTO[estado].ok &&
+                            ". Preséntalo directamente en Secretaría."}
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                )}
 
                 {/* Código de Seguimiento */}
                 <div className="bg-surface-2 border-2 border-dashed border-primary/40 rounded-xl p-5 max-w-sm mx-auto space-y-1.5">
@@ -608,20 +601,30 @@ function PublicMatriculaPortal() {
                     {successMatricula.codigo_seguimiento}
                   </div>
                   <p className="text-[11px] text-muted-foreground">
-                    Guarda este código para consultar el avance y confirmación de la matrícula.
+                    {successMatricula.seguimiento_en_linea
+                      ? "Guarda este código: junto con el RUN del estudiante te permite consultar el avance de la matrícula."
+                      : "Guarda este código. Como no indicaste el RUN del estudiante, el estado se consulta directamente en el establecimiento."}
                   </p>
                 </div>
 
                 <div className="flex flex-col sm:flex-row items-center justify-center gap-3 pt-2">
-                  <button
-                    onClick={() => {
-                      setSearchTriggeredCode(successMatricula.codigo_seguimiento);
-                      setActiveTab("seguimiento");
-                    }}
-                    className="w-full sm:w-auto px-5 py-2.5 bg-primary text-primary-foreground font-semibold rounded-lg text-xs shadow-md transition-all hover:bg-primary/90 flex items-center justify-center gap-2"
-                  >
-                    <Search className="w-4 h-4" /> Ver Estado en Vivo
-                  </button>
+                  {successMatricula.seguimiento_en_linea && (
+                    <button
+                      onClick={() => {
+                        setTrackingCodeInput(successMatricula.codigo_seguimiento);
+                        setTrackingRutInput(successMatricula.estudiante_rut);
+                        setConsulta({
+                          codigo: successMatricula.codigo_seguimiento,
+                          rut: successMatricula.estudiante_rut,
+                          n: Date.now(),
+                        });
+                        setActiveTab("seguimiento");
+                      }}
+                      className="w-full sm:w-auto px-5 py-2.5 bg-primary text-primary-foreground font-semibold rounded-lg text-xs shadow-md transition-all hover:bg-primary/90 flex items-center justify-center gap-2"
+                    >
+                      <Search className="w-4 h-4" /> Ver Estado en Vivo
+                    </button>
+                  )}
                   <button
                     onClick={() => window.print()}
                     className="w-full sm:w-auto px-5 py-2.5 bg-surface-2 hover:bg-surface-3 text-foreground font-semibold rounded-lg text-xs border border-border flex items-center justify-center gap-2"
@@ -1406,7 +1409,7 @@ function PublicMatriculaPortal() {
                             <label className="cursor-pointer block">
                               <input
                                 type="file"
-                                accept=".pdf,image/*"
+                                accept={ACCEPT_DOCUMENTOS}
                                 className="hidden"
                                 onChange={(e) => {
                                   const f = e.target.files?.[0] || null;
@@ -1434,7 +1437,7 @@ function PublicMatriculaPortal() {
                             <label className="cursor-pointer block">
                               <input
                                 type="file"
-                                accept=".pdf,image/*"
+                                accept={ACCEPT_DOCUMENTOS}
                                 className="hidden"
                                 onChange={(e) => {
                                   const f = e.target.files?.[0] || null;
@@ -1462,7 +1465,7 @@ function PublicMatriculaPortal() {
                             <label className="cursor-pointer block">
                               <input
                                 type="file"
-                                accept=".pdf,image/*"
+                                accept={ACCEPT_DOCUMENTOS}
                                 className="hidden"
                                 onChange={(e) => {
                                   const f = e.target.files?.[0] || null;
@@ -1563,27 +1566,43 @@ function PublicMatriculaPortal() {
                   Consultar Estado de Matrícula
                 </h2>
                 <p className="text-xs text-muted-foreground">
-                  Ingresa tu código de seguimiento (ej.{" "}
-                  <strong className="text-primary font-mono">MAT-2026-X8F2</strong>) o el RUN
-                  del estudiante para conocer el avance de la matrícula.
+                  Ingresa el código de seguimiento que recibiste al postular y el RUN del
+                  estudiante. Si la postulación se hizo sin RUN del estudiante, consulta
+                  directamente en el establecimiento.
                 </p>
               </div>
 
-              <form onSubmit={handleSearchTracking} className="flex gap-2">
-                <div className="relative flex-1">
+              <form
+                onSubmit={handleSearchTracking}
+                className="grid grid-cols-1 sm:grid-cols-[1fr_1fr_auto] gap-2"
+              >
+                <div className="relative">
                   <Search className="w-4 h-4 text-muted-foreground absolute left-3.5 top-1/2 -translate-y-1/2" />
                   <input
                     type="text"
-                    placeholder="Código de seguimiento (MAT-2026-...) o RUN del alumno"
+                    placeholder="Código de seguimiento"
+                    aria-label="Código de seguimiento"
+                    maxLength={40}
+                    autoComplete="off"
                     value={trackingCodeInput}
                     onChange={(e) => setTrackingCodeInput(e.target.value)}
                     className="w-full bg-surface-2 border border-border rounded-xl pl-10 pr-4 py-2.5 text-xs text-foreground focus:outline-none focus:ring-1 focus:ring-primary font-medium"
                   />
                 </div>
+                <input
+                  type="text"
+                  placeholder="RUN del estudiante (12.345.678-9)"
+                  aria-label="RUN del estudiante"
+                  maxLength={20}
+                  autoComplete="off"
+                  value={trackingRutInput}
+                  onChange={(e) => setTrackingRutInput(e.target.value)}
+                  className="w-full bg-surface-2 border border-border rounded-xl px-4 py-2.5 text-xs text-foreground focus:outline-none focus:ring-1 focus:ring-primary font-medium"
+                />
                 <button
                   type="submit"
                   disabled={loadingTracking}
-                  className="px-5 py-2.5 bg-primary text-primary-foreground font-semibold rounded-xl text-xs shadow-md transition-all hover:bg-primary/90 flex items-center gap-1.5"
+                  className="px-5 py-2.5 bg-primary text-primary-foreground font-semibold rounded-xl text-xs shadow-md transition-all hover:bg-primary/90 flex items-center justify-center gap-1.5"
                 >
                   {loadingTracking ? "Buscando…" : "Consultar"}
                 </button>
@@ -1591,31 +1610,50 @@ function PublicMatriculaPortal() {
             </div>
 
             {/* Resultado de la Búsqueda */}
-            {searchTriggeredCode && (
+            {consulta && (
               <div>
                 {loadingTracking ? (
                   <div className="text-center py-12 text-xs text-muted-foreground">
                     Consultando registros oficiales…
                   </div>
+                ) : trackingError ? (
+                  <div className="bg-surface border border-border rounded-2xl p-8 text-center space-y-2">
+                    <AlertTriangle className="w-10 h-10 text-amber-500 mx-auto mb-2" />
+                    <h3 className="text-base font-bold text-foreground">
+                      El servicio de consulta no está disponible
+                    </h3>
+                    <p className="text-xs text-muted-foreground max-w-sm mx-auto">
+                      Intenta nuevamente en unos minutos o consulta directamente en el
+                      establecimiento.
+                    </p>
+                  </div>
+                ) : trackingRespuesta?.resultado === "limitado" ? (
+                  <div className="bg-surface border border-border rounded-2xl p-8 text-center space-y-2">
+                    <Clock className="w-10 h-10 text-amber-500 mx-auto mb-2" />
+                    <h3 className="text-base font-bold text-foreground">Demasiados intentos</h3>
+                    <p className="text-xs text-muted-foreground max-w-sm mx-auto">
+                      Por seguridad, la consulta está pausada temporalmente. Intenta más tarde.
+                    </p>
+                  </div>
                 ) : !trackingResult ? (
                   <div className="bg-surface border border-border rounded-2xl p-8 text-center space-y-2">
                     <AlertTriangle className="w-10 h-10 text-amber-500 mx-auto mb-2" />
                     <h3 className="text-base font-bold text-foreground">
-                      No encontramos registros con este código
+                      No encontramos una postulación con esos datos
                     </h3>
                     <p className="text-xs text-muted-foreground max-w-sm mx-auto">
-                      Verifica que el código{" "}
-                      <span className="font-mono font-bold text-foreground">
-                        {searchTriggeredCode}
-                      </span>{" "}
-                      esté escrito correctamente o consulta directamente en el establecimiento.
+                      Verifica el código y el RUN del estudiante, o consulta directamente en el
+                      establecimiento.
                     </p>
                   </div>
                 ) : (
                   (() => {
                     const info =
-                      ESTADO_INFO[trackingResult.estado as MatriculaEstado] || ESTADO_INFO.solicitada;
+                      ESTADO_INFO[trackingResult.estado as MatriculaEstado] ||
+                      ESTADO_INFO.solicitada;
                     const InfoIcon = info.icon;
+                    const fecha = (v: string | null) =>
+                      v ? new Date(v).toLocaleDateString("es-CL") : "—";
 
                     return (
                       <div className="bg-surface border border-border rounded-2xl p-6 sm:p-8 space-y-6 shadow-sm animate-in fade-in-50">
@@ -1626,17 +1664,8 @@ function PublicMatriculaPortal() {
                               Código: {trackingResult.codigo_seguimiento}
                             </span>
                             <h3 className="text-lg font-bold text-foreground">
-                              {trackingResult.estudiante_apellidos},{" "}
-                              {trackingResult.estudiante_nombres}
+                              {trackingResult.estudiante_nombre}
                             </h3>
-                            <p className="text-xs text-muted-foreground">
-                              RUN:{" "}
-                              <span className="font-mono font-medium text-foreground">
-                                {trackingResult.estudiante_rut
-                                  ? maskRut(trackingResult.estudiante_rut)
-                                  : "Sin RUN registrado"}
-                              </span>
-                            </p>
                           </div>
 
                           <div
@@ -1652,21 +1681,17 @@ function PublicMatriculaPortal() {
                           <span className="font-semibold text-foreground block">
                             Detalle del Estado:
                           </span>
-                          <p className="text-muted-foreground leading-relaxed">
-                            {info.desc}
-                          </p>
+                          <p className="text-muted-foreground leading-relaxed">{info.desc}</p>
                         </div>
 
-                        {/* Observaciones si las hay */}
+                        {/* Motivo público de la observación (nunca las notas internas) */}
                         {trackingResult.estado === "observada" &&
-                          trackingResult.observaciones_internas && (
+                          trackingResult.motivo_observacion && (
                             <div className="p-4 bg-orange-500/10 border border-orange-500/30 rounded-xl text-xs space-y-1">
                               <span className="font-bold text-orange-600 block flex items-center gap-1.5">
                                 <AlertTriangle className="w-4 h-4" /> Observaciones del Colegio:
                               </span>
-                              <p className="text-foreground">
-                                {trackingResult.observaciones_internas}
-                              </p>
+                              <p className="text-foreground">{trackingResult.motivo_observacion}</p>
                             </div>
                           )}
 
@@ -1686,8 +1711,9 @@ function PublicMatriculaPortal() {
                                 Curso Asignado
                               </span>
                               <span className="text-sm font-bold text-foreground">
-                                {trackingResult.cursos_asignado?.nombre ||
-                                  trackingResult.cursos_postula?.nombre}
+                                {trackingResult.curso_asignado ||
+                                  trackingResult.curso_postula ||
+                                  "—"}
                               </span>
                             </div>
                           </div>
@@ -1700,16 +1726,7 @@ function PublicMatriculaPortal() {
                               Curso al que Postula
                             </span>
                             <span className="font-medium text-foreground">
-                              {trackingResult.cursos_postula?.nombre || "—"}
-                            </span>
-                          </div>
-                          <div>
-                            <span className="text-muted-foreground block text-[10px]">
-                              Apoderado Titular
-                            </span>
-                            <span className="font-medium text-foreground">
-                              {trackingResult.apoderado_titular_nombres}{" "}
-                              {trackingResult.apoderado_titular_apellidos}
+                              {trackingResult.curso_postula || "—"}
                             </span>
                           </div>
                           <div>
@@ -1717,9 +1734,15 @@ function PublicMatriculaPortal() {
                               Fecha de Postulación
                             </span>
                             <span className="font-medium text-foreground">
-                              {new Date(trackingResult.created_at).toLocaleDateString(
-                                "es-CL"
-                              )}
+                              {fecha(trackingResult.fecha_postulacion)}
+                            </span>
+                          </div>
+                          <div>
+                            <span className="text-muted-foreground block text-[10px]">
+                              Última Actualización
+                            </span>
+                            <span className="font-medium text-foreground">
+                              {fecha(trackingResult.actualizado_en)}
                             </span>
                           </div>
                         </div>

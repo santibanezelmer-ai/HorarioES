@@ -17,6 +17,9 @@ await build({
         b.onResolve({ filter: /^@\/lib\/supabase-admin-estricto\.server$/ }, () => ({
           path: path.join(aqui, "admin-falso.ts"),
         }));
+        b.onResolve({ filter: /^@tanstack\/react-start\/server$/ }, () => ({
+          path: path.join(aqui, "..", "integracion", "doble-start-server.ts"),
+        }));
         b.onResolve({ filter: /^@\// }, (a) =>
           b.resolve("./" + a.path.slice(2), { resolveDir: path.join(repo, "src"), kind: a.kind }),
         );

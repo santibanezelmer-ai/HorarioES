@@ -57,6 +57,7 @@ import { Route as InspectoriaConvivenciaRouteImport } from './routes/inspectoria
 import { Route as InvitacionTokenRouteImport } from './routes/invitacion.$token'
 import { Route as MatriculaIdRouteImport } from './routes/matricula.$id'
 import { Route as SuperadminIdRouteImport } from './routes/superadmin.$id'
+import { Route as ApiCronMatriculasRouteImport } from './routes/api/cron.matriculas'
 import { Route as CSlugLoginRouteImport } from './routes/c.$slug.login'
 import { Route as CSlugMatriculaRouteImport } from './routes/c.$slug.matricula'
 
@@ -300,6 +301,11 @@ const SuperadminIdRoute = SuperadminIdRouteImport.update({
   path: '/$id',
   getParentRoute: () => SuperadminRoute,
 } as any)
+const ApiCronMatriculasRoute = ApiCronMatriculasRouteImport.update({
+  id: '/api/cron/matriculas',
+  path: '/api/cron/matriculas',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const CSlugLoginRoute = CSlugLoginRouteImport.update({
   id: '/c/$slug/login',
   path: '/c/$slug/login',
@@ -360,6 +366,7 @@ export interface FileRoutesByFullPath {
   '/matricula/$id': typeof MatriculaIdRoute
   '/superadmin/$id': typeof SuperadminIdRoute
   '/inspectoria/': typeof InspectoriaIndexRoute
+  '/api/cron/matriculas': typeof ApiCronMatriculasRoute
   '/c/$slug/login': typeof CSlugLoginRoute
   '/c/$slug/matricula': typeof CSlugMatriculaRoute
 }
@@ -412,6 +419,7 @@ export interface FileRoutesByTo {
   '/matricula/$id': typeof MatriculaIdRoute
   '/superadmin/$id': typeof SuperadminIdRoute
   '/inspectoria': typeof InspectoriaIndexRoute
+  '/api/cron/matriculas': typeof ApiCronMatriculasRoute
   '/c/$slug/login': typeof CSlugLoginRoute
   '/c/$slug/matricula': typeof CSlugMatriculaRoute
 }
@@ -465,6 +473,7 @@ export interface FileRoutesById {
   '/matricula/$id': typeof MatriculaIdRoute
   '/superadmin/$id': typeof SuperadminIdRoute
   '/inspectoria/': typeof InspectoriaIndexRoute
+  '/api/cron/matriculas': typeof ApiCronMatriculasRoute
   '/c/$slug/login': typeof CSlugLoginRoute
   '/c/$slug/matricula': typeof CSlugMatriculaRoute
 }
@@ -519,6 +528,7 @@ export interface FileRouteTypes {
     | '/matricula/$id'
     | '/superadmin/$id'
     | '/inspectoria/'
+    | '/api/cron/matriculas'
     | '/c/$slug/login'
     | '/c/$slug/matricula'
   fileRoutesByTo: FileRoutesByTo
@@ -571,6 +581,7 @@ export interface FileRouteTypes {
     | '/matricula/$id'
     | '/superadmin/$id'
     | '/inspectoria'
+    | '/api/cron/matriculas'
     | '/c/$slug/login'
     | '/c/$slug/matricula'
   id:
@@ -623,6 +634,7 @@ export interface FileRouteTypes {
     | '/matricula/$id'
     | '/superadmin/$id'
     | '/inspectoria/'
+    | '/api/cron/matriculas'
     | '/c/$slug/login'
     | '/c/$slug/matricula'
   fileRoutesById: FileRoutesById
@@ -673,6 +685,7 @@ export interface RootRouteChildren {
   InspectoriaConvivenciaRoute: typeof InspectoriaConvivenciaRoute
   InvitacionTokenRoute: typeof InvitacionTokenRoute
   InspectoriaIndexRoute: typeof InspectoriaIndexRoute
+  ApiCronMatriculasRoute: typeof ApiCronMatriculasRoute
   CSlugLoginRoute: typeof CSlugLoginRoute
   CSlugMatriculaRoute: typeof CSlugMatriculaRoute
 }
@@ -1015,6 +1028,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof SuperadminIdRouteImport
       parentRoute: typeof SuperadminRoute
     }
+    '/api/cron/matriculas': {
+      id: '/api/cron/matriculas'
+      path: '/api/cron/matriculas'
+      fullPath: '/api/cron/matriculas'
+      preLoaderRoute: typeof ApiCronMatriculasRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/c/$slug/login': {
       id: '/c/$slug/login'
       path: '/c/$slug/login'
@@ -1114,6 +1134,7 @@ const rootRouteChildren: RootRouteChildren = {
   InspectoriaConvivenciaRoute: InspectoriaConvivenciaRoute,
   InvitacionTokenRoute: InvitacionTokenRoute,
   InspectoriaIndexRoute: InspectoriaIndexRoute,
+  ApiCronMatriculasRoute: ApiCronMatriculasRoute,
   CSlugLoginRoute: CSlugLoginRoute,
   CSlugMatriculaRoute: CSlugMatriculaRoute,
 }

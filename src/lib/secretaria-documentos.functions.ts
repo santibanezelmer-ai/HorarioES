@@ -22,12 +22,12 @@ export const incorporarDocumentoSecretaria = createServerFn({ method: "POST" })
   .handler(async ({ data }) => {
     const { incorporarDocumentoSecretariaImpl, SecretariaNoAutorizada } =
       await import("@/lib/secretaria-documentos.server");
+    const { errorParaCliente } = await import("@/lib/errores-servidor.server");
     try {
       const { accessToken, ...solicitud } = data;
       return await incorporarDocumentoSecretariaImpl(accessToken, solicitud);
     } catch (e) {
-      if (e instanceof SecretariaNoAutorizada) throw new Error(e.message);
-      throw e instanceof Error ? e : new Error("Servicio temporalmente no disponible");
+      throw errorParaCliente(e, [SecretariaNoAutorizada]); // configuración o salt: HTTP 503
     }
   });
 
@@ -44,10 +44,10 @@ export const confirmarDocumentoSecretaria = createServerFn({ method: "POST" })
   .handler(async ({ data }) => {
     const { confirmarDocumentoSecretariaImpl, SecretariaNoAutorizada } =
       await import("@/lib/secretaria-documentos.server");
+    const { errorParaCliente } = await import("@/lib/errores-servidor.server");
     try {
       return await confirmarDocumentoSecretariaImpl(data.accessToken, data.ticket);
     } catch (e) {
-      if (e instanceof SecretariaNoAutorizada) throw new Error(e.message);
-      throw e instanceof Error ? e : new Error("Servicio temporalmente no disponible");
+      throw errorParaCliente(e, [SecretariaNoAutorizada]);
     }
   });

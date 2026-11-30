@@ -313,22 +313,22 @@ async function intentar(token: string, doc: string) {
   estado.rpc.bucket_matriculas_privado = () => false;
   let ep: any = await estadoPortalMatriculaImpl();
   check(
-    ep.modo === "activo" && ep.documentosEnLinea === true,
-    "antes de M1b (bucket público): el formulario sigue ofreciendo adjuntar",
+    ep.modo === "activo" && ep.documentosEnLinea === false,
+    "R2, bucket público (M1b sin aplicar): el formulario no ofrece adjuntar",
     ep,
   );
   estado.rpc.bucket_matriculas_privado = () => true;
   ep = await estadoPortalMatriculaImpl();
   check(
-    ep.modo === "activo" && ep.documentosEnLinea === false,
-    "después de M1b (bucket privado): formulario activo, sin subida en línea",
+    ep.modo === "activo" && ep.documentosEnLinea === true,
+    "R2, bucket privado (M1b aplicada): el formulario ofrece la subida autorizada",
     ep,
   );
   delete estado.rpc.bucket_matriculas_privado;
   ep = await estadoPortalMatriculaImpl();
   check(
     ep.modo === "activo" && ep.documentosEnLinea === null,
-    "si no se puede consultar el bucket: indeterminado (el formulario avisa de cada fallo de subida)",
+    "si no se puede consultar el bucket: indeterminado (SQL decide al enviar)",
     ep,
   );
   estado.tablas.portal_matricula_control = [{ id: 1, modo: "mantenimiento", mensaje: "Cerrado" }];

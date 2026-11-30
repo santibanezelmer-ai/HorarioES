@@ -8,6 +8,11 @@ import {
   getSupabaseAdminEstricto,
   type AdminEstricto,
 } from "@/lib/supabase-admin-estricto.server";
+import {
+  ErrorPublico,
+  ServicioNoDisponible,
+  conConfiguracion,
+} from "@/lib/errores-servidor.server";
 import { claveSec } from "@/lib/limite-intentos.server";
 import {
   moverValidarRegistrar,
@@ -35,7 +40,8 @@ function admin(): AdminEstricto {
   try {
     return getSupabaseAdminEstricto();
   } catch (e) {
-    throw errorDeConfiguracion(e);
+    errorDeConfiguracion(e); // registra solo el código de motivo
+    throw new ServicioNoDisponible();
   }
 }
 
@@ -57,12 +63,7 @@ export interface SolicitudSubida {
 export async function incorporarDocumentoSecretariaImpl(accessToken: string, s: SolicitudSubida) {
   const a = admin();
   const userId = await usuario(a, accessToken);
-  let clave: string;
-  try {
-    clave = claveSec(userId);
-  } catch (e) {
-    throw errorDeConfiguracion(e);
-  }
+  const clave = conConfiguracion(() => claveSec(userId)); // sin SEGUIMIENTO_SALT: 503
   const ticket = randomBytes(32).toString("base64url");
   const { data: r, error } = await a.rpc("emitir_subida_secretaria", {
     p_matricula_id: s.matriculaId,
@@ -75,18 +76,18 @@ export async function incorporarDocumentoSecretariaImpl(accessToken: string, s: 
     p_nombre: s.nombre,
     p_sensible: s.sensible,
   });
-  if (error) throw new Error("Servicio temporalmente no disponible");
+  if (error) throw new ServicioNoDisponible();
   const resultado = (r as { resultado?: string } | null)?.resultado;
   if (resultado === "no_autorizado") throw new SecretariaNoAutorizada();
   if (resultado !== "ok")
-    throw new Error(MENSAJES[resultado ?? ""] ?? "No fue posible preparar la subida");
+    throw new ErrorPublico(MENSAJES[resultado ?? ""] ?? "No fue posible preparar la subida");
   const ruta = (r as { ruta: string }).ruta;
 
   // Token firmado SIN upsert: no permite sobrescribir (V18).
   const { data: firma, error: fErr } = await a.storage
     .from("matriculas")
     .createSignedUploadUrl(ruta);
-  if (fErr || !firma?.token) throw new Error("Servicio temporalmente no disponible");
+  if (fErr || !firma?.token) throw new ServicioNoDisponible();
   return { ticket, ruta, token: firma.token };
 }
 
@@ -98,7 +99,7 @@ export async function confirmarDocumentoSecretariaImpl(accessToken: string, tick
     p_ticket_hash: th,
     p_user_id: userId,
   });
-  if (error) throw new Error("Servicio temporalmente no disponible");
+  if (error) throw new ServicioNoDisponible();
   const out: Record<string, ResultadoSubida> = {};
   for (const f of (filas ?? []) as Array<Omit<FilaReserva, "ticket_hash"> & { tipo_doc: string }>) {
     out[f.tipo_doc] = await moverValidarRegistrar(
