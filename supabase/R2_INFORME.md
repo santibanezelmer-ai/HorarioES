@@ -23,7 +23,9 @@
 | `src/lib/mantenimiento-matriculas.server.ts` | Nuevo | Reconciliación y rescate de subidas, limpieza de autorizaciones, cola de borrados, auditoría de identidad y, una vez al día, verificación de contenido de una muestra y recuento de objetos ajenos (no los borra) |
 | `src/lib/cron-matriculas.server.ts` | Nuevo | Autenticación del cron, exclusión mutua (`iniciar_cron` / `terminar_cron`) y registro en `cron_ejecuciones` |
 | `src/routes/api/cron.matriculas.ts` | Nuevo | Ruta `GET /api/cron/matriculas`; cualquier otro método responde 405 |
-| `vercel.json` | Nuevo | `crons`: `/api/cron/matriculas`, una vez al día, `17 7 * * *` UTC |
+| `vercel.json` | Nuevo | `crons`: `/api/cron/matriculas`, una vez al día, `17 7 * * *` UTC. Es la única fuente del horario. |
+| `vite.config.ts` | Modificado | Registra esos `crons` en `nitro.vercel.config.crons`, para que lleguen a `.vercel/output/config.json` |
+| `eslint.config.js` | Modificado | Ignora `.vercel`, el artefacto de compilación, igual que `.output` |
 | `src/routes/c.$slug.matricula.tsx` | Modificado | Formulario público nuevo:<br>• envío por función de servidor;<br>• subida con URL firmada;<br>• confirmación;<br>• estado de cada documento;<br>• seguimiento con código y RUN;<br>• el portal no se muestra si su estado no se puede leer. |
 | `src/lib/portal-matricula.server.ts` | Modificado | `documentosEnLinea` pasa a significar «bucket privado», que es la condición para la subida autorizada |
 | `src/lib/secretaria-documentos.{server,functions}.ts` | Modificado | Sin salt o sin configuración responde 503; los mensajes para el usuario se envían como `ErrorPublico` |
@@ -84,7 +86,10 @@ PG_MODULE_DIR=/tmp/pgdeps/node_modules bash supabase/tests/integracion/ejecutar.
 
 - **SQL:** ninguna migración nueva. **M1c** sigue pendiente y se ejecuta solo cuando R2 esté desplegado y estable. Hasta entonces la RPC antigua `consultar_seguimiento_matricula` sigue concedida a `anon`, aunque el formulario ya no la usa (M1c la revoca).
 - **Frecuencia del cron:** diaria, la única válida en todos los planes de Vercel. No pude ver el plan del equipo. Si el plan lo permite, conviene subirla (por ejemplo, cada hora) para que el rescate de subidas sin confirmar no tarde hasta un día.
-- **Registro del cron en Vercel:** Nitro genera `.vercel/output/config.json` sin copiar los `crons` de `vercel.json`. No pude confirmar desde aquí que Vercel los aplique en ese caso. **Tras desplegar, revisar en Vercel → Settings → Cron Jobs que aparezca `/api/cron/matriculas`.** Si no aparece, la alternativa es la opción de Nitro `vercel.config.crons` en `vite.config.ts`.
+- **Registro del cron en Vercel (resuelto):** Nitro genera `.vercel/output/config.json` sin copiar los `crons` de `vercel.json`. Por eso `vite.config.ts` lee los `crons` de `vercel.json` y los entrega a Nitro como `nitro.vercel.config.crons`: hay una sola fuente y ambos mecanismos coinciden.
+  - **Verificado en el artefacto generado con el preset de Vercel** (`NITRO_PRESET=vercel`): `config.json` contiene `"crons": [{"path": "/api/cron/matriculas", "schedule": "17 7 * * *"}]`. La función `__server` del artefacto responde 401 sin autorización o con secreto incorrecto, 404 fuera de producción, 405 con POST y 503 sin `CRON_SECRET`.
+  - **Si Vercel aplicara también `vercel.json`:** la exclusión mutua (`iniciar_cron`) hace que una segunda invocación simultánea responda «otra_ejecucion_en_curso» sin trabajar.
+  - **Tras desplegar:** confirmar el registro en Vercel → Settings → Cron Jobs.
 - **D1:** sin RUN del estudiante no hay seguimiento en línea; la pantalla final lo dice.
 - **No implementado — comprobación MD5 del eTag (V36):** el diseño la marca como opcional, depende de una verificación pendiente, y con eTags que no sean MD5 dejaría todas las subidas en revisión. La integridad sigue protegida por la identidad leída antes de descargar, el SHA-256 y las auditorías.
 - **No implementado — límite fino de la confirmación pública:** el ticket es un secreto de 256 bits, de un solo uso y ligado al slug.
