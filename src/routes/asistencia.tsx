@@ -26,10 +26,10 @@ export const Route = createFileRoute("/asistencia")({
 
 type Estado = "presente" | "ausente" | "atrasado" | "justificado";
 const ESTADOS: { v: Estado; label: string; icon: typeof Check; cls: string }[] = [
-  { v: "presente", label: "P", icon: Check, cls: "bg-emerald-500/15 text-emerald-400 hover:bg-emerald-500/25" },
-  { v: "ausente", label: "A", icon: X, cls: "bg-red-500/15 text-red-400 hover:bg-red-500/25" },
-  { v: "atrasado", label: "T", icon: Clock, cls: "bg-amber-500/15 text-amber-400 hover:bg-amber-500/25" },
-  { v: "justificado", label: "J", icon: FileText, cls: "bg-blue-500/15 text-blue-400 hover:bg-blue-500/25" },
+  { v: "presente", label: "P", icon: Check, cls: "bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 hover:bg-emerald-500/25" },
+  { v: "ausente", label: "A", icon: X, cls: "bg-red-500/15 text-red-700 dark:text-red-400 hover:bg-red-500/25" },
+  { v: "atrasado", label: "T", icon: Clock, cls: "bg-amber-500/15 text-amber-700 dark:text-amber-400 hover:bg-amber-500/25" },
+  { v: "justificado", label: "J", icon: FileText, cls: "bg-blue-500/15 text-blue-700 dark:text-blue-400 hover:bg-blue-500/25" },
 ];
 
 interface Alumno {
@@ -196,9 +196,9 @@ function AsistenciaPage() {
       ) : (
         <>
           {counts.sin > 0 && fechaReciente && fecha !== fechaReciente && (
-            <div className="mb-3 p-3 rounded-xl bg-blue-500/10 border border-blue-500/20 text-xs flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2 text-blue-400">
+            <div className="mb-3 p-3 rounded-xl bg-blue-500/10 border border-blue-500/20 text-xs flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2 text-blue-700 dark:text-blue-400">
               <div className="flex items-center gap-2">
-                <AlertCircle className="w-4 h-4 shrink-0 text-blue-400" />
+                <AlertCircle className="w-4 h-4 shrink-0 text-blue-700 dark:text-blue-400" />
                 <span>
                   No hay marcas registradas para el {fecha}. La fecha con registros más reciente es el <strong>{fechaReciente}</strong>.
                 </span>
@@ -206,7 +206,7 @@ function AsistenciaPage() {
               <Button
                 size="sm"
                 variant="outline"
-                className="h-7 text-xs border-blue-500/30 hover:bg-blue-500/20 text-blue-300"
+                className="h-7 text-xs border-blue-500/30 hover:bg-blue-500/20 text-blue-700 dark:text-blue-300"
                 onClick={() => setFecha(fechaReciente)}
               >
                 Ver registros del {fechaReciente}
@@ -279,10 +279,10 @@ function AsistenciaPage() {
 
 function Badge({ color, label }: { color: "emerald" | "red" | "amber" | "blue" | "muted"; label: string }) {
   const cls = {
-    emerald: "bg-emerald-500/15 text-emerald-400",
-    red: "bg-red-500/15 text-red-400",
-    amber: "bg-amber-500/15 text-amber-400",
-    blue: "bg-blue-500/15 text-blue-400",
+    emerald: "bg-emerald-500/15 text-emerald-700 dark:text-emerald-400",
+    red: "bg-red-500/15 text-red-700 dark:text-red-400",
+    amber: "bg-amber-500/15 text-amber-700 dark:text-amber-400",
+    blue: "bg-blue-500/15 text-blue-700 dark:text-blue-400",
     muted: "bg-surface-2 text-muted-foreground",
   }[color];
   return <span className={`px-2.5 py-1 rounded-full font-medium ${cls}`}>{label}</span>;
@@ -418,7 +418,7 @@ function EventosBloque({ colegioId, cursoId, fecha, alumnos }: {
       )}
 
       {slotsDisponibles.length === 0 && docente && (
-        <div className="mt-2 text-xs text-amber-400 flex items-center gap-1.5">
+        <div className="mt-2 text-xs text-amber-700 dark:text-amber-400 flex items-center gap-1.5">
           <AlertCircle className="w-3.5 h-3.5" /> No tienes bloques asignados a este curso este día.
         </div>
       )}

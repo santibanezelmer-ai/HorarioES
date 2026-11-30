@@ -170,7 +170,7 @@ function LibroClasesPage() {
                         onChange={(ev) => toggleObjetivo.mutate({ id: e.id, value: ev.target.checked })}
                         className="rounded border-border"
                       />
-                      <span className={e.objetivo_logrado ? "text-emerald-400 font-medium" : "text-muted-foreground"}>
+                      <span className={e.objetivo_logrado ? "text-emerald-700 dark:text-emerald-400 font-medium" : "text-muted-foreground"}>
                         Objetivo de la clase logrado
                       </span>
                     </label>

@@ -3,7 +3,10 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { useState } from "react";
 import { Toaster } from "sonner";
 import { AuthProvider, useAuth } from "@/lib/auth-context";
-import { AppSidebar } from "@/components/AppSidebar";
+import { AppShell } from "@/components/layout/AppShell";
+import { esFamilia } from "@/lib/navegacion";
+import { ProveedorTema, SCRIPT_TEMA_INICIAL, rutaSiempreClara, useTema } from "@/lib/tema";
+import { useUserRoles } from "@/lib/use-role";
 import { ErrorBoundary } from "@/components/ErrorBoundary";
 import { useSupabaseKeepAlive } from "@/lib/use-supabase-keep-alive";
 
@@ -52,7 +55,7 @@ export const Route = createRootRoute({
       { rel: "icon", href: "/favicon.ico" },
       { rel: "preconnect", href: "https://fonts.googleapis.com" },
       { rel: "preconnect", href: "https://fonts.gstatic.com", crossOrigin: "anonymous" },
-      { rel: "stylesheet", href: "https://fonts.googleapis.com/css2?family=DM+Sans:wght@300;400;500;600;700&family=DM+Mono:wght@400;500&display=swap" },
+      { rel: "stylesheet", href: "https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=DM+Mono:wght@400;500&display=swap" },
     ],
   }),
   shellComponent: RootShell,
@@ -62,8 +65,10 @@ export const Route = createRootRoute({
 
 function RootShell({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="es">
+    <html lang="es" suppressHydrationWarning>
       <head>
+        {/* Aplica el tema guardado antes del primer pintado (sin destello) */}
+        <script dangerouslySetInnerHTML={{ __html: SCRIPT_TEMA_INICIAL }} />
         <HeadContent />
       </head>
       <body>
@@ -84,11 +89,27 @@ function RootComponent() {
   return (
     <QueryClientProvider client={queryClient}>
       <AuthProvider>
-        <AuthGate />
-        <Toaster position="top-right" richColors theme="dark" />
+        <TemaSegunUsuario>
+          <AuthGate />
+          <ToasterConTema />
+        </TemaSegunUsuario>
       </AuthProvider>
     </QueryClientProvider>
   );
+}
+
+/** Familias y portales públicos: siempre tema claro. Personal: su preferencia. */
+function TemaSegunUsuario({ children }: { children: React.ReactNode }) {
+  const { user } = useAuth();
+  const { pathname } = useLocation();
+  const { data: roles = [] } = useUserRoles();
+  const forzarClaro = !user || rutaSiempreClara(pathname) || esFamilia(roles);
+  return <ProveedorTema forzarClaro={forzarClaro}>{children}</ProveedorTema>;
+}
+
+function ToasterConTema() {
+  const { efectivo } = useTema();
+  return <Toaster position="top-right" richColors theme={efectivo === "oscuro" ? "dark" : "light"} />;
 }
 
 function AuthGate() {
@@ -138,15 +159,10 @@ function AuthGate() {
   }
 
   return (
-    <div className="flex h-screen overflow-hidden bg-background">
-      <AppSidebar />
-      <main className="flex-1 overflow-y-auto">
-        <div className="max-w-7xl mx-auto p-4 pt-14 md:p-8">
-          <ErrorBoundary>
-            <Outlet />
-          </ErrorBoundary>
-        </div>
-      </main>
-    </div>
+    <AppShell>
+      <ErrorBoundary>
+        <Outlet />
+      </ErrorBoundary>
+    </AppShell>
   );
 }

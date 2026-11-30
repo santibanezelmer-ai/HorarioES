@@ -1,33 +1,12 @@
+// Navegación lateral institucional (azul marino con acento petróleo, inspirada en intranet_escuela).
+// Los enlaces provienen de navegacionVisible(): mismos permisos que el menú anterior.
 import { Link, useLocation } from "@tanstack/react-router";
-import {
-  CalendarRange,
-  LogOut,
-  ChevronDown,
-  Settings,
-  ChevronLeft,
-  ChevronRight,
-  Menu,
-  X,
-} from "lucide-react";
-import { useState, useEffect } from "react";
-import { useAuth } from "@/lib/auth-context";
-import { useUserRoles } from "@/lib/use-role";
-import {
-  MODULES,
-  MENU_GROUPS,
-  canAccessModule,
-  isPlatformOnly,
-  primaryRole,
-  ROLE_LABEL,
-  type ModuleDef,
-} from "@/lib/roles";
+import { ChevronDown, ChevronLeft, ChevronRight, LogOut } from "lucide-react";
+import { useEffect, useState } from "react";
 import { cn } from "@/lib/utils";
-import {
-  Tooltip,
-  TooltipContent,
-  TooltipProvider,
-  TooltipTrigger,
-} from "@/components/ui/tooltip";
+import { navegacionVisible, rutaActiva, type EntradaVisible } from "@/lib/navegacion";
+import type { AppRole } from "@/lib/roles";
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -36,391 +15,273 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { Avatar } from "@/components/institucional/Avatar";
 
-export function AppSidebar() {
-  const location = useLocation();
-  const { profile, user, signOut } = useAuth();
-  const { data: roles = [], isLoading: rolesLoading } = useUserRoles();
+export interface DatosSidebar {
+  roles: AppRole[];
+  rolesCargando: boolean;
+  rolEtiqueta: string;
+  nombre: string;
+  correo?: string | null;
+  avatarUrl?: string | null;
+  colegio?: { nombre: string; logo_url: string | null } | null;
+  onCerrarSesion: () => void;
+}
 
-  // Modo compacto persistido en localStorage para escritorio
-  const [isCollapsed, setIsCollapsed] = useState<boolean>(() => {
-    if (typeof window !== "undefined") {
-      return localStorage.getItem("horarioes-sidebar-collapsed") === "true";
-    }
-    return false;
-  });
+const CLAVE_COLAPSADO = "horarioes-sidebar-collapsed";
 
-  // Drawer para dispositivos móviles
-  const [mobileOpen, setMobileOpen] = useState(false);
-
-  // Cerrar drawer móvil al navegar
-  useEffect(() => {
-    setMobileOpen(false);
-  }, [location.pathname]);
-
-  const toggleCollapsed = () => {
-    setIsCollapsed((prev) => {
-      const next = !prev;
-      if (typeof window !== "undefined") {
-        localStorage.setItem("horarioes-sidebar-collapsed", String(next));
-      }
-      return next;
-    });
-  };
-
-  const name = profile?.display_name || user?.email || "";
-  const initial = (name || "?")[0]?.toUpperCase();
-
-  const visibleModules = rolesLoading
-    ? []
-    : MODULES.filter((m) => canAccessModule(roles, m));
-
-  const role = primaryRole(roles);
-  const roleLabel = ROLE_LABEL[role];
-
-  // Acordeón inteligente para módulos con subítems
-  const [openIds, setOpenIds] = useState<Record<string, boolean>>({});
-
-  const isOpen = (id: string) => {
-    if (openIds[id] !== undefined) return openIds[id];
-    // Auto-expandir el módulo si contiene la ruta activa
-    const m = visibleModules.find((mm) => mm.id === id);
-    if (!m?.items) return false;
-    return m.items.some((it) => location.pathname.startsWith(it.to));
-  };
-
-  const handleToggleModule = (id: string) => {
-    setOpenIds((prev) => {
-      const currentlyOpen = isOpen(id);
-      // Al abrir uno, mantenemos una navegación limpia
-      return {
-        ...prev,
-        [id]: !currentlyOpen,
-      };
-    });
-  };
-
-  // Filtrar grupos que tengan módulos visibles
-  const populatedGroups = MENU_GROUPS.map((group) => {
-    const modulesInGroup = visibleModules.filter((m) => m.group === group.id);
-    return {
-      ...group,
-      modules: modulesInGroup,
-    };
-  }).filter((g) => g.modules.length > 0);
-
-  const canAccessSettings = roles.some((r) =>
-    ["admin", "superadmin", "direccion"].includes(r)
+function iniciales(nombre: string) {
+  return (
+    nombre
+      .split(/\s+/)
+      .filter((p) => p.length > 2 || /^[A-ZÁÉÍÓÚÑ]/.test(p))
+      .slice(0, 2)
+      .map((p) => p[0]?.toUpperCase())
+      .join("") || "HE"
   );
+}
 
-  // Renderizador unificado del contenido de navegación
-  const renderNavContent = (collapsed: boolean) => (
-    <div className="flex flex-col h-full select-none">
-      {/* Encabezado Institucional */}
+/** Contenido de la navegación (lo usan el aside de escritorio y el menú móvil). */
+export function NavegacionLateral({
+  datos,
+  colapsado = false,
+  onNavegar,
+  onColapsar,
+}: {
+  datos: DatosSidebar;
+  colapsado?: boolean;
+  onNavegar?: () => void;
+  onColapsar?: () => void;
+}) {
+  const { pathname } = useLocation();
+  const grupos = datos.rolesCargando ? [] : navegacionVisible(datos.roles);
+  const [abiertos, setAbiertos] = useState<Record<string, boolean>>({});
+
+  const estaAbierto = (e: EntradaVisible) =>
+    abiertos[e.id] ?? !!e.hijos?.some((h) => rutaActiva(pathname, h.to));
+  const activa = (e: EntradaVisible) =>
+    e.to ? rutaActiva(pathname, e.to) : !!e.hijos?.some((h) => rutaActiva(pathname, h.to));
+  const hijoActivo = (to: string, hermanos: { to: string }[]) =>
+    rutaActiva(pathname, to) &&
+    !hermanos.some((h) => h.to !== to && h.to.length > to.length && rutaActiva(pathname, h.to));
+
+  const nombreColegio = datos.colegio?.nombre ?? "HorarioES";
+
+  return (
+    <div className="flex h-full select-none flex-col bg-sidebar text-sidebar-foreground">
+      {/* Identidad institucional */}
       <div
         className={cn(
-          "h-16 flex items-center border-b border-sidebar-border px-3.5 transition-all duration-200",
-          collapsed ? "justify-center px-2" : "justify-between"
+          "flex h-16 shrink-0 items-center gap-3 border-b border-sidebar-border bg-black/20 px-4",
+          colapsado && "justify-center px-2",
         )}
       >
         <Link
           to="/dashboard"
-          className="flex items-center gap-2.5 overflow-hidden group focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary rounded-lg p-1"
-          title="HorarioES — Inicio"
+          onClick={onNavegar}
+          className="flex min-w-0 items-center gap-3 rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sidebar-ring"
+          title={nombreColegio}
         >
-          <div className="w-9 h-9 rounded-[10px] bg-gradient-primary flex items-center justify-center text-base shadow-elegant shrink-0 group-hover:scale-105 transition-transform">
-            <CalendarRange className="w-5 h-5 text-white" />
-          </div>
-          {!collapsed && (
-            <div className="leading-tight overflow-hidden">
-              <div className="text-[15px] font-bold tracking-tight truncate">
-                HorarioES
-              </div>
-              <div className="text-[11px] text-muted-foreground font-medium truncate">
-                {rolesLoading ? "Cargando…" : roleLabel}
-              </div>
-            </div>
+          {datos.colegio?.logo_url ? (
+            <img
+              src={datos.colegio.logo_url}
+              alt=""
+              className="h-10 w-10 shrink-0 rounded-xl bg-white object-contain p-1"
+            />
+          ) : (
+            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-gradient-to-tr from-sidebar-primary to-sky-500 text-sm font-extrabold tracking-wider text-white shadow-lg">
+              {iniciales(nombreColegio)}
+            </span>
+          )}
+          {!colapsado && (
+            <span className="min-w-0 leading-tight">
+              <span className="block truncate text-sm font-bold text-white">{nombreColegio}</span>
+              <span className="block truncate text-[11px] font-medium text-sky-400">
+                HorarioES · Gestión escolar
+              </span>
+            </span>
           )}
         </Link>
-
-        {/* Botón colapsar (solo visible en escritorio) */}
-        <button
-          type="button"
-          onClick={toggleCollapsed}
-          aria-label={collapsed ? "Expandir menú lateral" : "Contraer menú lateral"}
-          className={cn(
-            "hidden md:flex items-center justify-center w-7 h-7 rounded-md text-muted-foreground hover:text-foreground hover:bg-sidebar-accent transition-colors",
-            collapsed && "hidden"
-          )}
-          title="Contraer menú lateral"
-        >
-          <ChevronLeft className="w-4 h-4" />
-        </button>
+        {!colapsado && onColapsar && (
+          <button
+            type="button"
+            onClick={onColapsar}
+            aria-label="Contraer menú lateral"
+            title="Contraer menú lateral"
+            className="ml-auto hidden rounded-lg p-1.5 text-sidebar-muted transition hover:bg-sidebar-accent hover:text-white md:block"
+          >
+            <ChevronLeft className="h-4 w-4" />
+          </button>
+        )}
       </div>
 
-      {/* Navegación por Grupos */}
-      <nav className="flex-1 overflow-y-auto px-2 py-3 space-y-4 scrollbar-thin">
-        {populatedGroups.map((group) => (
-          <div key={group.id} className="space-y-1">
-            {/* Título de Grupo Discreto */}
-            {!collapsed && group.id !== "principal" && (
-              <div className="px-2 pt-2 pb-1 text-[10.5px] font-bold uppercase tracking-wider text-muted-foreground/70 select-none">
-                {group.label}
+      {/* Rol activo */}
+      {!colapsado && (
+        <div className="flex items-center gap-2 border-b border-sidebar-primary/40 bg-sidebar-primary/30 px-4 py-2.5">
+          <span className="h-2 w-2 rounded-full bg-emerald-400" aria-hidden />
+          <span className="min-w-0">
+            <span className="block text-[10px] font-bold uppercase tracking-wider text-sky-300">
+              Rol activo
+            </span>
+            <span className="block truncate text-xs font-semibold text-white">
+              {datos.rolesCargando ? "Cargando…" : datos.rolEtiqueta}
+            </span>
+          </span>
+        </div>
+      )}
+
+      {/* Navegación por áreas */}
+      <nav
+        aria-label="Navegación principal"
+        className={cn("flex-1 space-y-5 overflow-y-auto py-4", colapsado ? "px-2" : "px-3")}
+      >
+        {datos.rolesCargando && (
+          <div className="space-y-2 px-1">
+            {[0, 1, 2, 3].map((i) => (
+              <div key={i} className="h-9 animate-pulse rounded-xl bg-sidebar-accent/70" />
+            ))}
+          </div>
+        )}
+        {grupos.map((g) => (
+          <div key={g.id}>
+            {colapsado ? (
+              <div className="mx-2 mb-2 border-t border-sidebar-border first:hidden" />
+            ) : (
+              <div className="mb-1.5 px-3 text-[10px] font-bold uppercase tracking-wider text-sidebar-muted">
+                {g.label}
               </div>
             )}
-            {collapsed && group.id !== "principal" && (
-              <div className="my-2 border-t border-sidebar-border/60 mx-1" />
-            )}
-
-            {/* Módulos en el grupo */}
             <div className="space-y-0.5">
-              {group.modules.map((mod) => {
-                const Icon = mod.icon;
-                const activeSelf = location.pathname === mod.to;
-                const activeChild = mod.items?.some(
-                  (it) => location.pathname === it.to || location.pathname.startsWith(it.to + "/")
+              {g.entradas.map((e) => {
+                const Icon = e.icon;
+                const esActiva = activa(e);
+                const claseItem = cn(
+                  "group relative flex w-full items-center gap-3 rounded-xl text-[13px] font-semibold transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sidebar-ring",
+                  colapsado ? "h-10 justify-center" : "px-3 py-2.5",
+                  esActiva && (e.to || colapsado)
+                    ? "bg-sidebar-primary text-white shadow-md shadow-black/20"
+                    : esActiva
+                      ? "bg-sidebar-accent text-white"
+                      : "text-slate-300 hover:bg-sidebar-accent hover:text-white",
                 );
-                const isCurrentActive = activeSelf || activeChild;
-                const opened = isOpen(mod.id);
+                const icono = (
+                  <Icon
+                    className={cn(
+                      "h-4 w-4 shrink-0",
+                      esActiva ? "text-sky-300" : "text-sidebar-muted group-hover:text-slate-200",
+                    )}
+                  />
+                );
 
-                // --- MODO COMPACTO (ESCRITORIO) ---
-                if (collapsed) {
-                  // Módulo con subitems en modo compacto -> Dropdown flotante
-                  if (mod.items && mod.items.length > 0) {
-                    const accessibleItems = mod.items.filter(
-                      (it) =>
-                        !it.roles ||
-                        (roles.includes("superadmin") && !isPlatformOnly(roles)) ||
-                        it.roles.some((r) => roles.includes(r))
-                    );
-
+                // Compacto
+                if (colapsado) {
+                  if (e.hijos) {
                     return (
-                      <DropdownMenu key={mod.id}>
-                        <Tooltip delayDuration={200}>
+                      <DropdownMenu key={e.id}>
+                        <Tooltip delayDuration={150}>
                           <TooltipTrigger asChild>
                             <DropdownMenuTrigger asChild>
-                              <button
-                                type="button"
-                                aria-label={mod.label}
-                                className={cn(
-                                  "w-full h-10 flex items-center justify-center rounded-lg transition-colors relative focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary",
-                                  isCurrentActive
-                                    ? "bg-sidebar-accent text-sidebar-accent-foreground font-semibold shadow-xs"
-                                    : "text-muted-foreground hover:bg-sidebar-accent/60 hover:text-sidebar-accent-foreground"
-                                )}
-                              >
-                                {isCurrentActive && (
-                                  <span className="absolute left-0 top-1.5 bottom-1.5 w-1 bg-primary rounded-r" />
-                                )}
-                                <Icon className="w-4 h-4 shrink-0" />
+                              <button type="button" aria-label={e.label} className={claseItem}>
+                                {icono}
                               </button>
                             </DropdownMenuTrigger>
                           </TooltipTrigger>
-                          <TooltipContent side="right" sideOffset={10}>
-                            {mod.label}
-                          </TooltipContent>
+                          <TooltipContent side="right">{e.label}</TooltipContent>
                         </Tooltip>
-
                         <DropdownMenuContent
                           side="right"
-                          sideOffset={12}
                           align="start"
-                          className="w-56 bg-sidebar border border-sidebar-border shadow-xl p-1 z-50 rounded-lg"
+                          sideOffset={10}
+                          className="w-56 rounded-xl"
                         >
-                          <DropdownMenuLabel className="text-xs font-bold text-foreground px-2 py-1.5">
-                            {mod.label}
-                          </DropdownMenuLabel>
-                          <DropdownMenuSeparator className="bg-sidebar-border/60" />
-                          {accessibleItems.map((it) => {
-                            const isSubActive = location.pathname === it.to;
-
-                            if (it.comingSoon) {
-                              return (
-                                <DropdownMenuItem
-                                  key={it.to}
-                                  disabled
-                                  className="flex items-center justify-between text-xs text-muted-foreground/50 cursor-not-allowed"
-                                >
-                                  <span>{it.label}</span>
-                                  <span className="text-[9px] px-1 py-0.5 rounded bg-muted text-muted-foreground font-semibold">
-                                    Pronto
-                                  </span>
-                                </DropdownMenuItem>
-                              );
-                            }
-
-                            return (
-                              <DropdownMenuItem key={it.to} asChild>
-                                <Link
-                                  to={it.to}
-                                  className={cn(
-                                    "flex items-center justify-between text-xs cursor-pointer rounded-md px-2 py-1.5 font-medium transition-colors",
-                                    isSubActive
-                                      ? "bg-sidebar-accent text-sidebar-accent-foreground font-semibold"
-                                      : "text-muted-foreground hover:text-foreground hover:bg-sidebar-accent/40"
-                                  )}
-                                >
-                                  <span>{it.label}</span>
-                                </Link>
-                              </DropdownMenuItem>
-                            );
-                          })}
+                          <DropdownMenuLabel className="text-xs">{e.label}</DropdownMenuLabel>
+                          <DropdownMenuSeparator />
+                          {e.hijos.map((h) => (
+                            <DropdownMenuItem key={h.to} asChild className="rounded-lg text-xs">
+                              <Link to={h.to} onClick={onNavegar}>
+                                {h.label}
+                              </Link>
+                            </DropdownMenuItem>
+                          ))}
                         </DropdownMenuContent>
                       </DropdownMenu>
                     );
                   }
-
-                  // Módulo sin subitems en modo compacto
-                  if (mod.comingSoon) {
-                    return (
-                      <Tooltip key={mod.id} delayDuration={200}>
-                        <TooltipTrigger asChild>
-                          <div
-                            className="w-full h-10 flex items-center justify-center rounded-lg text-muted-foreground/40 cursor-not-allowed select-none"
-                            aria-label={`${mod.label} (Pronto)`}
-                          >
-                            <Icon className="w-4 h-4 shrink-0 opacity-40" />
-                          </div>
-                        </TooltipTrigger>
-                        <TooltipContent side="right" sideOffset={10}>
-                          {mod.label} (Próximamente)
-                        </TooltipContent>
-                      </Tooltip>
-                    );
-                  }
-
                   return (
-                    <Tooltip key={mod.id} delayDuration={200}>
+                    <Tooltip key={e.id} delayDuration={150}>
                       <TooltipTrigger asChild>
                         <Link
-                          to={mod.to}
-                          aria-label={mod.label}
-                          className={cn(
-                            "w-full h-10 flex items-center justify-center rounded-lg transition-colors relative focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary",
-                            isCurrentActive
-                              ? "bg-sidebar-accent text-sidebar-accent-foreground font-semibold shadow-xs"
-                              : "text-muted-foreground hover:bg-sidebar-accent/60 hover:text-sidebar-accent-foreground"
-                          )}
+                          to={e.to!}
+                          onClick={onNavegar}
+                          aria-label={e.label}
+                          className={claseItem}
                         >
-                          {isCurrentActive && (
-                            <span className="absolute left-0 top-1.5 bottom-1.5 w-1 bg-primary rounded-r" />
-                          )}
-                          <Icon className="w-4 h-4 shrink-0" />
+                          {icono}
                         </Link>
                       </TooltipTrigger>
-                      <TooltipContent side="right" sideOffset={10}>
-                        {mod.label}
-                      </TooltipContent>
+                      <TooltipContent side="right">{e.label}</TooltipContent>
                     </Tooltip>
                   );
                 }
 
-                // --- MODO EXPANDIDO (ESTÁNDAR) ---
-                if (!mod.items || mod.items.length === 0) {
-                  if (mod.comingSoon) {
-                    return (
-                      <div
-                        key={mod.id}
-                        className="flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-[13px] font-medium text-muted-foreground/50 cursor-not-allowed select-none"
-                        title="Módulo en desarrollo (próximamente)"
-                      >
-                        <Icon className="w-4 h-4 shrink-0 opacity-50" />
-                        <span className="truncate flex-1">{mod.label}</span>
-                        <span className="text-[9px] px-1.5 py-0.5 rounded bg-muted/80 text-muted-foreground font-semibold">
-                          Pronto
-                        </span>
-                      </div>
-                    );
-                  }
-
+                // Expandido sin hijos
+                if (!e.hijos) {
                   return (
                     <Link
-                      key={mod.id}
-                      to={mod.to}
-                      className={cn(
-                        "flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-[13px] font-medium transition-colors relative focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary",
-                        isCurrentActive
-                          ? "bg-sidebar-accent text-sidebar-accent-foreground font-semibold shadow-xs"
-                          : "text-muted-foreground hover:bg-sidebar-accent/60 hover:text-sidebar-accent-foreground"
-                      )}
+                      key={e.id}
+                      to={e.to!}
+                      onClick={onNavegar}
+                      className={claseItem}
+                      aria-current={esActiva ? "page" : undefined}
                     >
-                      {isCurrentActive && (
-                        <span className="absolute left-0 top-1.5 bottom-1.5 w-1 bg-primary rounded-r" />
+                      {icono}
+                      <span className="flex-1 truncate">{e.label}</span>
+                      {e.insignia && (
+                        <span className="rounded-full bg-rose-500/80 px-1.5 py-0.5 text-[9px] font-bold text-white">
+                          {e.insignia}
+                        </span>
                       )}
-                      <Icon className="w-4 h-4 shrink-0" />
-                      <span className="truncate flex-1">{mod.label}</span>
                     </Link>
                   );
                 }
 
-                // Módulo desplegable con subítems
-                const accessibleSubitems = mod.items.filter(
-                  (it) =>
-                    !it.roles ||
-                    (roles.includes("superadmin") && !isPlatformOnly(roles)) ||
-                    it.roles.some((r) => roles.includes(r))
-                );
-
+                // Expandido con hijos
+                const abierto = estaAbierto(e);
                 return (
-                  <div key={mod.id} className="space-y-0.5">
+                  <div key={e.id}>
                     <button
                       type="button"
-                      onClick={() => handleToggleModule(mod.id)}
-                      aria-expanded={opened}
-                      className={cn(
-                        "w-full flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-[13px] font-medium transition-colors relative focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary",
-                        isCurrentActive
-                          ? "bg-sidebar-accent/50 text-sidebar-accent-foreground font-medium"
-                          : "text-muted-foreground hover:bg-sidebar-accent/60 hover:text-sidebar-accent-foreground"
-                      )}
+                      onClick={() => setAbiertos((p) => ({ ...p, [e.id]: !abierto }))}
+                      aria-expanded={abierto}
+                      className={claseItem}
                     >
-                      {isCurrentActive && !opened && (
-                        <span className="absolute left-0 top-1.5 bottom-1.5 w-1 bg-primary rounded-r" />
-                      )}
-                      <Icon className="w-4 h-4 shrink-0" />
-                      <span className="truncate flex-1 text-left">{mod.label}</span>
+                      {icono}
+                      <span className="flex-1 truncate text-left">{e.label}</span>
                       <ChevronDown
                         className={cn(
-                          "w-3.5 h-3.5 shrink-0 transition-transform duration-200 text-muted-foreground",
-                          opened && "rotate-180 text-foreground"
+                          "h-3.5 w-3.5 shrink-0 text-sidebar-muted transition-transform",
+                          abierto && "rotate-180",
                         )}
                       />
                     </button>
-
-                    {opened && (
-                      <div className="ml-6 mt-0.5 mb-1.5 border-l-2 border-sidebar-border/80 pl-2.5 space-y-0.5">
-                        {accessibleSubitems.map((it) => {
-                          const active =
-                            location.pathname === it.to ||
-                            location.pathname.startsWith(it.to + "/");
-
-                          if (it.comingSoon) {
-                            return (
-                              <div
-                                key={it.to}
-                                className="flex items-center gap-2 px-2 py-1.5 rounded-md text-[12px] text-muted-foreground/45 cursor-not-allowed select-none"
-                                title="Próximamente disponible"
-                              >
-                                <span className="truncate flex-1">{it.label}</span>
-                                <span className="text-[9px] px-1 py-0.5 rounded bg-muted text-muted-foreground font-semibold">
-                                  Pronto
-                                </span>
-                              </div>
-                            );
-                          }
-
+                    {abierto && (
+                      <div className="my-1 ml-5 space-y-0.5 border-l border-sidebar-border pl-3">
+                        {e.hijos.map((h) => {
+                          const act = hijoActivo(h.to, e.hijos!);
                           return (
                             <Link
-                              key={it.to}
-                              to={it.to}
+                              key={h.to}
+                              to={h.to}
+                              onClick={onNavegar}
+                              aria-current={act ? "page" : undefined}
                               className={cn(
-                                "flex items-center gap-2 px-2 py-1.5 rounded-md text-[12.5px] transition-colors relative focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary",
-                                active
-                                  ? "bg-sidebar-accent text-sidebar-accent-foreground font-semibold before:absolute before:-left-[12px] before:top-1/2 before:-translate-y-1/2 before:w-1 before:h-4 before:bg-primary before:rounded-r"
-                                  : "text-muted-foreground hover:text-sidebar-accent-foreground hover:bg-sidebar-accent/30"
+                                "block truncate rounded-lg px-3 py-2 text-[12.5px] font-medium transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sidebar-ring",
+                                act
+                                  ? "bg-sidebar-primary font-semibold text-white"
+                                  : "text-slate-400 hover:bg-sidebar-accent hover:text-white",
                               )}
                             >
-                              <span className="truncate flex-1">{it.label}</span>
+                              {h.label}
                             </Link>
                           );
                         })}
@@ -434,168 +295,100 @@ export function AppSidebar() {
         ))}
       </nav>
 
-      {/* Pie de Página: Perfil, Ajustes y Sesión */}
-      <div className="border-t border-sidebar-border p-2.5">
-        {collapsed ? (
-          <div className="flex flex-col items-center gap-2">
-            <Tooltip delayDuration={200}>
+      {/* Usuario */}
+      <div
+        className={cn(
+          "shrink-0 border-t border-sidebar-border bg-black/25 p-3",
+          colapsado && "flex flex-col items-center gap-2 p-2",
+        )}
+      >
+        {colapsado ? (
+          <>
+            <Tooltip delayDuration={150}>
               <TooltipTrigger asChild>
-                <div
-                  className="w-9 h-9 rounded-full bg-primary flex items-center justify-center text-xs font-bold text-primary-foreground shadow-xs cursor-default"
-                  title={name}
-                >
-                  {initial}
-                </div>
+                <span>
+                  <Avatar nombre={datos.nombre} url={datos.avatarUrl} className="h-9 w-9" />
+                </span>
               </TooltipTrigger>
-              <TooltipContent side="right" sideOffset={10}>
-                <div className="font-semibold">{name}</div>
-                <div className="text-[10px] text-muted-foreground">{roleLabel}</div>
+              <TooltipContent side="right">
+                <div className="font-semibold">{datos.nombre}</div>
+                <div className="text-[10px] opacity-80">{datos.rolEtiqueta}</div>
               </TooltipContent>
             </Tooltip>
-
-            {canAccessSettings && (
-              <Tooltip delayDuration={200}>
-                <TooltipTrigger asChild>
-                  <Link
-                    to="/ajustes"
-                    aria-label="Ajustes de cuenta y colegio"
-                    className="w-8 h-8 rounded-lg flex items-center justify-center text-muted-foreground hover:text-foreground hover:bg-sidebar-accent transition-colors"
-                  >
-                    <Settings className="w-4 h-4" />
-                  </Link>
-                </TooltipTrigger>
-                <TooltipContent side="right" sideOffset={10}>
-                  Ajustes
-                </TooltipContent>
-              </Tooltip>
-            )}
-
-            <Tooltip delayDuration={200}>
-              <TooltipTrigger asChild>
-                <button
-                  type="button"
-                  onClick={() => signOut()}
-                  aria-label="Cerrar sesión"
-                  className="w-8 h-8 rounded-lg flex items-center justify-center text-muted-foreground hover:text-destructive hover:bg-destructive/10 transition-colors"
-                >
-                  <LogOut className="w-4 h-4" />
-                </button>
-              </TooltipTrigger>
-              <TooltipContent side="right" sideOffset={10}>
-                Cerrar sesión
-              </TooltipContent>
-            </Tooltip>
-
             <button
               type="button"
-              onClick={toggleCollapsed}
-              aria-label="Expandir menú lateral"
-              className="w-8 h-8 rounded-lg flex items-center justify-center text-muted-foreground hover:text-foreground hover:bg-sidebar-accent transition-colors mt-1"
-              title="Expandir menú lateral"
+              onClick={datos.onCerrarSesion}
+              aria-label="Cerrar sesión"
+              title="Cerrar sesión"
+              className="rounded-lg p-2 text-sidebar-muted transition hover:bg-sidebar-accent hover:text-rose-400"
             >
-              <ChevronRight className="w-4 h-4" />
+              <LogOut className="h-4 w-4" />
             </button>
-          </div>
-        ) : (
-          <div className="flex items-center gap-2.5 p-2 rounded-lg bg-surface-2/60 border border-border/40">
-            {profile?.avatar_url ? (
-              <img
-                src={profile.avatar_url}
-                alt=""
-                className="w-8 h-8 rounded-full object-cover shrink-0"
-              />
-            ) : (
-              <div className="w-8 h-8 rounded-full bg-primary flex items-center justify-center text-xs font-bold text-primary-foreground shrink-0 shadow-xs">
-                {initial}
-              </div>
-            )}
-            <div className="flex-1 min-w-0">
-              <div className="text-xs font-semibold truncate leading-tight text-foreground">
-                {name}
-              </div>
-              <div className="text-[10px] text-muted-foreground truncate leading-tight">
-                {user?.email}
-              </div>
-            </div>
-            <div className="flex items-center gap-0.5 shrink-0">
-              {canAccessSettings && (
-                <Link
-                  to="/ajustes"
-                  title="Ajustes de cuenta y colegio"
-                  aria-label="Ajustes de cuenta y colegio"
-                  className="p-1.5 rounded-md text-muted-foreground hover:text-foreground hover:bg-muted transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-primary"
-                >
-                  <Settings className="w-3.5 h-3.5" />
-                </Link>
-              )}
+            {onColapsar && (
               <button
                 type="button"
-                onClick={() => signOut()}
-                title="Cerrar sesión"
-                aria-label="Cerrar sesión"
-                className="p-1.5 rounded-md text-muted-foreground hover:text-destructive hover:bg-destructive/10 transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-destructive"
+                onClick={onColapsar}
+                aria-label="Expandir menú lateral"
+                title="Expandir menú lateral"
+                className="rounded-lg p-2 text-sidebar-muted transition hover:bg-sidebar-accent hover:text-white"
               >
-                <LogOut className="w-3.5 h-3.5" />
+                <ChevronRight className="h-4 w-4" />
               </button>
+            )}
+          </>
+        ) : (
+          <div className="flex items-center gap-3">
+            <Avatar nombre={datos.nombre} url={datos.avatarUrl} className="h-9 w-9 shrink-0" />
+            <div className="min-w-0 flex-1">
+              <div className="truncate text-xs font-bold text-white">{datos.nombre}</div>
+              {datos.correo && (
+                <div className="truncate text-[10px] text-sidebar-muted">{datos.correo}</div>
+              )}
             </div>
+            <button
+              type="button"
+              onClick={datos.onCerrarSesion}
+              aria-label="Cerrar sesión"
+              title="Cerrar sesión"
+              className="rounded-lg p-1.5 text-sidebar-muted transition hover:bg-sidebar-accent hover:text-rose-400"
+            >
+              <LogOut className="h-4 w-4" />
+            </button>
           </div>
         )}
       </div>
     </div>
   );
+}
 
+/** Aside de escritorio con modo compacto persistente. */
+export function AppSidebar({ datos }: { datos: DatosSidebar }) {
+  const [colapsado, setColapsado] = useState(false);
+  useEffect(() => {
+    try {
+      setColapsado(localStorage.getItem(CLAVE_COLAPSADO) === "true");
+    } catch {
+      /* sin almacenamiento */
+    }
+  }, []);
+  const alternar = () =>
+    setColapsado((v) => {
+      try {
+        localStorage.setItem(CLAVE_COLAPSADO, String(!v));
+      } catch {
+        /* sin almacenamiento */
+      }
+      return !v;
+    });
   return (
     <TooltipProvider>
-      {/* --- BOTÓN TRIGGER MÓVIL (TOP BAR EN MÓVILES) --- */}
-      <div className="md:hidden fixed top-3 left-3 z-40">
-        <button
-          type="button"
-          onClick={() => setMobileOpen(true)}
-          aria-label="Abrir menú de navegación"
-          className="p-2 rounded-lg bg-surface-2 border border-sidebar-border shadow-md text-foreground hover:bg-sidebar-accent transition-colors"
-        >
-          <Menu className="w-5 h-5" />
-        </button>
-      </div>
-
-      {/* --- OVERLAY Y DRAWER MÓVIL --- */}
-      {mobileOpen && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-label="Navegación principal"
-          className="md:hidden fixed inset-0 z-50 flex"
-        >
-          {/* Backdrop con desenfoque suave */}
-          <div
-            className="fixed inset-0 bg-black/70 backdrop-blur-xs transition-opacity"
-            onClick={() => setMobileOpen(false)}
-            aria-hidden="true"
-          />
-
-          {/* Panel móvil */}
-          <div className="relative w-[280px] max-w-[85vw] bg-sidebar border-r border-sidebar-border h-full shadow-2xl flex flex-col z-10 animate-in slide-in-from-left duration-200">
-            <button
-              type="button"
-              onClick={() => setMobileOpen(false)}
-              aria-label="Cerrar menú"
-              className="absolute top-4 right-3 p-1.5 rounded-md text-muted-foreground hover:text-foreground hover:bg-sidebar-accent"
-            >
-              <X className="w-5 h-5" />
-            </button>
-            {renderNavContent(false)}
-          </div>
-        </div>
-      )}
-
-      {/* --- ASIDE DE ESCRITORIO --- */}
       <aside
         className={cn(
-          "hidden md:flex flex-col bg-sidebar border-r border-sidebar-border h-screen transition-[width] duration-200 shrink-0",
-          isCollapsed ? "w-[68px] min-w-[68px]" : "w-[248px] min-w-[248px]"
+          "no-print hidden h-screen shrink-0 border-r border-sidebar-border transition-[width] duration-200 md:block",
+          colapsado ? "w-[72px]" : "w-72",
         )}
       >
-        {renderNavContent(isCollapsed)}
+        <NavegacionLateral datos={datos} colapsado={colapsado} onColapsar={alternar} />
       </aside>
     </TooltipProvider>
   );

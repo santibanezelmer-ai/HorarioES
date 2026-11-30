@@ -45,8 +45,17 @@ import type {
   AmbitoDocente,
 } from "@/lib/intranet.types";
 
+/** Pestaña inicial según ?seccion= (barra inferior de familias). */
+function tabDesdeSeccion(sec?: "comunicados" | "documentos"): "mis-pupilos" | "apoderados" | "documentos" {
+  return sec === "comunicados" ? "apoderados" : sec === "documentos" ? "documentos" : "mis-pupilos";
+}
+
 export const Route = createFileRoute("/intranet")({
   head: () => ({ meta: [{ title: "Intranet — HorarioES" }] }),
+  // Sección inicial opcional (la usa la barra inferior de familias). No afecta permisos ni datos.
+  validateSearch: (s: Record<string, unknown>): { seccion?: "comunicados" | "documentos" } => ({
+    seccion: s.seccion === "comunicados" || s.seccion === "documentos" ? s.seccion : undefined,
+  }),
   component: IntranetPage,
 });
 
@@ -124,8 +133,12 @@ function IntranetPage() {
     }
   }, [isStaffOrDocenteOnly, loadingAlumnos, isDocente, navigate]);
 
-  // Pestañas principales de navegación para apoderados
-  const [tab, setTab] = useState<"mis-pupilos" | "apoderados" | "documentos">("mis-pupilos");
+  // Pestañas principales de navegación para apoderados (sincronizadas con ?seccion=)
+  const { seccion } = Route.useSearch();
+  const [tab, setTab] = useState<"mis-pupilos" | "apoderados" | "documentos">(() => tabDesdeSeccion(seccion));
+  useEffect(() => {
+    setTab(tabDesdeSeccion(seccion));
+  }, [seccion]);
 
   // Filtros
   const [catFilter, setCatFilter] = useState<string>("todas");
@@ -550,7 +563,7 @@ function IntranetPage() {
           onClick={() => setTab("mis-pupilos")}
           className={`flex items-center justify-center sm:justify-start gap-2.5 px-4 py-2.5 rounded-xl text-sm font-semibold transition-all cursor-pointer ${
             tab === "mis-pupilos"
-              ? "bg-emerald-600 text-white shadow-sm"
+              ? "bg-primary text-primary-foreground shadow-sm"
               : "bg-surface text-muted-foreground hover:text-foreground hover:bg-surface-2 border border-border/60"
           }`}
         >
@@ -575,7 +588,7 @@ function IntranetPage() {
           }}
           className={`flex items-center justify-center sm:justify-start gap-2.5 px-4 py-2.5 rounded-xl text-sm font-semibold transition-all cursor-pointer ${
             tab === "apoderados"
-              ? "bg-amber-600 text-white shadow-sm"
+              ? "bg-primary text-primary-foreground shadow-sm"
               : "bg-surface text-muted-foreground hover:text-foreground hover:bg-surface-2 border border-border/60"
           }`}
         >
@@ -603,7 +616,7 @@ function IntranetPage() {
           onClick={() => setTab("documentos")}
           className={`flex items-center justify-center sm:justify-start gap-2.5 px-4 py-2.5 rounded-xl text-sm font-semibold transition-all cursor-pointer ${
             tab === "documentos"
-              ? "bg-teal-700 text-white shadow-sm"
+              ? "bg-primary text-primary-foreground shadow-sm"
               : "bg-surface text-muted-foreground hover:text-foreground hover:bg-surface-2 border border-border/60"
           }`}
         >
@@ -630,15 +643,15 @@ function IntranetPage() {
         <div className="space-y-5">
           {/* Sub-banner explicativo según pestaña */}
           {tab === "apoderados" && (
-            <div className="p-4 bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-900/50 rounded-xl flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 text-xs text-amber-900 dark:text-amber-200">
+            <div className="p-4 bg-primary-soft border border-primary/20 rounded-xl flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 text-xs text-foreground">
               <div className="flex items-center gap-2">
-                <Users className="w-4 h-4 text-amber-600 shrink-0" />
+                <Users className="w-4 h-4 text-primary shrink-0" />
                 <div>
                   <span>
                     <strong>Canal de Familias y Apoderados:</strong> Comunicados oficiales, circulares de jefatura de curso, citaciones a reunión de apoderados y salidas pedagógicas.
                   </span>
                   {cursoFilter !== "todos" && (
-                    <div className="text-[11px] text-amber-700 dark:text-amber-300 font-medium mt-0.5">
+                    <div className="text-[11px] text-muted-foreground font-medium mt-0.5">
                       Mostrando publicaciones para <strong>{cursoMap.get(cursoFilter)}</strong> y circulares generales dirigidas a todos los apoderados.
                     </div>
                   )}
@@ -646,11 +659,11 @@ function IntranetPage() {
               </div>
               {/* Filtro por curso */}
               <div className="flex items-center gap-2 shrink-0">
-                <span className="font-semibold text-amber-800 dark:text-amber-300">Filtrar por curso:</span>
+                <span className="font-semibold text-primary">Filtrar por curso:</span>
                 <select
                   value={cursoFilter}
                   onChange={(e) => setCursoFilter(e.target.value)}
-                  className="px-2.5 py-1.5 bg-surface border border-amber-300 dark:border-amber-800 rounded-lg text-xs font-semibold text-foreground focus:outline-none"
+                  className="px-2.5 py-1.5 bg-surface border border-primary/25 rounded-lg text-xs font-semibold text-foreground focus:outline-none"
                 >
                   <option value="todos">Todos los cursos</option>
                   {cursos.map((c) => (
@@ -1080,7 +1093,7 @@ function IntranetPage() {
                 ) : (
                   <button
                     onClick={() => markReadMutation.mutate(selectedPub.id)}
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-emerald-600 text-white rounded-lg text-xs font-semibold shadow-sm hover:bg-emerald-700 cursor-pointer"
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-primary text-primary-foreground rounded-lg text-xs font-semibold shadow-sm hover:bg-primary-glow cursor-pointer"
                   >
                     <Check className="w-4 h-4" /> Confirmar Lectura como Apoderado/Docente
                   </button>

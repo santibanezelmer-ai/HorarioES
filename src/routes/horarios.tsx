@@ -304,9 +304,9 @@ function HorariosPage() {
         title="Horarios"
         subtitle="Asigna docente, asignatura y espacio en cada celda"
         actions={
-          <div className="flex items-center gap-2 no-print">
+          <div className="flex w-full flex-wrap items-center gap-2 no-print sm:w-auto sm:justify-end">
             {conflictCount > 0 && (
-              <span className="flex items-center gap-1 text-xs text-amber-400 px-2 py-1 rounded-md bg-amber-500/10">
+              <span className="flex items-center gap-1 text-xs text-amber-700 dark:text-amber-400 px-2 py-1 rounded-md bg-amber-500/10">
                 <AlertTriangle className="w-3.5 h-3.5" /> {conflictCount} conflicto{conflictCount === 1 ? "" : "s"}
               </span>
             )}
@@ -327,7 +327,7 @@ function HorariosPage() {
             <Button
               size="sm"
               onClick={() => setIsGenModalOpen(true)}
-              className="bg-indigo-600 hover:bg-indigo-700 text-white gap-1.5 shadow-sm font-medium"
+              className="bg-primary hover:bg-primary-glow text-primary-foreground gap-1.5 shadow-sm font-medium"
             >
               <Wand2 className="w-4 h-4" /> Generar Horario
             </Button>
@@ -348,7 +348,7 @@ function HorariosPage() {
               </button>
             </div>
             {viewMode === "curso" ? (
-              <div className="w-56">
+              <div className="w-full sm:w-56">
                 <Select value={cursoId} onValueChange={setCursoId}>
                   <SelectTrigger><SelectValue /></SelectTrigger>
                   <SelectContent>
@@ -359,7 +359,7 @@ function HorariosPage() {
                 </Select>
               </div>
             ) : (
-              <div className="w-56">
+              <div className="w-full sm:w-56">
                 <Select value={docenteViewId} onValueChange={setDocenteViewId}>
                   <SelectTrigger><SelectValue placeholder="Selecciona docente" /></SelectTrigger>
                   <SelectContent>
@@ -434,7 +434,7 @@ function HorariosPage() {
                             {cell ? (
                               <div className="space-y-0.5">
                                 {hasConflict && (
-                                  <div className="flex items-center gap-1 text-[9px] text-amber-400 font-medium">
+                                  <div className="flex items-center gap-1 text-[9px] text-amber-700 dark:text-amber-400 font-medium">
                                     <AlertTriangle className="w-2.5 h-2.5" /> Conflicto
                                   </div>
                                 )}
@@ -505,7 +505,7 @@ function HorariosPage() {
                               style={!isMulti && cellsHere[0].asignatura_id ? { borderLeft: `3px solid ${asgMap[cellsHere[0].asignatura_id]?.color ?? "transparent"}` } : undefined}
                             >
                               {isMulti && (
-                                <div className="flex items-center gap-1 text-[9px] text-amber-400 font-medium">
+                                <div className="flex items-center gap-1 text-[9px] text-amber-700 dark:text-amber-400 font-medium">
                                   <AlertTriangle className="w-2.5 h-2.5" /> Conflicto
                                 </div>
                               )}

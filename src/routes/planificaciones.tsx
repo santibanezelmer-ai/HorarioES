@@ -363,8 +363,8 @@ function UtpResumen({ colegioId, items, docentes, asignaturas }: {
                     <td className="p-3">{isOpen ? <ChevronDown className="w-4 h-4" /> : <ChevronRight className="w-4 h-4" />}</td>
                     <td className="p-3 font-medium">{r.docente.nombre}</td>
                     <td className="p-3">{r.totalPlanif}</td>
-                    <td className="p-3"><span className="px-2 py-0.5 rounded bg-amber-500/15 text-amber-400 text-xs">{r.byEstado.pendiente}</span></td>
-                    <td className="p-3"><span className="px-2 py-0.5 rounded bg-emerald-500/15 text-emerald-400 text-xs">{r.byEstado.aprobada}</span></td>
+                    <td className="p-3"><span className="px-2 py-0.5 rounded bg-amber-500/15 text-amber-700 dark:text-amber-400 text-xs">{r.byEstado.pendiente}</span></td>
+                    <td className="p-3"><span className="px-2 py-0.5 rounded bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 text-xs">{r.byEstado.aprobada}</span></td>
                     <td className="p-3 text-xs">{r.clasesEjecutadas} / {r.clasesProgramadas}</td>
                     <td className="p-3">
                       <div className="flex items-center gap-2">

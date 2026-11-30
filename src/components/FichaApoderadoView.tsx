@@ -255,7 +255,7 @@ export function FichaApoderadoView({ alumnos, colegioId }: Props) {
                             <span
                               className={`font-mono font-bold text-sm px-2 py-0.5 rounded ${
                                 isAprobado
-                                  ? "bg-emerald-500/10 text-emerald-400"
+                                  ? "bg-emerald-500/10 text-emerald-700 dark:text-emerald-400"
                                   : "bg-destructive/10 text-destructive"
                               }`}
                             >
@@ -325,7 +325,7 @@ export function FichaApoderadoView({ alumnos, colegioId }: Props) {
                           <span
                             className={`font-semibold uppercase tracking-wider text-[10px] px-1.5 py-0.5 rounded ${
                               isPositiva
-                                ? "bg-emerald-500/20 text-emerald-400"
+                                ? "bg-emerald-500/20 text-emerald-700 dark:text-emerald-400"
                                 : "bg-destructive/20 text-destructive"
                             }`}
                           >
@@ -386,8 +386,8 @@ export function FichaApoderadoView({ alumnos, colegioId }: Props) {
                       <span
                         className={`text-[10px] font-semibold px-1.5 py-0.5 rounded ${
                           at.justificado
-                            ? "bg-emerald-500/10 text-emerald-400"
-                            : "bg-amber-500/10 text-amber-400"
+                            ? "bg-emerald-500/10 text-emerald-700 dark:text-emerald-400"
+                            : "bg-amber-500/10 text-amber-700 dark:text-amber-400"
                         }`}
                       >
                         {at.justificado ? "Justificado" : "Sin justificar"}

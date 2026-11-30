@@ -38,8 +38,8 @@ interface Bloque {
 
 const TIPO_COLORS: Record<Tipo, string> = {
   clase: "bg-primary/15 text-primary",
-  recreo: "bg-amber-500/15 text-amber-400",
-  almuerzo: "bg-emerald-500/15 text-emerald-400",
+  recreo: "bg-amber-500/15 text-amber-700 dark:text-amber-400",
+  almuerzo: "bg-emerald-500/15 text-emerald-700 dark:text-emerald-400",
 };
 
 function BloquesPage() {

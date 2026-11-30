@@ -1,7 +1,8 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { ClipboardList, Clock, ShieldCheck, AlertTriangle, TrendingDown, LogOut } from "lucide-react";
+import { ClipboardList, Clock, ShieldCheck, AlertTriangle, TrendingDown, LogOut, CalendarCheck, CalendarRange, CheckCircle2, DoorOpen, FileWarning } from "lucide-react";
+import { StatCard, TONO_ICONO, type Tono } from "@/components/institucional";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/lib/auth-context";
 import { PageHeader } from "@/components/PageHeader";
@@ -46,9 +47,10 @@ function InspectoriaPanel() {
 
   const m = useMemo(() => {
     if (!data) return null;
+    // null = sin registros en el período (se muestra como estado vacío, no como 0 %)
     const pres = (rows: typeof data.asis) => {
       const t = rows.length, p = rows.filter((r) => r.estado === "presente").length;
-      return t ? Math.round((p / t) * 100) : 0;
+      return t ? Math.round((p / t) * 100) : null;
     };
     const asisToday = data.asis.filter((a) => a.fecha === today);
     const asisWeek = data.asis.filter((a) => a.fecha >= weekAgo);
@@ -94,11 +96,20 @@ function InspectoriaPanel() {
       rankCursos: rankCursos.slice(0, 6),
       rankAlum: rankAlum.slice(0, 8), enRiesgo,
       atrasosReit: atrasosReit.slice(0, 8), retirosFreq: retirosFreq.slice(0, 8),
+      atrasosReitTotal: atrasosReit.length, retirosFreqTotal: retirosFreq.length,
     };
   }, [data, today, weekAgo, minPct]);
 
   const alumnoMap = useMemo(() => Object.fromEntries((data?.alumnos ?? []).map((a) => [a.id, a])), [data]);
   const cursoMap = useMemo(() => Object.fromEntries((data?.cursos ?? []).map((c) => [c.id, c])), [data]);
+
+  /** Color e interpretación según el mínimo configurado en el panel. */
+  const lecturaAsis = (pct: number | null): { tono: Tono; interpretacion?: string } => {
+    if (pct === null) return { tono: "neutral" };
+    if (pct >= minPct) return { tono: "exito", interpretacion: `Cumple el mínimo del ${minPct} %` };
+    if (pct >= minPct - 10) return { tono: "advertencia", interpretacion: `Bajo el mínimo del ${minPct} %` };
+    return { tono: "peligro", interpretacion: `Más de 10 puntos bajo el mínimo` };
+  };
 
   return (
     <div>
@@ -120,23 +131,34 @@ function InspectoriaPanel() {
 
       {/* Accesos rápidos */}
       <div className="grid grid-cols-2 md:grid-cols-4 gap-3 mb-4">
-        <QuickLink to="/asistencia" icon={ClipboardList} label="Asistencia diaria" color="#10b981" />
-        <QuickLink to="/inspectoria/atrasos" icon={Clock} label="Atrasos y retiros" color="#f59e0b" />
-        <QuickLink to="/inspectoria/convivencia" icon={ShieldCheck} label="Convivencia" color="#ef4444" />
-        <QuickLink to="/estadisticas" icon={TrendingDown} label="Reportes" color="#4f8ef7" />
+        <QuickLink to="/asistencia" icon={ClipboardList} label="Asistencia diaria" tono="exito" />
+        <QuickLink to="/inspectoria/atrasos" icon={Clock} label="Atrasos y retiros" tono="advertencia" />
+        <QuickLink to="/inspectoria/convivencia" icon={ShieldCheck} label="Convivencia" tono="peligro" />
+        <QuickLink to="/estadisticas" icon={TrendingDown} label="Reportes" tono="info" />
       </div>
 
       {isLoading || !m ? (
         <div className="text-sm text-muted-foreground">Cargando indicadores…</div>
       ) : (
         <>
-          <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3 mb-6">
-            <Kpi label="Asistencia hoy" value={`${m.pctToday}%`} color="#10b981" />
-            <Kpi label="Asistencia 7d" value={`${m.pctWeek}%`} color="#10b981" />
-            <Kpi label={`Asistencia ${days}d`} value={`${m.pctMonth}%`} color="#10b981" />
-            <Kpi label="Atrasos" value={m.totalAtrasos} color="#f59e0b" />
-            <Kpi label="Retiros" value={m.totalRetiros} color="#8b5cf6" />
-            <Kpi label="Anotaciones −" value={m.anotsNeg} color="#ef4444" />
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3 mb-6">
+            <StatCard icon={CalendarCheck} label="Asistencia hoy" value={m.pctToday === null ? null : `${m.pctToday} %`}
+              vacio="Sin registros hoy" description="Presentes sobre el total registrado hoy" {...lecturaAsis(m.pctToday)} />
+            <StatCard icon={CalendarRange} label="Asistencia 7 días" value={m.pctWeek === null ? null : `${m.pctWeek} %`}
+              vacio="Sin registros en 7 días" description="Últimos 7 días" {...lecturaAsis(m.pctWeek)} />
+            <StatCard icon={CheckCircle2} label={`Asistencia ${days} días`} value={m.pctMonth === null ? null : `${m.pctMonth} %`}
+              vacio={`Sin registros en ${days} días`} description={`Período seleccionado (${days} días)`} {...lecturaAsis(m.pctMonth)} />
+            <StatCard icon={Clock} label="Atrasos" value={m.totalAtrasos} to="/inspectoria/atrasos"
+              description={`Registrados en los últimos ${days} días`}
+              tono={m.atrasosReitTotal ? "advertencia" : m.totalAtrasos ? "info" : "exito"}
+              interpretacion={!m.totalAtrasos ? "Sin atrasos en el período" : m.atrasosReitTotal ? `${m.atrasosReitTotal} estudiante(s) con 3 o más atrasos` : "Ningún estudiante con 3 o más atrasos"} />
+            <StatCard icon={DoorOpen} label="Retiros" value={m.totalRetiros} to="/inspectoria/atrasos"
+              description={`Retiros anticipados en ${days} días`} tono="info"
+              interpretacion={!m.totalRetiros ? "Sin retiros en el período" : m.retirosFreqTotal ? `${m.retirosFreqTotal} estudiante(s) con 2 o más retiros` : "Ningún estudiante con 2 o más retiros"} />
+            <StatCard icon={FileWarning} label="Anotaciones negativas" value={m.anotsNeg} to="/inspectoria/convivencia"
+              description={`Registradas en ${days} días`}
+              tono={m.anotsNeg ? "advertencia" : "exito"}
+              interpretacion={m.anotsNeg ? "Revisar en Convivencia" : "Sin anotaciones negativas"} />
           </div>
 
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
@@ -150,7 +172,7 @@ function InspectoriaPanel() {
               {m.enRiesgo.length === 0 ? <Empty /> : m.enRiesgo.slice(0, 10).map((r) => {
                 const al = alumnoMap[r.aid];
                 return (
-                  <RowLink key={r.aid} to={`/estudiantes/${r.aid}`} left={al ? `${al.apellidos}, ${al.nombres}` : "—"} right={`${r.pct}%`} bad />
+                  <RowLink key={r.aid} to={`/estudiantes/${r.aid}`} left={nombreAlumno(al)} right={`${r.pct}%`} bad />
                 );
               })}
             </Card>
@@ -158,14 +180,14 @@ function InspectoriaPanel() {
             <Card title="Atrasos reiterados (≥ 3)" icon={Clock}>
               {m.atrasosReit.length === 0 ? <Empty /> : m.atrasosReit.map(([aid, n]) => {
                 const al = alumnoMap[aid];
-                return <RowLink key={aid} to={`/estudiantes/${aid}`} left={al ? `${al.apellidos}, ${al.nombres}` : "—"} right={`${n} atrasos`} />;
+                return <RowLink key={aid} to={`/estudiantes/${aid}`} left={nombreAlumno(al)} right={`${n} atrasos`} />;
               })}
             </Card>
 
             <Card title="Retiros frecuentes (≥ 2)" icon={LogOut}>
               {m.retirosFreq.length === 0 ? <Empty /> : m.retirosFreq.map(([aid, n]) => {
                 const al = alumnoMap[aid];
-                return <RowLink key={aid} to={`/estudiantes/${aid}`} left={al ? `${al.apellidos}, ${al.nombres}` : "—"} right={`${n} retiros`} />;
+                return <RowLink key={aid} to={`/estudiantes/${aid}`} left={nombreAlumno(al)} right={`${n} retiros`} />;
               })}
             </Card>
           </div>
@@ -175,23 +197,14 @@ function InspectoriaPanel() {
   );
 }
 
-function QuickLink({ to, icon: Icon, label, color }: { to: string; icon: typeof Clock; label: string; color: string }) {
+function QuickLink({ to, icon: Icon, label, tono }: { to: string; icon: typeof Clock; label: string; tono: Tono }) {
   return (
-    <Link to={to} className="flex items-center gap-3 p-3 rounded-lg border border-border bg-surface hover:border-primary/50 transition-colors">
-      <div className="w-9 h-9 rounded-md flex items-center justify-center" style={{ background: `${color}20`, color }}>
+    <Link to={to} className="flex items-center gap-3 rounded-2xl border border-border bg-surface p-3 shadow-card transition-colors hover:border-primary/40">
+      <div className={`flex h-9 w-9 items-center justify-center rounded-xl ${TONO_ICONO[tono]}`}>
         <Icon className="w-4 h-4" />
       </div>
       <span className="text-sm font-medium">{label}</span>
     </Link>
-  );
-}
-
-function Kpi({ label, value, color }: { label: string; value: string | number; color: string }) {
-  return (
-    <div className="bg-surface border border-border rounded-xl p-3">
-      <div className="text-xs text-muted-foreground">{label}</div>
-      <div className="text-xl font-bold mt-1" style={{ color }}>{value}</div>
-    </div>
   );
 }
 
@@ -211,7 +224,7 @@ function Row({ left, right, bad }: { left: string; right: string; bad?: boolean 
   return (
     <div className="flex items-center justify-between text-sm py-1.5 border-b border-border last:border-0">
       <span className="truncate">{left}</span>
-      <span className={`font-mono text-xs ${bad ? "text-rose-500 font-semibold" : ""}`}>{right}</span>
+      <span className={`font-mono text-xs ${bad ? "text-destructive font-semibold" : ""}`}>{right}</span>
     </div>
   );
 }
@@ -219,8 +232,14 @@ function RowLink({ to, left, right, bad }: { to: string; left: string; right: st
   return (
     <Link to={to} className="flex items-center justify-between text-sm py-1.5 border-b border-border last:border-0 hover:bg-surface-2 -mx-2 px-2 rounded">
       <span className="truncate">{left}</span>
-      <span className={`font-mono text-xs ${bad ? "text-rose-500 font-semibold" : ""}`}>{right}</span>
+      <span className={`font-mono text-xs ${bad ? "text-destructive font-semibold" : ""}`}>{right}</span>
     </Link>
   );
 }
 function Empty() { return <div className="text-xs text-muted-foreground">Sin datos en el rango.</div>; }
+
+/** «Apellidos, Nombres» sin mostrar undefined/null cuando falta algún dato. */
+function nombreAlumno(al?: { apellidos?: string | null; nombres?: string | null } | null): string {
+  if (!al) return "—";
+  return [al.apellidos, al.nombres].map((x) => x?.trim()).filter(Boolean).join(", ") || "—";
+}
