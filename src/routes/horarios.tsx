@@ -306,7 +306,7 @@ function HorariosPage() {
         actions={
           <div className="flex items-center gap-2 no-print">
             {conflictCount > 0 && (
-              <span className="flex items-center gap-1 text-xs text-amber-400 px-2 py-1 rounded-md bg-amber-500/10">
+              <span className="flex items-center gap-1 text-xs text-amber-700 dark:text-amber-400 px-2 py-1 rounded-md bg-amber-500/10">
                 <AlertTriangle className="w-3.5 h-3.5" /> {conflictCount} conflicto{conflictCount === 1 ? "" : "s"}
               </span>
             )}
@@ -434,7 +434,7 @@ function HorariosPage() {
                             {cell ? (
                               <div className="space-y-0.5">
                                 {hasConflict && (
-                                  <div className="flex items-center gap-1 text-[9px] text-amber-400 font-medium">
+                                  <div className="flex items-center gap-1 text-[9px] text-amber-700 dark:text-amber-400 font-medium">
                                     <AlertTriangle className="w-2.5 h-2.5" /> Conflicto
                                   </div>
                                 )}
@@ -505,7 +505,7 @@ function HorariosPage() {
                               style={!isMulti && cellsHere[0].asignatura_id ? { borderLeft: `3px solid ${asgMap[cellsHere[0].asignatura_id]?.color ?? "transparent"}` } : undefined}
                             >
                               {isMulti && (
-                                <div className="flex items-center gap-1 text-[9px] text-amber-400 font-medium">
+                                <div className="flex items-center gap-1 text-[9px] text-amber-700 dark:text-amber-400 font-medium">
                                   <AlertTriangle className="w-2.5 h-2.5" /> Conflicto
                                 </div>
                               )}

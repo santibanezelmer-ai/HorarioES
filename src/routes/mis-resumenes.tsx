@@ -510,7 +510,7 @@ function MisResumenesPage() {
       ) : (
         <>
           {stats.asistencia.total === 0 && mesesConDatos.length > 0 && (
-            <div className="mb-4 p-3 rounded-xl bg-blue-500/10 border border-blue-500/20 text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-blue-400">
+            <div className="mb-4 p-3 rounded-xl bg-blue-500/10 border border-blue-500/20 text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-blue-700 dark:text-blue-400">
               <span className="text-muted-foreground">
                 No hay registros en <strong>{periodoLabel}</strong>. Este curso tiene asistencia en:
               </span>
@@ -520,7 +520,7 @@ function MisResumenesPage() {
                     key={mIdx}
                     size="sm"
                     variant="outline"
-                    className="h-6 text-xs px-2 border-blue-500/30 text-blue-300 hover:bg-blue-500/20"
+                    className="h-6 text-xs px-2 border-blue-500/30 text-blue-700 dark:text-blue-300 hover:bg-blue-500/20"
                     onClick={() => { setRango("mes"); setMonth(mIdx); }}
                   >
                     {MESES[mIdx]}

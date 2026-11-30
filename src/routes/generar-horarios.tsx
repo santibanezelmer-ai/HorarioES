@@ -770,7 +770,7 @@ function GenerarHorariosPage() {
         <TabsContent value="preview" className="space-y-4 pt-2">
           {!resultado ? (
             <div className="border border-dashed border-border rounded-xl p-12 text-center bg-muted/20">
-              <Sparkles className="w-10 h-10 mx-auto text-indigo-400 mb-3 opacity-60" />
+              <Sparkles className="w-10 h-10 mx-auto text-indigo-700 dark:text-indigo-400 mb-3 opacity-60" />
               <h4 className="text-base font-semibold mb-1">Aún no se ha calculado un horario</h4>
               <p className="text-xs text-muted-foreground max-w-md mx-auto mb-5">
                 Haz clic en el botón a continuación para ejecutar el motor de restricciones y generar la distribución óptima.

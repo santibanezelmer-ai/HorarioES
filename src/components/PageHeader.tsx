@@ -1,19 +1,38 @@
+// Cabecera de página institucional. Mantiene la API anterior (title, subtitle, actions) y
+// agrega opcionales: icon y eyebrow (antetítulo).
 import type { ReactNode } from "react";
+import type { LucideIcon } from "lucide-react";
 
 interface Props {
   title: string;
   subtitle?: string;
   actions?: ReactNode;
+  icon?: LucideIcon;
+  eyebrow?: string;
 }
 
-export function PageHeader({ title, subtitle, actions }: Props) {
+export function PageHeader({ title, subtitle, actions, icon: Icon, eyebrow }: Props) {
   return (
-    <div className="flex items-start justify-between gap-4 mb-6 pb-4 border-b border-border">
-      <div>
-        <h1 className="text-2xl font-bold tracking-tight">{title}</h1>
-        {subtitle && <p className="text-sm text-muted-foreground mt-1">{subtitle}</p>}
+    <div className="mb-6 flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+      <div className="flex min-w-0 items-start gap-3">
+        {Icon && (
+          <span className="hidden h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-primary-soft text-primary sm:flex">
+            <Icon className="h-5 w-5" />
+          </span>
+        )}
+        <div className="min-w-0">
+          {eyebrow && (
+            <div className="text-[11px] font-bold uppercase tracking-wider text-primary">
+              {eyebrow}
+            </div>
+          )}
+          <h1 className="text-xl font-extrabold tracking-tight text-foreground sm:text-2xl text-balance">
+            {title}
+          </h1>
+          {subtitle && <p className="mt-1 text-sm text-muted-foreground">{subtitle}</p>}
+        </div>
       </div>
-      {actions && <div className="flex items-center gap-2">{actions}</div>}
+      {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
     </div>
   );
 }

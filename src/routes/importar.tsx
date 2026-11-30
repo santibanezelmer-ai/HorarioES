@@ -338,7 +338,7 @@ function ImportarPage() {
             {logs.map((l, i) => (
               <li key={i} className="flex items-start gap-3 text-sm">
                 {l.ok ? (
-                  <CheckCircle2 className="w-4 h-4 text-emerald-400 mt-0.5 shrink-0" />
+                  <CheckCircle2 className="w-4 h-4 text-emerald-700 dark:text-emerald-400 mt-0.5 shrink-0" />
                 ) : (
                   <AlertCircle className="w-4 h-4 text-destructive mt-0.5 shrink-0" />
                 )}

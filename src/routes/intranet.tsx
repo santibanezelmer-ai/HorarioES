@@ -45,8 +45,17 @@ import type {
   AmbitoDocente,
 } from "@/lib/intranet.types";
 
+/** Pestaña inicial según ?seccion= (barra inferior de familias). */
+function tabDesdeSeccion(sec?: "comunicados" | "documentos"): "mis-pupilos" | "apoderados" | "documentos" {
+  return sec === "comunicados" ? "apoderados" : sec === "documentos" ? "documentos" : "mis-pupilos";
+}
+
 export const Route = createFileRoute("/intranet")({
   head: () => ({ meta: [{ title: "Intranet — HorarioES" }] }),
+  // Sección inicial opcional (la usa la barra inferior de familias). No afecta permisos ni datos.
+  validateSearch: (s: Record<string, unknown>): { seccion?: "comunicados" | "documentos" } => ({
+    seccion: s.seccion === "comunicados" || s.seccion === "documentos" ? s.seccion : undefined,
+  }),
   component: IntranetPage,
 });
 
@@ -124,8 +133,12 @@ function IntranetPage() {
     }
   }, [isStaffOrDocenteOnly, loadingAlumnos, isDocente, navigate]);
 
-  // Pestañas principales de navegación para apoderados
-  const [tab, setTab] = useState<"mis-pupilos" | "apoderados" | "documentos">("mis-pupilos");
+  // Pestañas principales de navegación para apoderados (sincronizadas con ?seccion=)
+  const { seccion } = Route.useSearch();
+  const [tab, setTab] = useState<"mis-pupilos" | "apoderados" | "documentos">(() => tabDesdeSeccion(seccion));
+  useEffect(() => {
+    setTab(tabDesdeSeccion(seccion));
+  }, [seccion]);
 
   // Filtros
   const [catFilter, setCatFilter] = useState<string>("todas");

@@ -244,9 +244,9 @@ function DocentesPage() {
                 <div className="font-medium truncate flex items-center gap-2">
                   {d.nombre}
                   {d.es_pie && <span className="text-[10px] px-1.5 py-0.5 rounded bg-primary/20 text-primary">PIE</span>}
-                  {d.user_id && <span className="text-[10px] px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-400">Acceso</span>}
+                  {d.user_id && <span className="text-[10px] px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-700 dark:text-emerald-400">Acceso</span>}
                   {!d.user_id && d.invited_email && (
-                    <span className="text-[10px] px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-400 flex items-center gap-1">
+                    <span className="text-[10px] px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-700 dark:text-amber-400 flex items-center gap-1">
                       <MailQuestion className="w-3 h-3" /> Invitado
                     </span>
                   )}

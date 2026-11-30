@@ -273,7 +273,7 @@ export function InvitacionMasivaDialog({
                   {results.filter((r) => r.status === "invited").length} invitaciones listas
                 </span>
                 {" · "}
-                <span className="text-emerald-400 font-medium">
+                <span className="text-emerald-700 dark:text-emerald-400 font-medium">
                   {results.filter((r) => r.status === "linked").length} vinculados al instante
                 </span>
               </div>
@@ -297,7 +297,7 @@ export function InvitacionMasivaDialog({
                     <div className="font-medium truncate flex items-center gap-2">
                       {res.nombre}
                       {res.status === "linked" && (
-                        <span className="text-[10px] px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-400 font-medium flex items-center gap-1">
+                        <span className="text-[10px] px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-700 dark:text-emerald-400 font-medium flex items-center gap-1">
                           <CheckCircle2 className="w-3 h-3" /> Vinculado
                         </span>
                       )}
@@ -325,7 +325,7 @@ export function InvitacionMasivaDialog({
                       >
                         {copiedId === res.docenteId ? (
                           <>
-                            <Check className="w-3.5 h-3.5 text-emerald-300" /> Copiado
+                            <Check className="w-3.5 h-3.5 text-emerald-700 dark:text-emerald-300" /> Copiado
                           </>
                         ) : (
                           <>
@@ -383,7 +383,7 @@ export function InvitacionMasivaDialog({
                 <div className="p-8 text-center text-xs text-muted-foreground">
                   {docentesSinCuenta.length === 0 ? (
                     <div className="flex flex-col items-center gap-2">
-                      <CheckCircle2 className="w-8 h-8 text-emerald-400" />
+                      <CheckCircle2 className="w-8 h-8 text-emerald-700 dark:text-emerald-400" />
                       <span className="font-medium">¡Todos los docentes ya tienen una cuenta vinculada!</span>
                     </div>
                   ) : (
@@ -410,7 +410,7 @@ export function InvitacionMasivaDialog({
                       <div className="truncate">
                         <div className="font-medium text-xs truncate">{d.nombre}</div>
                         {d.invited_email && (
-                          <div className="text-[10px] text-amber-400 truncate">
+                          <div className="text-[10px] text-amber-700 dark:text-amber-400 truncate">
                             Invitación previa: {d.invited_email}
                           </div>
                         )}
