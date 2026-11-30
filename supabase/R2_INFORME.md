@@ -101,3 +101,31 @@ PG_MODULE_DIR=/tmp/pgdeps/node_modules bash supabase/tests/integracion/ejecutar.
 - El registro del cron en Vercel.
 - El formulario en un navegador contra Supabase.
 - Nada de esto se ejecutó en producción.
+
+## Cierre de R2 y M1c preparada
+
+**Estado de R2:** implementada en la rama. Vercel compiló la vista previa de `cc98438` (`dpl_E9TB7wa8FhTYRFYRdhGyYgYhr7Fc`, READY). Producción sigue en `eabfbd3` (R1). `CRON_SECRET` está configurada en Production.
+
+### M1c (`20261201120200_fase1c_cierre_anonimo.sql`), reescrita para una sola ejecución
+
+**Antes de cambiar nada comprueba** que estén M1a, M1b, el bucket privado y las funciones SQL de R2. Si falta algo, se detiene sin aplicar nada.
+
+**Qué modifica:**
+
+| Objeto | Cambio |
+|---|---|
+| `public.consultar_seguimiento_matricula` (todas sus firmas) | Revoca EXECUTE a `public`, `anon` y `authenticated`. La función no se borra. |
+| `public.matriculas` | Revoca **todo** a `anon`, a nivel de tabla y de columna, y elimina las políticas dirigidas solo a `anon`. **No toca a `authenticated`:** secretaría crea matrículas desde `/matricula`. |
+| `public.matricula_documentos` | Revoca todo a `anon` y el INSERT de `authenticated`. Se conservan SELECT y UPDATE (`estado`, `observacion`). |
+
+**Verificación final:** si alguna condición no queda como se espera, se deshace toda la transacción.
+
+**Qué no toca:** funciones de M1a o M1b, triggers, Storage, el bucket, datos, ni ningún permiso que se conceda. Las líneas de la versión anterior que repetían M1b (políticas de Storage y de documentos) pasan a ser comprobaciones. Los marcadores sin resolver (V1, V3) se sustituyen por búsquedas en el catálogo.
+
+**Pruebas sobre PostgreSQL local:**
+- `supabase/tests/semantica/test_m1c.py`: **20/20**.
+- Integración de R2 **con M1c aplicada** (`APLICAR_M1C=1`): **81/81**. El portal público, el seguimiento, las subidas, la confirmación, secretaría y el cron siguen funcionando.
+
+**Requisito de ejecución:** solo con R2 desplegado en producción y estable. Con R1 en producción, el formulario y el seguimiento antiguos dejarían de funcionar, porque insertan como `anon` y llaman a la RPC antigua.
+
+**No hay rollback que devuelva permisos anónimos.** La recuperación es B1.
