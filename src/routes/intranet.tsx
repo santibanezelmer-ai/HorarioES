@@ -643,15 +643,15 @@ function IntranetPage() {
         <div className="space-y-5">
           {/* Sub-banner explicativo según pestaña */}
           {tab === "apoderados" && (
-            <div className="p-4 bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-900/50 rounded-xl flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 text-xs text-amber-900 dark:text-amber-200">
+            <div className="p-4 bg-primary-soft border border-primary/20 rounded-xl flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 text-xs text-foreground">
               <div className="flex items-center gap-2">
-                <Users className="w-4 h-4 text-amber-600 shrink-0" />
+                <Users className="w-4 h-4 text-primary shrink-0" />
                 <div>
                   <span>
                     <strong>Canal de Familias y Apoderados:</strong> Comunicados oficiales, circulares de jefatura de curso, citaciones a reunión de apoderados y salidas pedagógicas.
                   </span>
                   {cursoFilter !== "todos" && (
-                    <div className="text-[11px] text-amber-700 dark:text-amber-300 font-medium mt-0.5">
+                    <div className="text-[11px] text-muted-foreground font-medium mt-0.5">
                       Mostrando publicaciones para <strong>{cursoMap.get(cursoFilter)}</strong> y circulares generales dirigidas a todos los apoderados.
                     </div>
                   )}
@@ -659,11 +659,11 @@ function IntranetPage() {
               </div>
               {/* Filtro por curso */}
               <div className="flex items-center gap-2 shrink-0">
-                <span className="font-semibold text-amber-800 dark:text-amber-300">Filtrar por curso:</span>
+                <span className="font-semibold text-primary">Filtrar por curso:</span>
                 <select
                   value={cursoFilter}
                   onChange={(e) => setCursoFilter(e.target.value)}
-                  className="px-2.5 py-1.5 bg-surface border border-amber-300 dark:border-amber-800 rounded-lg text-xs font-semibold text-foreground focus:outline-none"
+                  className="px-2.5 py-1.5 bg-surface border border-primary/25 rounded-lg text-xs font-semibold text-foreground focus:outline-none"
                 >
                   <option value="todos">Todos los cursos</option>
                   {cursos.map((c) => (

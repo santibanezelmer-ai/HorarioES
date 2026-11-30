@@ -150,11 +150,11 @@ function InspectoriaPanel() {
               vacio={`Sin registros en ${days} días`} description={`Período seleccionado (${days} días)`} {...lecturaAsis(m.pctMonth)} />
             <StatCard icon={Clock} label="Atrasos" value={m.totalAtrasos} to="/inspectoria/atrasos"
               description={`Registrados en los últimos ${days} días`}
-              tono={m.totalAtrasos ? "advertencia" : "exito"}
-              interpretacion={m.totalAtrasos ? `${m.atrasosReitTotal} con 3 o más atrasos` : "Sin atrasos en el período"} />
+              tono={m.atrasosReitTotal ? "advertencia" : m.totalAtrasos ? "info" : "exito"}
+              interpretacion={!m.totalAtrasos ? "Sin atrasos en el período" : m.atrasosReitTotal ? `${m.atrasosReitTotal} estudiante(s) con 3 o más atrasos` : "Ningún estudiante con 3 o más atrasos"} />
             <StatCard icon={DoorOpen} label="Retiros" value={m.totalRetiros} to="/inspectoria/atrasos"
               description={`Retiros anticipados en ${days} días`} tono="info"
-              interpretacion={m.totalRetiros ? `${m.retirosFreqTotal} con 2 o más retiros` : "Sin retiros en el período"} />
+              interpretacion={!m.totalRetiros ? "Sin retiros en el período" : m.retirosFreqTotal ? `${m.retirosFreqTotal} estudiante(s) con 2 o más retiros` : "Ningún estudiante con 2 o más retiros"} />
             <StatCard icon={FileWarning} label="Anotaciones negativas" value={m.anotsNeg} to="/inspectoria/convivencia"
               description={`Registradas en ${days} días`}
               tono={m.anotsNeg ? "advertencia" : "exito"}

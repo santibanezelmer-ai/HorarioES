@@ -10,7 +10,7 @@ import { esFamilia, ubicacionActual } from "@/lib/navegacion";
 import { useColegioActual } from "@/lib/use-colegio-actual";
 import { cn } from "@/lib/utils";
 import { AppSidebar, NavegacionLateral, type DatosSidebar } from "@/components/AppSidebar";
-import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
+import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/sheet";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { Breadcrumbs } from "@/components/institucional/Breadcrumbs";
 import { NotificationBell } from "@/components/institucional/NotificationBell";
@@ -26,7 +26,6 @@ const CON_NOTIFICACIONES: AppRole[] = [
   "editor",
   "viewer",
 ];
-
 
 export function AppShell({ children }: { children: ReactNode }) {
   const { pathname } = useLocation();
@@ -69,6 +68,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           className="w-[300px] max-w-[85vw] border-0 p-0 [&>button]:text-white"
         >
           <SheetTitle className="sr-only">Navegación principal</SheetTitle>
+          <SheetDescription className="sr-only">Módulos disponibles para tu rol.</SheetDescription>
           <TooltipProvider>
             <NavegacionLateral datos={datos} onNavegar={() => setMenuMovil(false)} />
           </TooltipProvider>
