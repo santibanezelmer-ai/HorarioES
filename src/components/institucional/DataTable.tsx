@@ -1,4 +1,4 @@
-// Tabla de datos responsive: tabla en escritorio y tarjetas apiladas en teléfonos.
+// Tabla de datos responsive: tabla desde lg (1024 px) y tarjetas apiladas en teléfonos y tabletas.
 import type { ReactNode } from "react";
 import { cn } from "@/lib/utils";
 
@@ -25,7 +25,7 @@ export function DataTable<T>({ columnas, filas, claveFila, vacio, onFilaClick }:
   const detalle = columnas.filter((c) => c !== principal && c.movil !== "oculto");
   return (
     <div className="rounded-2xl border border-border bg-surface shadow-card">
-      <div className="hidden overflow-x-auto md:block">
+      <div className="hidden overflow-x-auto lg:block">
         <table className="w-full text-sm">
           <thead>
             <tr className="border-b border-border bg-surface-2">
@@ -62,7 +62,7 @@ export function DataTable<T>({ columnas, filas, claveFila, vacio, onFilaClick }:
           </tbody>
         </table>
       </div>
-      <ul className="divide-y divide-border md:hidden">
+      <ul className="divide-y divide-border lg:hidden">
         {filas.map((f) => (
           <li
             key={claveFila(f)}
