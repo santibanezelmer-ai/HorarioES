@@ -1,4 +1,4 @@
-import { createFileRoute, Link } from "@tanstack/react-router";
+import { createFileRoute, Link, Outlet, useChildMatches } from "@tanstack/react-router";
 import { useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { Loader2, Plus, ExternalLink, Power } from "lucide-react";
@@ -14,8 +14,17 @@ import {
 
 export const Route = createFileRoute("/superadmin")({
   head: () => ({ meta: [{ title: "Superadmin — HorarioES" }] }),
-  component: SuperadminPage,
+  component: SuperadminRuta,
 });
+
+/**
+ * /superadmin es padre de /superadmin/$id (ficha). Con una ficha activa se muestra la ruta hija;
+ * si no, el listado. Sin este Outlet la ficha nunca se renderizaba.
+ */
+function SuperadminRuta() {
+  const hijas = useChildMatches();
+  return hijas.length > 0 ? <Outlet /> : <SuperadminPage />;
+}
 
 function SuperadminPage() {
   const { session } = useAuth();

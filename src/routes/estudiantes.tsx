@@ -1,4 +1,4 @@
-import { createFileRoute, Link } from "@tanstack/react-router";
+import { createFileRoute, Link, Outlet, useChildMatches } from "@tanstack/react-router";
 import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Search, ShieldCheck, EyeOff } from "lucide-react";
@@ -12,8 +12,17 @@ import { Cargando, DataTable, StatusPill } from "@/components/institucional";
 
 export const Route = createFileRoute("/estudiantes")({
   head: () => ({ meta: [{ title: "Estudiantes — HorarioES" }] }),
-  component: EstudiantesPage,
+  component: EstudiantesRuta,
 });
+
+/**
+ * /estudiantes es padre de /estudiantes/$id (ficha). Con una ficha activa se muestra la ruta hija;
+ * si no, el listado. Sin este Outlet la ficha nunca se renderizaba.
+ */
+function EstudiantesRuta() {
+  const hijas = useChildMatches();
+  return hijas.length > 0 ? <Outlet /> : <EstudiantesPage />;
+}
 
 interface Alumno {
   id: string;

@@ -1,4 +1,4 @@
-import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
+import { createFileRoute, Link, useNavigate, Outlet, useChildMatches } from "@tanstack/react-router";
 import { useState, useMemo } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import {
@@ -31,8 +31,17 @@ import { Cargando, DataTable, StatCard } from "@/components/institucional";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 export const Route = createFileRoute("/matricula")({
   head: () => ({ meta: [{ title: "Matrícula — HorarioES" }] }),
-  component: MatriculaAdminPage,
+  component: MatriculaAdminRuta,
 });
+
+/**
+ * /matricula es padre de /matricula/$id (ficha). Con una ficha activa se muestra la ruta hija;
+ * si no, el listado. Sin este Outlet la ficha nunca se renderizaba.
+ */
+function MatriculaAdminRuta() {
+  const hijas = useChildMatches();
+  return hijas.length > 0 ? <Outlet /> : <MatriculaAdminPage />;
+}
 
 const ESTADO_BADGE: Record<
   MatriculaEstado,
