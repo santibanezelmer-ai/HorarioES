@@ -15,6 +15,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 
+import { Cargando, useConfirmacion } from "@/components/institucional";
 export const Route = createFileRoute("/reemplazos")({
   head: () => ({ meta: [{ title: "Reemplazos — HorarioES" }] }),
   component: ReemplazosPage,
@@ -30,6 +31,7 @@ interface Reemp {
 }
 
 function ReemplazosPage() {
+  const { confirmar, dialogo } = useConfirmacion();
   const { profile, session } = useAuth();
   const accessToken = session?.access_token;
   const qc = useQueryClient();
@@ -91,6 +93,7 @@ function ReemplazosPage() {
 
   return (
     <div>
+      {dialogo}
       <PageHeader
         title="Reemplazos"
         subtitle="Reemplazantes y suplencias"
@@ -102,7 +105,7 @@ function ReemplazosPage() {
       />
 
       {isLoading ? (
-        <div className="text-sm text-muted-foreground">Cargando…</div>
+        <Cargando texto="Cargando…" />
       ) : replacementsQuery.isError ? (
         <div className="rounded-lg border border-destructive/30 bg-destructive/10 p-4 text-sm text-muted-foreground">
           <div className="flex items-start gap-3">
@@ -131,14 +134,14 @@ function ReemplazosPage() {
             const tit = r.titular_id ? dMap[r.titular_id] : null;
             const active = isActive(r);
             return (
-              <div key={r.id} className="bg-surface border border-border rounded-xl p-4">
+              <div key={r.id} className="bg-surface border border-border rounded-2xl p-4 shadow-card">
                 <div className="flex items-start justify-between gap-3">
                   <div className="flex-1 min-w-0">
                     <div className="flex items-center gap-2 mb-1">
                       <span className="w-2 h-2 rounded-full" style={{ background: reemp?.color }} />
                       <span className="font-medium">{reemp?.nombre ?? "—"}</span>
                       {active && (
-                        <span className="text-[10px] px-1.5 py-0.5 rounded bg-green-500/15 text-green-500 font-semibold">
+                        <span className="text-[10px] px-1.5 py-0.5 rounded bg-success/15 text-success font-semibold">
                           ACTIVO
                         </span>
                       )}
@@ -151,7 +154,7 @@ function ReemplazosPage() {
                     </div>
                     {r.observaciones && <p className="text-xs text-muted-foreground mt-2">{r.observaciones}</p>}
                   </div>
-                  <Button size="icon" variant="ghost" onClick={() => remove.mutate(r.id)}>
+                  <Button aria-label="Eliminar" size="icon" variant="ghost" onClick={async () => { if (await confirmar({ titulo: "¿Eliminar este reemplazo?", accion: "Eliminar", peligro: true })) remove.mutate(r.id); }}>
                     <Trash2 className="w-4 h-4" />
                   </Button>
                 </div>
@@ -225,7 +228,7 @@ function ReempDialog({ open, onClose, docentes, onSubmit, loading }: {
         >
           <div className="space-y-2">
             <Label>Reemplazante</Label>
-            <div className="inline-flex rounded-md border border-border p-0.5 text-xs">
+            <div className="inline-flex rounded-lg border border-border p-0.5 text-xs">
               <button
                 type="button"
                 onClick={() => setMode("existing")}

@@ -8,7 +8,7 @@ export function NotificacionesPanel() {
   if (isLoading) return null;
 
   return (
-    <div className="bg-surface border border-border rounded-xl p-4">
+    <div className="bg-surface border border-border rounded-2xl p-4 shadow-card">
       <div className="flex items-center gap-2 mb-3">
         <Bell className="w-4 h-4 text-primary" />
         <h3 className="font-semibold text-sm">Notificaciones</h3>
@@ -20,7 +20,7 @@ export function NotificacionesPanel() {
       </div>
       {notifs.length === 0 ? (
         <div className="flex items-center gap-2 text-xs text-muted-foreground py-1">
-          <CheckCircle2 className="w-4 h-4 text-emerald-500 shrink-0" /> Todo al día, sin alertas operativas pendientes.
+          <CheckCircle2 className="w-4 h-4 text-success shrink-0" /> Todo al día, sin alertas operativas pendientes.
         </div>
       ) : (
         <div className="space-y-2">
@@ -28,16 +28,16 @@ export function NotificacionesPanel() {
             const Icon = n.severity === "critical" ? AlertCircle : n.severity === "warning" ? AlertTriangle : Info;
             const containerStyles =
               n.severity === "critical"
-                ? "bg-rose-500/5 border-rose-500/30 text-rose-500"
+                ? "bg-destructive/5 border-destructive/30 text-destructive"
                 : n.severity === "warning"
-                ? "bg-amber-500/5 border-amber-500/30 text-amber-600 dark:text-amber-400"
-                : "bg-blue-500/5 border-blue-500/30 text-blue-500";
+                ? "bg-warning/5 border-warning/30 text-warning"
+                : "bg-info/5 border-info/30 text-info";
 
             const btnPrimaryStyles =
               n.severity === "critical"
-                ? "bg-rose-600 hover:bg-rose-700 text-white"
+                ? "bg-destructive hover:bg-destructive text-destructive-foreground"
                 : n.severity === "warning"
-                ? "bg-amber-600 hover:bg-amber-700 text-white"
+                ? "bg-warning hover:bg-warning text-warning-foreground"
                 : "bg-primary hover:bg-primary/90 text-primary-foreground";
 
             return (
@@ -63,7 +63,7 @@ export function NotificacionesPanel() {
                   {n.secondaryTo && n.secondaryActionLabel && (
                     <Link
                       to={n.secondaryTo}
-                      className="inline-flex items-center justify-center px-2.5 py-1 text-[11px] font-medium rounded-md border border-border bg-surface hover:bg-muted text-foreground transition-colors"
+                      className="inline-flex items-center justify-center px-2.5 py-1 text-[11px] font-medium rounded-lg border border-border bg-surface hover:bg-muted text-foreground transition-colors"
                     >
                       {n.secondaryActionLabel}
                     </Link>
@@ -71,7 +71,7 @@ export function NotificacionesPanel() {
                   {n.to && (
                     <Link
                       to={n.to}
-                      className={`inline-flex items-center justify-center px-2.5 py-1 text-[11px] font-medium rounded-md shadow-xs transition-colors ${btnPrimaryStyles}`}
+                      className={`inline-flex items-center justify-center px-2.5 py-1 text-[11px] font-medium rounded-lg shadow-xs transition-colors ${btnPrimaryStyles}`}
                     >
                       {n.actionLabel || "Ver detalle"}
                     </Link>

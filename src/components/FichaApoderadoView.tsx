@@ -110,7 +110,7 @@ export function FichaApoderadoView({ alumnos, colegioId }: Props) {
 
   if (!alumnoActual) {
     return (
-      <div className="p-8 text-center bg-surface border border-border rounded-xl">
+      <div className="p-8 text-center bg-surface border border-border rounded-2xl shadow-card">
         <User className="w-10 h-10 mx-auto text-muted-foreground mb-3" />
         <h3 className="font-semibold text-base">No hay alumnos asociados a tu cuenta</h3>
         <p className="text-xs text-muted-foreground mt-1 max-w-md mx-auto">
@@ -124,7 +124,7 @@ export function FichaApoderadoView({ alumnos, colegioId }: Props) {
     <div className="space-y-6">
       {/* Selector de estudiante si tiene más de 1 */}
       {alumnos.length > 1 && (
-        <div className="flex items-center gap-3 p-3 bg-surface border border-border rounded-xl">
+        <div className="flex items-center gap-3 p-3 bg-surface border border-border rounded-2xl shadow-card">
           <span className="text-xs font-semibold text-muted-foreground">Estudiante:</span>
           <div className="flex items-center gap-2 flex-wrap">
             {alumnos.map((a) => (
@@ -157,7 +157,7 @@ export function FichaApoderadoView({ alumnos, colegioId }: Props) {
               {alumnoActual.nombres} {alumnoActual.apellidos}
             </h2>
             <div className="flex items-center gap-2 text-xs text-muted-foreground mt-1 flex-wrap">
-              <span className="font-semibold text-foreground bg-surface-2 px-2 py-0.5 rounded-md border border-border/60">
+              <span className="font-semibold text-foreground bg-surface-2 px-2 py-0.5 rounded-lg border border-border/60">
                 {alumnoActual.curso_nombre}
               </span>
               <span>·</span>
@@ -194,8 +194,8 @@ export function FichaApoderadoView({ alumnos, colegioId }: Props) {
           <div className="text-center md:text-right">
             <div
               className={`text-2xl font-extrabold ${
-                (stats?.pctAsistencia ?? 100) >= 85 ? "text-emerald-500" : "text-amber-500"
-              }`}
+ (stats?.pctAsistencia ?? 100) >= 85 ? "text-success": "text-warning"
+ }`}
             >
               {stats?.pctAsistencia ?? 100}%
             </div>
@@ -214,7 +214,7 @@ export function FichaApoderadoView({ alumnos, colegioId }: Props) {
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
           {/* Columna Izquierda: Notas por Asignatura (2 columnas en desktop) */}
           <div className="lg:col-span-2 space-y-6">
-            <div className="bg-surface border border-border rounded-xl p-5 shadow-sm space-y-4">
+            <div className="bg-surface border border-border rounded-2xl p-5 shadow-sm space-y-4">
               <div className="flex items-center justify-between border-b border-border pb-3">
                 <div className="flex items-center gap-2">
                   <GraduationCap className="w-5 h-5 text-primary" />
@@ -254,10 +254,10 @@ export function FichaApoderadoView({ alumnos, colegioId }: Props) {
                             <span className="text-xs text-muted-foreground">Promedio:</span>
                             <span
                               className={`font-mono font-bold text-sm px-2 py-0.5 rounded ${
-                                isAprobado
-                                  ? "bg-emerald-500/10 text-emerald-700 dark:text-emerald-400"
-                                  : "bg-destructive/10 text-destructive"
-                              }`}
+ isAprobado
+ ? "bg-success/10 text-success "
+ : "bg-destructive/10 text-destructive"
+ }`}
                             >
                               {promedioAsig}
                             </span>
@@ -291,10 +291,10 @@ export function FichaApoderadoView({ alumnos, colegioId }: Props) {
           {/* Columna Derecha: Anotaciones e Inspectoría */}
           <div className="space-y-6">
             {/* Anotaciones */}
-            <div className="bg-surface border border-border rounded-xl p-5 shadow-sm space-y-4">
+            <div className="bg-surface border border-border rounded-2xl p-5 shadow-sm space-y-4">
               <div className="flex items-center justify-between border-b border-border pb-3">
                 <div className="flex items-center gap-2">
-                  <ShieldCheck className="w-5 h-5 text-amber-500" />
+                  <ShieldCheck className="w-5 h-5 text-warning" />
                   <h3 className="font-bold text-sm text-foreground">
                     Hoja de Vida y Anotaciones
                   </h3>
@@ -316,18 +316,18 @@ export function FichaApoderadoView({ alumnos, colegioId }: Props) {
                       <div
                         key={i}
                         className={`p-3 rounded-lg border text-xs space-y-1 ${
-                          isPositiva
-                            ? "bg-emerald-500/5 border-emerald-500/30"
-                            : "bg-destructive/5 border-destructive/30"
-                        }`}
+ isPositiva
+ ? "bg-success/5 border-success/30"
+ : "bg-destructive/5 border-destructive/30"
+ }`}
                       >
                         <div className="flex items-center justify-between">
                           <span
                             className={`font-semibold uppercase tracking-wider text-[10px] px-1.5 py-0.5 rounded ${
-                              isPositiva
-                                ? "bg-emerald-500/20 text-emerald-700 dark:text-emerald-400"
-                                : "bg-destructive/20 text-destructive"
-                            }`}
+ isPositiva
+ ? "bg-success/20 text-success "
+ : "bg-destructive/20 text-destructive"
+ }`}
                           >
                             {an.tipo}
                           </span>
@@ -346,10 +346,10 @@ export function FichaApoderadoView({ alumnos, colegioId }: Props) {
             </div>
 
             {/* Atrasos y Asistencia */}
-            <div className="bg-surface border border-border rounded-xl p-5 shadow-sm space-y-3">
+            <div className="bg-surface border border-border rounded-2xl p-5 shadow-sm space-y-3">
               <div className="flex items-center justify-between border-b border-border pb-3">
                 <div className="flex items-center gap-2">
-                  <Clock className="w-5 h-5 text-blue-500" />
+                  <Clock className="w-5 h-5 text-info" />
                   <h3 className="font-bold text-sm text-foreground">
                     Puntualidad y Atrasos
                   </h3>
@@ -368,7 +368,7 @@ export function FichaApoderadoView({ alumnos, colegioId }: Props) {
                   {data.atrasos.map((at, i) => (
                     <div
                       key={i}
-                      className="flex items-center justify-between p-2 rounded-md bg-surface-2 text-xs"
+                      className="flex items-center justify-between p-2 rounded-lg bg-surface-2 text-xs"
                     >
                       <div>
                         <span className="font-medium text-foreground">{at.fecha}</span>
@@ -385,10 +385,10 @@ export function FichaApoderadoView({ alumnos, colegioId }: Props) {
                       </div>
                       <span
                         className={`text-[10px] font-semibold px-1.5 py-0.5 rounded ${
-                          at.justificado
-                            ? "bg-emerald-500/10 text-emerald-700 dark:text-emerald-400"
-                            : "bg-amber-500/10 text-amber-700 dark:text-amber-400"
-                        }`}
+ at.justificado
+ ? "bg-success/10 text-success "
+ : "bg-warning/10 text-warning "
+ }`}
                       >
                         {at.justificado ? "Justificado" : "Sin justificar"}
                       </span>

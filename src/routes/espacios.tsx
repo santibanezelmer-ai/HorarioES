@@ -13,6 +13,7 @@ import { EmptyState } from "@/components/EmptyState";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Cargando } from "@/components/institucional";
 import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
 } from "@/components/ui/select";
@@ -107,7 +108,7 @@ function EspaciosPage() {
       />
 
       {isLoading ? (
-        <div className="text-sm text-muted-foreground">Cargando…</div>
+        <Cargando texto="Cargando…" />
       ) : items.length === 0 ? (
         <EmptyState
           icon={MapPin}
@@ -118,16 +119,16 @@ function EspaciosPage() {
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
           {items.map((e) => (
-            <div key={e.id} className="bg-surface border border-border rounded-xl p-4 flex items-center gap-3">
+            <div key={e.id} className="bg-surface border border-border rounded-2xl p-4 flex items-center gap-3 shadow-card">
               <div className="w-10 h-10 rounded-lg shrink-0" style={{ background: e.color }} />
               <div className="flex-1 min-w-0">
                 <div className="font-medium truncate">{e.nombre}</div>
                 <div className="text-xs text-muted-foreground capitalize">{e.tipo}</div>
               </div>
-              <Button size="icon" variant="ghost" onClick={() => { setEditing(e); setOpen(true); }}>
+              <Button aria-label="Editar" size="icon" variant="ghost" onClick={() => { setEditing(e); setOpen(true); }}>
                 <Pencil className="w-4 h-4" />
               </Button>
-              <Button size="icon" variant="ghost" onClick={() => setToDelete(e)}>
+              <Button aria-label="Eliminar" size="icon" variant="ghost" onClick={() => setToDelete(e)}>
                 <Trash2 className="w-4 h-4" />
               </Button>
             </div>

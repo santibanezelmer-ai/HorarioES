@@ -7,6 +7,16 @@ import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/lib/auth-context";
 import { PageHeader } from "@/components/PageHeader";
 import { EmptyState } from "@/components/EmptyState";
+import { DataTable } from "@/components/institucional";
+import { Button } from "@/components/ui/button";
+import {
+  AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent,
+  AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
+
+/** «Apellidos, Nombres» sin mostrar undefined/null. */
+const nombreAlumno = (al?: { apellidos?: string | null; nombres?: string | null } | null) =>
+  al ? [al.apellidos, al.nombres].map((x) => x?.trim()).filter(Boolean).join(", ") || "—" : "—";
 
 export const Route = createFileRoute("/inspectoria/atrasos")({
   head: () => ({ meta: [{ title: "Atrasos y retiros — Inspectoría" }] }),
@@ -32,6 +42,7 @@ function AtrasosPage() {
   const today = new Date().toISOString().slice(0, 10);
   const [fechaFiltro, setFechaFiltro] = useState(today);
   const [showForm, setShowForm] = useState(false);
+  const [porEliminar, setPorEliminar] = useState<{ table: "atrasos" | "retiros"; id: string } | null>(null);
 
   const { data: cursos = [] } = useQuery({
     queryKey: ["cursos-min", colegioId], enabled: !!colegioId,
@@ -128,24 +139,25 @@ function AtrasosPage() {
         title="Atrasos y retiros"
         subtitle="Registro diario y seguimiento"
         actions={
-          <div className="flex gap-2">
+          <div className="flex flex-wrap gap-2">
             <input
+              aria-label="Fecha"
               type="date" value={fechaFiltro} onChange={(e) => setFechaFiltro(e.target.value)}
-              className="bg-surface border border-border rounded-md px-3 py-1.5 text-sm"
+              className="bg-surface border border-border rounded-xl px-3 py-1.5 text-sm focus:outline-none focus:border-primary/50 focus:ring-2 focus:ring-ring/30"
             />
-            <button onClick={() => setShowForm(true)} className="bg-primary text-primary-foreground rounded-md px-3 py-1.5 text-sm font-medium flex items-center gap-1.5">
-              <Plus className="w-4 h-4" /> Nuevo
-            </button>
+            <Button onClick={() => setShowForm(true)}>
+              <Plus className="w-4 h-4" /> {tab === "atrasos" ? "Registrar atraso" : "Registrar retiro"}
+            </Button>
           </div>
         }
       />
 
-      <div className="flex gap-1 mb-4 border-b border-border">
+      <div role="tablist" aria-label="Tipo de registro" className="mb-4 inline-flex rounded-xl bg-surface-3 p-1">
         {(["atrasos", "retiros"] as const).map((t) => (
-          <button key={t} onClick={() => setTab(t)}
-            className={`px-3 py-2 text-sm font-medium border-b-2 -mb-px capitalize ${tab === t ? "border-primary text-primary" : "border-transparent text-muted-foreground"}`}>
-            {t === "atrasos" ? <Clock className="w-4 h-4 inline mr-1" /> : <LogOut className="w-4 h-4 inline mr-1" />}
-            {t}
+          <button key={t} role="tab" aria-selected={tab === t} onClick={() => setTab(t)}
+            className={`flex min-h-9 items-center gap-1.5 rounded-lg px-4 text-sm font-semibold transition ${tab === t ? "bg-surface text-primary shadow-card" : "text-muted-foreground hover:text-foreground"}`}>
+            {t === "atrasos" ? <Clock className="h-4 w-4" /> : <LogOut className="h-4 w-4" />}
+            {t === "atrasos" ? `Atrasos (${atrasos.length})` : `Retiros (${retiros.length})`}
           </button>
         ))}
       </div>
@@ -162,67 +174,78 @@ function AtrasosPage() {
         atrasos.length === 0 ? (
           <EmptyState icon={Clock} title="Sin atrasos en esta fecha" description="Registra el primer atraso del día." />
         ) : (
-          <div className="bg-surface border border-border rounded-xl overflow-hidden">
-            <table className="w-full text-sm">
-              <thead className="bg-surface-2 text-xs uppercase text-muted-foreground">
-                <tr><th className="text-left px-3 py-2">Hora</th><th className="text-left px-3 py-2">Estudiante</th><th className="text-left px-3 py-2">Curso</th><th className="text-left px-3 py-2">Motivo</th><th className="text-center px-3 py-2">Justif.</th><th></th></tr>
-              </thead>
-              <tbody>
-                {atrasos.map((a) => {
-                  const al = alumnoMap[a.alumno_id];
-                  return (
-                    <tr key={a.id} className="border-t border-border">
-                      <td className="px-3 py-2 font-mono text-xs">{a.hora?.slice(0,5) ?? "—"}</td>
-                      <td className="px-3 py-2">{al ? `${al.apellidos}, ${al.nombres}` : "—"}</td>
-                      <td className="px-3 py-2 text-muted-foreground">{a.curso_id ? cursoMap[a.curso_id]?.nombre : "—"}</td>
-                      <td className="px-3 py-2 text-muted-foreground">{a.motivo ?? "—"}</td>
-                      <td className="px-3 py-2 text-center">
-                        <input type="checkbox" checked={a.justificado} onChange={() => toggleJustif.mutate(a)} />
-                      </td>
-                      <td className="px-3 py-2 text-right">
-                        <button onClick={() => remove.mutate({ table: "atrasos", id: a.id })} className="text-muted-foreground hover:text-destructive">
-                          <Trash2 className="w-3.5 h-3.5" />
-                        </button>
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
+          <DataTable<Atraso>
+            filas={atrasos}
+            claveFila={(a) => a.id}
+            columnas={[
+              { id: "est", encabezado: "Estudiante", movil: "principal", className: "font-medium", celda: (a) => nombreAlumno(alumnoMap[a.alumno_id]) },
+              { id: "hora", encabezado: "Hora", className: "font-mono text-xs md:w-20", celda: (a) => a.hora?.slice(0, 5) ?? "—" },
+              { id: "curso", encabezado: "Curso", className: "text-muted-foreground", celda: (a) => (a.curso_id ? cursoMap[a.curso_id]?.nombre : null) ?? "—" },
+              { id: "motivo", encabezado: "Motivo", className: "text-muted-foreground", celda: (a) => a.motivo || "—" },
+              {
+                id: "just", encabezado: "Justificado", className: "md:text-center",
+                celda: (a) => (
+                  <input type="checkbox" aria-label="Justificado" className="h-5 w-5 accent-[var(--primary)]" checked={a.justificado} onChange={() => toggleJustif.mutate(a)} />
+                ),
+              },
+              {
+                id: "acc", encabezado: "Acciones", className: "md:text-right",
+                celda: (a) => (
+                  <button type="button" aria-label="Eliminar atraso" onClick={() => setPorEliminar({ table: "atrasos", id: a.id })}
+                    className="rounded-lg p-1.5 text-muted-foreground transition hover:bg-destructive/10 hover:text-destructive">
+                    <Trash2 className="h-4 w-4" />
+                  </button>
+                ),
+              },
+            ]}
+          />
         )
       ) : (
         retiros.length === 0 ? (
           <EmptyState icon={LogOut} title="Sin retiros en esta fecha" description="Registra el primer retiro del día." />
         ) : (
-          <div className="bg-surface border border-border rounded-xl overflow-hidden">
-            <table className="w-full text-sm">
-              <thead className="bg-surface-2 text-xs uppercase text-muted-foreground">
-                <tr><th className="text-left px-3 py-2">Hora</th><th className="text-left px-3 py-2">Estudiante</th><th className="text-left px-3 py-2">Curso</th><th className="text-left px-3 py-2">Retira</th><th className="text-left px-3 py-2">Motivo</th><th></th></tr>
-              </thead>
-              <tbody>
-                {retiros.map((r) => {
-                  const al = alumnoMap[r.alumno_id];
-                  return (
-                    <tr key={r.id} className="border-t border-border">
-                      <td className="px-3 py-2 font-mono text-xs">{r.hora?.slice(0,5) ?? "—"}</td>
-                      <td className="px-3 py-2">{al ? `${al.apellidos}, ${al.nombres}` : "—"}</td>
-                      <td className="px-3 py-2 text-muted-foreground">{r.curso_id ? cursoMap[r.curso_id]?.nombre : "—"}</td>
-                      <td className="px-3 py-2">{r.retirado_por ?? "—"}</td>
-                      <td className="px-3 py-2 text-muted-foreground">{r.motivo ?? "—"}</td>
-                      <td className="px-3 py-2 text-right">
-                        <button onClick={() => remove.mutate({ table: "retiros", id: r.id })} className="text-muted-foreground hover:text-destructive">
-                          <Trash2 className="w-3.5 h-3.5" />
-                        </button>
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
+          <DataTable<Retiro>
+            filas={retiros}
+            claveFila={(r) => r.id}
+            columnas={[
+              { id: "est", encabezado: "Estudiante", movil: "principal", className: "font-medium", celda: (r) => nombreAlumno(alumnoMap[r.alumno_id]) },
+              { id: "hora", encabezado: "Hora", className: "font-mono text-xs md:w-20", celda: (r) => r.hora?.slice(0, 5) ?? "—" },
+              { id: "curso", encabezado: "Curso", className: "text-muted-foreground", celda: (r) => (r.curso_id ? cursoMap[r.curso_id]?.nombre : null) ?? "—" },
+              { id: "retira", encabezado: "Retira", celda: (r) => r.retirado_por || "—" },
+              { id: "motivo", encabezado: "Motivo", className: "text-muted-foreground", celda: (r) => r.motivo || "—" },
+              {
+                id: "acc", encabezado: "Acciones", className: "md:text-right",
+                celda: (r) => (
+                  <button type="button" aria-label="Eliminar retiro" onClick={() => setPorEliminar({ table: "retiros", id: r.id })}
+                    className="rounded-lg p-1.5 text-muted-foreground transition hover:bg-destructive/10 hover:text-destructive">
+                    <Trash2 className="h-4 w-4" />
+                  </button>
+                ),
+              },
+            ]}
+          />
         )
       )}
+
+      <AlertDialog open={!!porEliminar} onOpenChange={(v) => !v && setPorEliminar(null)}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>¿Eliminar este registro?</AlertDialogTitle>
+            <AlertDialogDescription>
+              Se quitará el {porEliminar?.table === "retiros" ? "retiro" : "atraso"} del registro del día.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancelar</AlertDialogCancel>
+            <AlertDialogAction
+              className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+              onClick={() => { if (porEliminar) remove.mutate(porEliminar); setPorEliminar(null); }}
+            >
+              Eliminar
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 }
@@ -245,9 +268,9 @@ function RegistroForm({ tipo, alumnos, cursoMap, onCancel, onSubmit }: {
         if (tipo === "retiros") base.retirado_por = retiradoPor;
         onSubmit(base);
       }}
-      className="bg-surface border border-border rounded-xl p-4 mb-4 grid grid-cols-1 md:grid-cols-4 gap-2"
+      className="bg-surface border border-border rounded-2xl p-4 mb-4 grid grid-cols-1 md:grid-cols-4 gap-2 shadow-card"
     >
-      <select required value={alumnoId} onChange={(e) => setAlumnoId(e.target.value)} className="md:col-span-2 bg-surface-2 border border-border rounded px-2 py-1.5 text-sm">
+      <select aria-label="Estudiante" required value={alumnoId} onChange={(e) => setAlumnoId(e.target.value)} className="md:col-span-2 bg-surface-2 border border-border rounded-xl px-2 py-1.5 text-sm focus:outline-none focus:border-primary/50 focus:ring-2 focus:ring-ring/30">
         <option value="">— Selecciona estudiante —</option>
         {alumnos.map((a) => (
           <option key={a.id} value={a.id}>
@@ -255,14 +278,14 @@ function RegistroForm({ tipo, alumnos, cursoMap, onCancel, onSubmit }: {
           </option>
         ))}
       </select>
-      <input type="time" value={hora} onChange={(e) => setHora(e.target.value)} className="bg-surface-2 border border-border rounded px-2 py-1.5 text-sm" />
+      <input aria-label="Hora" type="time" value={hora} onChange={(e) => setHora(e.target.value)} className="bg-surface-2 border border-border rounded-xl px-2 py-1.5 text-sm focus:outline-none focus:border-primary/50 focus:ring-2 focus:ring-ring/30" />
       {tipo === "retiros" && (
-        <input value={retiradoPor} onChange={(e) => setRetiradoPor(e.target.value)} placeholder="Persona que retira" className="bg-surface-2 border border-border rounded px-2 py-1.5 text-sm" />
+        <input aria-label="Persona que retira" value={retiradoPor} onChange={(e) => setRetiradoPor(e.target.value)} placeholder="Persona que retira" className="bg-surface-2 border border-border rounded-xl px-2 py-1.5 text-sm focus:outline-none focus:border-primary/50 focus:ring-2 focus:ring-ring/30" />
       )}
-      <input value={motivo} onChange={(e) => setMotivo(e.target.value)} placeholder="Motivo (opcional)" className="md:col-span-4 bg-surface-2 border border-border rounded px-2 py-1.5 text-sm" />
+      <input aria-label="Motivo" value={motivo} onChange={(e) => setMotivo(e.target.value)} placeholder="Motivo (opcional)" className="md:col-span-4 bg-surface-2 border border-border rounded-xl px-2 py-1.5 text-sm focus:outline-none focus:border-primary/50 focus:ring-2 focus:ring-ring/30" />
       <div className="md:col-span-4 flex gap-2 justify-end">
-        <button type="button" onClick={onCancel} className="text-sm px-3 py-1.5 rounded border border-border">Cancelar</button>
-        <button type="submit" className="text-sm px-3 py-1.5 rounded bg-primary text-primary-foreground">Registrar</button>
+        <Button type="button" variant="outline" onClick={onCancel}>Cancelar</Button>
+        <Button type="submit">Registrar</Button>
       </div>
     </form>
   );

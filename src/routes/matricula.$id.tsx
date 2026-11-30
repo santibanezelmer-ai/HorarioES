@@ -36,6 +36,7 @@ import {
 import { MIMES_PERMITIDOS, TAMANO_MAXIMO_DOCUMENTO } from "@/lib/matricula-documentos.shared";
 import { PageHeader } from "@/components/PageHeader";
 import { printFit } from "@/lib/print";
+import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import type {
   Matricula,
   MatriculaEstado,
@@ -60,37 +61,37 @@ const ESTADO_BADGE: Record<
   },
   solicitada: {
     label: "Nueva Solicitud",
-    bg: "bg-blue-500/10",
-    text: "text-blue-500",
-    border: "border-blue-500/30",
+    bg: "bg-info/10",
+    text: "text-info",
+    border: "border-info/30",
     icon: Sparkles,
   },
   en_revision: {
     label: "En Revisión",
-    bg: "bg-amber-500/10",
-    text: "text-amber-500",
-    border: "border-amber-500/30",
+    bg: "bg-warning/10",
+    text: "text-warning",
+    border: "border-warning/30",
     icon: Clock,
   },
   observada: {
     label: "Observada",
-    bg: "bg-orange-500/10",
-    text: "text-orange-500",
-    border: "border-orange-500/30",
+    bg: "bg-warning/10",
+    text: "text-warning",
+    border: "border-warning/30",
     icon: AlertTriangle,
   },
   aprobada: {
     label: "Matriculado / Aprobado",
-    bg: "bg-emerald-500/10",
-    text: "text-emerald-500",
-    border: "border-emerald-500/30",
+    bg: "bg-success/10",
+    text: "text-success",
+    border: "border-success/30",
     icon: CheckCircle2,
   },
   rechazada: {
     label: "Rechazada",
-    bg: "bg-rose-500/10",
-    text: "text-rose-500",
-    border: "border-rose-500/30",
+    bg: "bg-destructive/10",
+    text: "text-destructive",
+    border: "border-destructive/30",
     icon: X,
   },
   retirada: {
@@ -409,7 +410,7 @@ function FichaMatriculaAdminPage() {
           <ArrowLeft className="w-4 h-4" /> Volver a Matrícula
         </Link>
         <div className="text-center py-16 bg-surface border border-border rounded-xl">
-          <AlertCircle className="w-12 h-12 text-rose-500 mx-auto mb-3" />
+          <AlertCircle className="w-12 h-12 text-destructive mx-auto mb-3" />
           <h2 className="text-lg font-bold">Ficha no encontrada</h2>
           <p className="text-sm text-muted-foreground mt-1">
             El registro de matrícula solicitado no existe o no tienes permisos para visualizarlo.
@@ -453,7 +454,7 @@ function FichaMatriculaAdminPage() {
           {matricula.estado !== "aprobada" && (
             <button
               onClick={() => setIsApprovingModalOpen(true)}
-              className="inline-flex items-center gap-2 px-4 py-2 bg-emerald-600 hover:bg-emerald-500 text-white rounded-lg text-xs font-bold shadow-md shadow-emerald-600/20 transition-all"
+              className="inline-flex items-center gap-2 px-4 py-2 bg-success hover:bg-success text-success-foreground rounded-lg text-xs font-bold shadow-md shadow-success/20 transition-all"
             >
               <CheckCircle2 className="w-4 h-4" /> Aprobar Matrícula
             </button>
@@ -462,7 +463,7 @@ function FichaMatriculaAdminPage() {
           {matricula.estado !== "observada" && (
             <button
               onClick={() => setIsObservarModalOpen(true)}
-              className="inline-flex items-center gap-2 px-3.5 py-2 bg-orange-500/10 text-orange-600 hover:bg-orange-500/20 border border-orange-500/30 rounded-lg text-xs font-semibold transition-all"
+              className="inline-flex items-center gap-2 px-3.5 py-2 bg-warning/10 text-warning hover:bg-warning/20 border border-warning/30 rounded-lg text-xs font-semibold transition-all"
             >
               <AlertTriangle className="w-4 h-4" /> Observar
             </button>
@@ -500,12 +501,12 @@ function FichaMatriculaAdminPage() {
                   {badge.label}
                 </span>
                 {matricula.es_pie && (
-                  <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-purple-500/10 text-purple-600 border border-purple-500/30">
+                  <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-primary/10 text-primary border border-primary/30">
                     Estudiante PIE
                   </span>
                 )}
                 {matricula.prioritario_preferente && (
-                  <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-500/10 text-amber-600 border border-amber-500/30">
+                  <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-warning/10 text-warning border border-warning/30">
                     Alumno Prioritario SEP
                   </span>
                 )}
@@ -531,7 +532,7 @@ function FichaMatriculaAdminPage() {
                   </strong>
                 </span>
                 {matricula.numero_matricula && (
-                  <span className="font-mono font-bold text-emerald-500">
+                  <span className="font-mono font-bold text-success">
                     N° Matrícula: #{matricula.numero_matricula}
                   </span>
                 )}
@@ -551,7 +552,7 @@ function FichaMatriculaAdminPage() {
               </strong>
             </div>
             {matricula.fecha_aprobacion && (
-              <div className="mt-1 text-emerald-500 font-medium">
+              <div className="mt-1 text-success font-medium">
                 Aprobado el:{" "}
                 {new Date(matricula.fecha_aprobacion).toLocaleDateString("es-CL")}
               </div>
@@ -565,7 +566,7 @@ function FichaMatriculaAdminPage() {
         {/* Columna Izquierda / Central: Ficha Técnica (2 cols) */}
         <div className="lg:col-span-2 space-y-6">
           {/* 1. Datos Personales del Estudiante */}
-          <div className="bg-surface border border-border rounded-xl p-5 shadow-sm space-y-4">
+          <div className="bg-surface border border-border rounded-2xl p-5 shadow-sm space-y-4">
             <div className="flex items-center justify-between border-b border-border pb-3">
               <h3 className="text-sm font-bold flex items-center gap-2 text-foreground">
                 <User className="w-4 h-4 text-primary" />
@@ -632,7 +633,7 @@ function FichaMatriculaAdminPage() {
           </div>
 
           {/* 2. Antecedentes Académicos */}
-          <div className="bg-surface border border-border rounded-xl p-5 shadow-sm space-y-4">
+          <div className="bg-surface border border-border rounded-2xl p-5 shadow-sm space-y-4">
             <div className="flex items-center justify-between border-b border-border pb-3">
               <h3 className="text-sm font-bold flex items-center gap-2 text-foreground">
                 <BookOpen className="w-4 h-4 text-primary" />
@@ -649,7 +650,7 @@ function FichaMatriculaAdminPage() {
               </div>
               <div>
                 <span className="text-muted-foreground block text-[11px]">Curso Definitivo Asignado</span>
-                <span className="font-semibold text-emerald-500 text-sm">
+                <span className="font-semibold text-success text-sm">
                   {matricula.cursos_asignado?.nombre || "Pendiente de aprobación"}
                 </span>
               </div>
@@ -669,10 +670,10 @@ function FichaMatriculaAdminPage() {
           </div>
 
           {/* 3. Salud y Programa PIE */}
-          <div className="bg-surface border border-border rounded-xl p-5 shadow-sm space-y-4">
+          <div className="bg-surface border border-border rounded-2xl p-5 shadow-sm space-y-4">
             <div className="flex items-center justify-between border-b border-border pb-3">
               <h3 className="text-sm font-bold flex items-center gap-2 text-foreground">
-                <HeartPulse className="w-4 h-4 text-rose-500" />
+                <HeartPulse className="w-4 h-4 text-destructive" />
                 3. Salud y Necesidades de Apoyo (PIE)
               </h3>
             </div>
@@ -688,15 +689,15 @@ function FichaMatriculaAdminPage() {
                 <span className="text-muted-foreground block text-[11px]">Pertenece a PIE</span>
                 <span
                   className={`font-bold ${
-                    matricula.es_pie ? "text-purple-500" : "text-muted-foreground"
-                  }`}
+ matricula.es_pie ? "text-primary": "text-muted-foreground"
+ }`}
                 >
                   {matricula.es_pie ? "Sí, requiere apoyo PIE" : "No"}
                 </span>
               </div>
               {matricula.es_pie && (
-                <div className="sm:col-span-2 bg-purple-500/5 border border-purple-500/20 rounded-lg p-3">
-                  <span className="text-purple-600 block text-[11px] font-bold">
+                <div className="sm:col-span-2 bg-primary/5 border border-primary/20 rounded-lg p-3">
+                  <span className="text-primary block text-[11px] font-bold">
                     Diagnóstico / Condición PIE
                   </span>
                   <p className="text-foreground mt-0.5 text-xs font-medium">
@@ -724,10 +725,10 @@ function FichaMatriculaAdminPage() {
           </div>
 
           {/* 4. Apoderados */}
-          <div className="bg-surface border border-border rounded-xl p-5 shadow-sm space-y-4">
+          <div className="bg-surface border border-border rounded-2xl p-5 shadow-sm space-y-4">
             <div className="flex items-center justify-between border-b border-border pb-3">
               <h3 className="text-sm font-bold flex items-center gap-2 text-foreground">
-                <ShieldCheck className="w-4 h-4 text-emerald-500" />
+                <ShieldCheck className="w-4 h-4 text-success" />
                 4. Apoderados y Contacto
               </h3>
             </div>
@@ -812,7 +813,7 @@ function FichaMatriculaAdminPage() {
         {/* Columna Derecha: Documentos, Notas y Gestión (1 col) */}
         <div className="space-y-6">
           {/* Documentos Adjuntos */}
-          <div className="bg-surface border border-border rounded-xl p-5 shadow-sm space-y-4">
+          <div className="bg-surface border border-border rounded-2xl p-5 shadow-sm space-y-4">
             <div className="flex items-center justify-between border-b border-border pb-3">
               <h3 className="text-sm font-bold flex items-center gap-2 text-foreground">
                 <FileCheck2 className="w-4 h-4 text-primary" />
@@ -826,7 +827,7 @@ function FichaMatriculaAdminPage() {
                 <select
                   value={adjTipo}
                   onChange={(e) => setAdjTipo(e.target.value as typeof adjTipo)}
-                  className="bg-surface border border-border rounded px-2 py-1"
+                  className="bg-surface border border-border rounded-xl px-2 py-1 focus:outline-none focus:border-primary/50 focus:ring-2 focus:ring-ring/30"
                   aria-label="Tipo de documento"
                 >
                   <option value="nacimiento">Certificado de nacimiento</option>
@@ -868,9 +869,9 @@ function FichaMatriculaAdminPage() {
               <div className="space-y-3">
                 {documentos.map((doc) => {
                   const docColors = {
-                    pendiente: "text-amber-500 bg-amber-500/10 border-amber-500/30",
-                    aprobado: "text-emerald-500 bg-emerald-500/10 border-emerald-500/30",
-                    rechazado: "text-rose-500 bg-rose-500/10 border-rose-500/30",
+                    pendiente: "text-warning bg-warning/10 border-warning/30",
+                    aprobado: "text-success bg-success/10 border-success/30",
+                    rechazado: "text-destructive bg-destructive/10 border-destructive/30",
                   }[doc.estado];
 
                   return (
@@ -887,7 +888,7 @@ function FichaMatriculaAdminPage() {
                             {doc.nombre_archivo}
                           </div>
                           {(doc as { sensible?: boolean }).sensible && (
-                            <span className="inline-block mt-1 text-[10px] font-bold px-1.5 py-0.5 rounded border text-rose-500 bg-rose-500/10 border-rose-500/30">
+                            <span className="inline-block mt-1 text-[10px] font-bold px-1.5 py-0.5 rounded border text-destructive bg-destructive/10 border-destructive/30">
                               Sensible
                             </span>
                           )}
@@ -918,7 +919,7 @@ function FichaMatriculaAdminPage() {
                                 })
                               }
                               title="Aprobar documento"
-                              className="p-1 hover:bg-emerald-500/20 text-emerald-500 rounded"
+                              className="p-1 hover:bg-success/20 text-success rounded"
                             >
                               <Check className="w-3.5 h-3.5" />
                             </button>
@@ -932,7 +933,7 @@ function FichaMatriculaAdminPage() {
                                 })
                               }
                               title="Rechazar documento"
-                              className="p-1 hover:bg-rose-500/20 text-rose-500 rounded"
+                              className="p-1 hover:bg-destructive/20 text-destructive rounded"
                             >
                               <X className="w-3.5 h-3.5" />
                             </button>
@@ -948,7 +949,7 @@ function FichaMatriculaAdminPage() {
 
           {/* Observaciones del Apoderado al Registrarse */}
           {matricula.observaciones_apoderado && (
-            <div className="bg-surface border border-border rounded-xl p-5 shadow-sm space-y-2">
+            <div className="bg-surface border border-border rounded-2xl p-5 shadow-sm space-y-2">
               <h4 className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
                 Comentarios del Apoderado
               </h4>
@@ -959,8 +960,8 @@ function FichaMatriculaAdminPage() {
           )}
 
           {motivoPublico && (
-            <div className="bg-orange-500/5 border border-orange-500/30 rounded-xl p-4 text-xs space-y-1">
-              <h4 className="font-bold text-orange-600 uppercase tracking-wider text-[11px]">
+            <div className="bg-warning/5 border border-warning/30 rounded-xl p-4 text-xs space-y-1">
+              <h4 className="font-bold text-warning uppercase tracking-wider text-[11px]">
                 Motivo visible para el apoderado
               </h4>
               <p className="text-foreground">{motivoPublico}</p>
@@ -968,13 +969,13 @@ function FichaMatriculaAdminPage() {
           )}
 
           {/* Notas y Observaciones Internas (Colegio) */}
-          <div className="bg-surface border border-border rounded-xl p-5 shadow-sm space-y-3">
+          <div className="bg-surface border border-border rounded-2xl p-5 shadow-sm space-y-3">
             <div className="flex items-center justify-between border-b border-border pb-2">
               <h4 className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
                 Notas y Observaciones Internas
               </h4>
               {obsModificada && (
-                <span className="text-[10px] text-amber-500 font-semibold">
+                <span className="text-[10px] text-warning font-semibold">
                   Cambios sin guardar
                 </span>
               )}
@@ -988,7 +989,7 @@ function FichaMatriculaAdminPage() {
               }}
               rows={4}
               placeholder="Escribe notas de secretaría, verificación de antecedentes, compromisos..."
-              className="w-full bg-surface-2 border border-border rounded-lg p-3 text-xs text-foreground focus:outline-none focus:ring-1 focus:ring-primary placeholder:text-muted-foreground"
+              className="w-full bg-surface-2 border border-border rounded-xl p-3 text-xs text-foreground focus:outline-none focus:ring-1 focus:ring-primary placeholder:text-muted-foreground"
             />
 
             <button
@@ -1004,14 +1005,15 @@ function FichaMatriculaAdminPage() {
 
       {/* MODAL: Aprobar Matrícula */}
       {isApprovingModalOpen && (
-        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="bg-surface border border-border rounded-2xl max-w-md w-full p-6 shadow-2xl space-y-5 animate-in fade-in-50 zoom-in-95">
+        <Dialog open onOpenChange={(abierto) => { if (!abierto) setIsApprovingModalOpen(false); }}>
+        <DialogContent ocultarCerrar aria-describedby={undefined} className="bg-surface border border-border rounded-2xl max-w-md w-full p-6 space-y-5">
             <div className="flex items-center justify-between">
-              <h3 className="text-base font-bold text-foreground flex items-center gap-2">
-                <CheckCircle2 className="w-5 h-5 text-emerald-500" />
+              <DialogTitle asChild><h3 className="text-base font-bold text-foreground flex items-center gap-2">
+                <CheckCircle2 className="w-5 h-5 text-success" />
                 Confirmar Aprobación de Matrícula
-              </h3>
+              </h3></DialogTitle>
               <button
+                aria-label="Cerrar"
                 onClick={() => setIsApprovingModalOpen(false)}
                 className="text-muted-foreground hover:text-foreground"
               >
@@ -1032,7 +1034,7 @@ function FichaMatriculaAdminPage() {
               <select
                 value={selectedCursoId}
                 onChange={(e) => setSelectedCursoId(e.target.value)}
-                className="w-full bg-surface-2 border border-border rounded-lg px-3 py-2.5 text-xs text-foreground focus:outline-none focus:ring-1 focus:ring-primary font-medium"
+                className="w-full bg-surface-2 border border-border rounded-xl px-3 py-2.5 text-xs text-foreground focus:outline-none focus:ring-1 focus:ring-primary font-medium"
               >
                 <option value="">Seleccione el curso</option>
                 {cursos.map((c) => (
@@ -1057,25 +1059,26 @@ function FichaMatriculaAdminPage() {
                 onClick={() =>
                   mutationAprobar.mutate({ cursoId: selectedCursoId })
                 }
-                className="px-5 py-2 bg-emerald-600 hover:bg-emerald-500 text-white rounded-lg text-xs font-bold shadow-md shadow-emerald-600/20 disabled:opacity-50"
+                className="px-5 py-2 bg-success hover:bg-success text-success-foreground rounded-lg text-xs font-bold shadow-md shadow-success/20 disabled:opacity-50"
               >
                 {mutationAprobar.isPending ? "Aprobando…" : "Confirmar y Matricular"}
               </button>
             </div>
-          </div>
-        </div>
-      )}
+          </DialogContent>
+      </Dialog>
+    )}
 
       {/* MODAL: Observar Matrícula */}
       {isObservarModalOpen && (
-        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="bg-surface border border-border rounded-2xl max-w-md w-full p-6 shadow-2xl space-y-4 animate-in fade-in-50 zoom-in-95">
+        <Dialog open onOpenChange={(abierto) => { if (!abierto) setIsObservarModalOpen(false); }}>
+        <DialogContent ocultarCerrar aria-describedby={undefined} className="bg-surface border border-border rounded-2xl max-w-md w-full p-6 space-y-4">
             <div className="flex items-center justify-between">
-              <h3 className="text-base font-bold text-foreground flex items-center gap-2">
-                <AlertTriangle className="w-5 h-5 text-orange-500" />
+              <DialogTitle asChild><h3 className="text-base font-bold text-foreground flex items-center gap-2">
+                <AlertTriangle className="w-5 h-5 text-warning" />
                 Observar Solicitud de Matrícula
-              </h3>
+              </h3></DialogTitle>
               <button
+                aria-label="Cerrar"
                 onClick={() => setIsObservarModalOpen(false)}
                 className="text-muted-foreground hover:text-foreground"
               >
@@ -1093,7 +1096,7 @@ function FichaMatriculaAdminPage() {
               onChange={(e) => setMotivoObservacion(e.target.value)}
               rows={4}
               placeholder="Ej: Falta adjuntar el Certificado Anual de Estudios del colegio de procedencia..."
-              className="w-full bg-surface-2 border border-border rounded-lg p-3 text-xs text-foreground focus:outline-none focus:ring-1 focus:ring-primary"
+              className="w-full bg-surface-2 border border-border rounded-xl p-3 text-xs text-foreground focus:outline-none focus:ring-1 focus:ring-primary"
             />
 
             <div className="flex items-center justify-end gap-2.5 pt-2">
@@ -1113,14 +1116,14 @@ function FichaMatriculaAdminPage() {
                     observacion: motivoObservacion,
                   })
                 }
-                className="px-4 py-2 bg-orange-600 hover:bg-orange-500 text-white rounded-lg text-xs font-bold disabled:opacity-50"
+                className="px-4 py-2 bg-warning hover:bg-warning text-warning-foreground rounded-lg text-xs font-bold disabled:opacity-50"
               >
                 {mutationCambiarEstado.isPending ? "Guardando…" : "Marcar como Observada"}
               </button>
             </div>
-          </div>
-        </div>
-      )}
+          </DialogContent>
+      </Dialog>
+    )}
 
       {/* ========================================================================= */}
       {/* FICHA OFICIAL IMPRIMIBLE (#ficha-matricula-print / #print-area)           */}

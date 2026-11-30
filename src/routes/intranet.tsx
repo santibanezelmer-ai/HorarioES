@@ -34,6 +34,8 @@ import { useMyAlumnos } from "@/lib/use-my-alumnos";
 import { PageHeader } from "@/components/PageHeader";
 import { EmptyState } from "@/components/EmptyState";
 import { FichaApoderadoView } from "@/components/FichaApoderadoView";
+import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
+import { useConfirmacion } from "@/components/institucional";
 import {
   getIntranetPublicacionesSecure,
   getIntranetDocumentosSecure,
@@ -71,27 +73,27 @@ const CATEGORIA_BADGE: Record<
   },
   circular: {
     label: "Circular Oficial",
-    bg: "bg-blue-500/10",
-    text: "text-blue-500",
-    border: "border-blue-500/30",
+    bg: "bg-info/10",
+    text: "text-info",
+    border: "border-info/30",
   },
   comunicado: {
     label: "Comunicado",
-    bg: "bg-amber-500/10",
-    text: "text-amber-500",
-    border: "border-amber-500/30",
+    bg: "bg-warning/10",
+    text: "text-warning",
+    border: "border-warning/30",
   },
   noticia: {
     label: "Noticia",
-    bg: "bg-emerald-500/10",
-    text: "text-emerald-500",
-    border: "border-emerald-500/30",
+    bg: "bg-success/10",
+    text: "text-success",
+    border: "border-success/30",
   },
   evento: {
     label: "Evento",
-    bg: "bg-purple-500/10",
-    text: "text-purple-500",
-    border: "border-purple-500/30",
+    bg: "bg-primary/10",
+    text: "text-primary",
+    border: "border-primary/30",
   },
 };
 
@@ -100,13 +102,14 @@ const AMBITO_DOCENTE_BADGE: Record<
   { label: string; desc: string; color: string }
 > = {
   general: { label: "General Docente", desc: "Información general del equipo", color: "text-slate-600 bg-slate-100 dark:bg-slate-800 dark:text-slate-300" },
-  consejo: { label: "Consejo de Profesores", desc: "Minutas, tablas y acuerdos de consejo", color: "text-indigo-600 bg-indigo-50 dark:bg-indigo-950/40 dark:text-indigo-300" },
-  utp: { label: "UTP & Currículum", desc: "Lineamientos de evaluación y fechas clave", color: "text-teal-600 bg-teal-50 dark:bg-teal-950/40 dark:text-teal-300" },
-  departamento: { label: "Departamentos", desc: "Coordinación por asignaturas y áreas", color: "text-amber-600 bg-amber-50 dark:bg-amber-950/40 dark:text-amber-300" },
-  convivencia: { label: "Convivencia e Inspectoría", desc: "Turnos, pautas y protocolos internos", color: "text-rose-600 bg-rose-50 dark:bg-rose-950/40 dark:text-rose-300" },
+  consejo: { label: "Consejo de Profesores", desc: "Minutas, tablas y acuerdos de consejo", color: "text-primary bg-primary/10" },
+  utp: { label: "UTP & Currículum", desc: "Lineamientos de evaluación y fechas clave", color: "text-primary bg-primary/10" },
+  departamento: { label: "Departamentos", desc: "Coordinación por asignaturas y áreas", color: "text-warning bg-warning/10" },
+  convivencia: { label: "Convivencia e Inspectoría", desc: "Turnos, pautas y protocolos internos", color: "text-destructive bg-destructive/10" },
 };
 
 function IntranetPage() {
+  const { confirmar, dialogo } = useConfirmacion();
   const { profile, user, session } = useAuth();
   const accessToken = session?.access_token;
   const { data: myAlumnos = [], isLoading: loadingAlumnos } = useMyAlumnos();
@@ -551,6 +554,7 @@ function IntranetPage() {
 
   return (
     <div className="space-y-6 pb-12">
+      {dialogo}
       <PageHeader
         title="Intranet de Apoderados"
         subtitle="Portal escolar para familias: calificaciones, asistencia, hoja de vida y circulares oficiales"
@@ -663,7 +667,7 @@ function IntranetPage() {
                 <select
                   value={cursoFilter}
                   onChange={(e) => setCursoFilter(e.target.value)}
-                  className="px-2.5 py-1.5 bg-surface border border-primary/25 rounded-lg text-xs font-semibold text-foreground focus:outline-none"
+                  className="px-2.5 py-1.5 bg-surface border border-primary/25 rounded-xl text-xs font-semibold text-foreground focus:outline-none"
                 >
                   <option value="todos">Todos los cursos</option>
                   {cursos.map((c) => (
@@ -687,7 +691,7 @@ function IntranetPage() {
                 placeholder="Buscar por título, contenido, autor o curso (ej: 1° Básico)…"
                 value={searchTerm}
                 onChange={(e) => setSearchTerm(e.target.value)}
-                className="w-full pl-9 pr-3 py-2 bg-surface border border-border rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-ring"
+                className="w-full pl-9 pr-3 py-2 bg-surface border border-border rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-ring"
               />
             </div>
             <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
@@ -747,7 +751,7 @@ function IntranetPage() {
                 return (
                   <div
                     key={pub.id}
-                    className={`bg-surface border rounded-xl p-5 shadow-sm transition-all flex flex-col justify-between hover:border-primary/40 ${
+                    className={`bg-surface border rounded-2xl p-5 shadow-sm transition-all flex flex-col justify-between hover:border-primary/40 ${
                       pub.fijado ? "border-primary/40 bg-primary/5" : "border-border"
                     }`}
                   >
@@ -763,8 +767,8 @@ function IntranetPage() {
 
                           {/* Badge de Destinatario / Cursos */}
                           {isForApoderados && (
-                            <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-amber-500/10 text-amber-700 dark:text-amber-300 border border-amber-500/30">
-                              <Users className="w-3 h-3 text-amber-600" />
+                            <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-warning/10 text-warning border border-warning/30">
+                              <Users className="w-3 h-3 text-warning" />
                               {cursosDestinoNombres.length === 1
                                 ? `Apoderados: ${cursosDestinoNombres[0]}`
                                 : cursosDestinoNombres.length > 1
@@ -774,7 +778,7 @@ function IntranetPage() {
                           )}
 
                           {isForDocentes && (
-                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-indigo-500/10 text-indigo-600 border border-indigo-500/20">
+                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-primary/10 text-primary border border-primary/20">
                               <Briefcase className="w-3 h-3" />
                               {pub.ambito_docente && pub.ambito_docente !== "general"
                                 ? AMBITO_DOCENTE_BADGE[pub.ambito_docente]?.label || "Docente"
@@ -823,7 +827,7 @@ function IntranetPage() {
 
                       {/* Adjunto indicativo */}
                       {pub.archivo_adjunto_url && (
-                        <div className="mb-3 inline-flex items-center gap-1.5 text-xs text-primary font-medium bg-primary/5 px-2.5 py-1 rounded-md border border-primary/20">
+                        <div className="mb-3 inline-flex items-center gap-1.5 text-xs text-primary font-medium bg-primary/5 px-2.5 py-1 rounded-lg border border-primary/20">
                           <Paperclip className="w-3.5 h-3.5" />
                           <span className="truncate max-w-[200px]">
                             {pub.nombre_adjunto || "Documento adjunto disponible"}
@@ -836,13 +840,13 @@ function IntranetPage() {
                     <div className="pt-3 border-t border-border flex items-center justify-between mt-auto">
                       <div className="flex items-center gap-2">
                         {isRead ? (
-                          <span className="inline-flex items-center gap-1 text-[11px] text-emerald-600 dark:text-emerald-400 font-semibold">
+                          <span className="inline-flex items-center gap-1 text-[11px] text-success font-semibold">
                             <CheckCircle2 className="w-3.5 h-3.5" /> Leído
                           </span>
                         ) : (
                           <button
                             onClick={() => markReadMutation.mutate(pub.id)}
-                            className="inline-flex items-center gap-1 text-[11px] text-amber-600 dark:text-amber-400 font-semibold hover:underline cursor-pointer"
+                            className="inline-flex items-center gap-1 text-[11px] text-warning font-semibold hover:underline cursor-pointer"
                           >
                             <AlertCircle className="w-3.5 h-3.5" /> Marcar Leído
                           </button>
@@ -859,13 +863,14 @@ function IntranetPage() {
                       <div className="flex items-center gap-2">
                         {(isMine || isStaff) && (
                           <button
-                            onClick={() => {
-                              if (confirm("¿Estás seguro de eliminar esta publicación de la Intranet?")) {
+                            onClick={async () => {
+                              if (await confirmar({ titulo: "¿Eliminar esta publicación?", descripcion: "Se quitará de la Intranet para todos sus destinatarios.", accion: "Eliminar", peligro: true })) {
                                 deletePubMutation.mutate(pub.id);
                               }
                             }}
+                            aria-label="Eliminar publicación"
                             title="Eliminar publicación"
-                            className="p-1.5 text-muted-foreground hover:text-destructive hover:bg-destructive/10 rounded-md transition-colors cursor-pointer"
+                            className="p-1.5 text-muted-foreground hover:text-destructive hover:bg-destructive/10 rounded-lg transition-colors cursor-pointer"
                           >
                             <Trash2 className="w-3.5 h-3.5" />
                           </button>
@@ -875,7 +880,7 @@ function IntranetPage() {
                             setSelectedPub(pub);
                             if (!isRead) markReadMutation.mutate(pub.id);
                           }}
-                          className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold bg-surface-2 hover:bg-surface-3 rounded-md transition-colors cursor-pointer text-foreground"
+                          className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold bg-surface-2 hover:bg-surface-3 rounded-lg transition-colors cursor-pointer text-foreground"
                         >
                           <Eye className="w-3.5 h-3.5" /> Ver completo
                         </button>
@@ -890,7 +895,7 @@ function IntranetPage() {
       ) : (
         /* Pestaña: Documentos Institucionales Normativos */
         <div className="space-y-4">
-          <div className="bg-surface border border-border rounded-xl p-5 shadow-sm">
+          <div className="bg-surface border border-border rounded-2xl p-5 shadow-sm">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-4">
               <div>
                 <h3 className="font-bold text-sm text-foreground mb-0.5">
@@ -928,7 +933,7 @@ function IntranetPage() {
                     className="py-3.5 flex items-center justify-between gap-4 hover:bg-surface-2/40 px-3 rounded-lg transition-colors"
                   >
                     <div className="flex items-start gap-3">
-                      <div className="p-2.5 rounded-lg bg-teal-500/10 text-teal-600 mt-0.5 shrink-0">
+                      <div className="p-2.5 rounded-lg bg-primary/10 text-primary mt-0.5 shrink-0">
                         <FileText className="w-5 h-5" />
                       </div>
                       <div>
@@ -979,8 +984,8 @@ function IntranetPage() {
 
       {/* Modal: Ver Publicación Completa */}
       {selectedPub && (
-        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="bg-surface border border-border rounded-2xl max-w-2xl w-full p-6 shadow-2xl space-y-4 max-h-[90vh] flex flex-col">
+        <Dialog open onOpenChange={(abierto) => { if (!abierto) setSelectedPub(null); }}>
+        <DialogContent ocultarCerrar aria-describedby={undefined} className="bg-surface border border-border rounded-2xl max-w-2xl w-full p-6 space-y-4 max-h-[90vh] flex flex-col">
             <div className="flex items-start justify-between gap-3 border-b border-border pb-3">
               <div>
                 <div className="flex items-center gap-2 mb-2 flex-wrap">
@@ -995,21 +1000,21 @@ function IntranetPage() {
                   </span>
 
                   {(selectedPub.destinatarios || []).includes("apoderados") && (
-                    <span className="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-amber-500/10 text-amber-600 border border-amber-500/20">
+                    <span className="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-warning/10 text-warning border border-warning/20">
                       Canal: Familias y Apoderados
                     </span>
                   )}
 
                   {(selectedPub.destinatarios || []).includes("docentes") && (
-                    <span className="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-indigo-500/10 text-indigo-600 border border-indigo-500/20">
+                    <span className="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-primary/10 text-primary border border-primary/20">
                       Canal: Trabajo Docente Interno
                     </span>
                   )}
                 </div>
 
-                <h2 className="text-lg font-bold text-foreground leading-snug">
+                <DialogTitle asChild><h2 className="text-lg font-bold text-foreground leading-snug">
                   {selectedPub.titulo}
-                </h2>
+                </h2></DialogTitle>
 
                 <div className="text-xs text-muted-foreground mt-1.5 flex items-center gap-2 flex-wrap">
                   <span className="font-medium text-foreground">
@@ -1029,8 +1034,9 @@ function IntranetPage() {
                 </div>
               </div>
               <button
+                aria-label="Cerrar"
                 onClick={() => setSelectedPub(null)}
-                className="p-1 rounded-md text-muted-foreground hover:text-foreground hover:bg-surface-2 cursor-pointer"
+                className="p-1 rounded-lg text-muted-foreground hover:text-foreground hover:bg-surface-2 cursor-pointer"
               >
                 <X className="w-5 h-5" />
               </button>
@@ -1038,9 +1044,9 @@ function IntranetPage() {
 
             {/* Cursos destinatarios si aplica */}
             {(selectedPub.cursos_destinatarios || []).length > 0 ? (
-              <div className="bg-amber-500/10 border border-amber-500/20 px-3.5 py-2.5 rounded-xl text-xs text-amber-900 dark:text-amber-200 space-y-1.5">
+              <div className="bg-warning/10 border border-warning/20 px-3.5 py-2.5 rounded-xl text-xs text-warning space-y-1.5">
                 <div className="font-bold flex items-center gap-1.5">
-                  <Users className="w-3.5 h-3.5 text-amber-600" />
+                  <Users className="w-3.5 h-3.5 text-warning" />
                   Dirigido específicamente a apoderados de {selectedPub.cursos_destinatarios.length}{" "}
                   {selectedPub.cursos_destinatarios.length === 1 ? "curso" : "cursos"}:
                 </div>
@@ -1048,7 +1054,7 @@ function IntranetPage() {
                   {selectedPub.cursos_destinatarios.map((id) => (
                     <span
                       key={id}
-                      className="px-2.5 py-0.5 rounded-md font-semibold bg-surface border border-amber-300 dark:border-amber-800 text-amber-800 dark:text-amber-200 shadow-2xs"
+                      className="px-2.5 py-0.5 rounded-lg font-semibold bg-surface border border-warning/30 text-warning shadow-2xs"
                     >
                       {cursoMap.get(id) || "Curso"}
                     </span>
@@ -1056,8 +1062,8 @@ function IntranetPage() {
                 </div>
               </div>
             ) : (selectedPub.destinatarios || []).includes("apoderados") ? (
-              <div className="bg-amber-500/10 border border-amber-500/20 px-3 py-2 rounded-xl text-xs text-amber-800 dark:text-amber-200 font-medium flex items-center gap-2">
-                <Users className="w-3.5 h-3.5 text-amber-600" />
+              <div className="bg-warning/10 border border-warning/20 px-3 py-2 rounded-xl text-xs text-warning font-medium flex items-center gap-2">
+                <Users className="w-3.5 h-3.5 text-warning" />
                 Dirigido a <strong>todos los apoderados y familias</strong> del establecimiento escolar.
               </div>
             ) : null}
@@ -1087,7 +1093,7 @@ function IntranetPage() {
             <div className="pt-3 border-t border-border flex items-center justify-between">
               <div>
                 {lecturas.includes(selectedPub.id) ? (
-                  <span className="text-xs text-emerald-600 dark:text-emerald-400 font-semibold flex items-center gap-1">
+                  <span className="text-xs text-success font-semibold flex items-center gap-1">
                     <CheckCircle2 className="w-4 h-4" /> Acuse de recibo registrado
                   </span>
                 ) : (
@@ -1106,21 +1112,22 @@ function IntranetPage() {
                 Cerrar
               </button>
             </div>
-          </div>
-        </div>
-      )}
+          </DialogContent>
+      </Dialog>
+    )}
 
       {/* Modal: Crear Nueva Publicación */}
       {isNewModalOpen && (
-        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="bg-surface border border-border rounded-2xl max-w-xl w-full p-6 shadow-2xl space-y-4 max-h-[92vh] flex flex-col">
+        <Dialog open onOpenChange={(abierto) => { if (!abierto) setIsNewModalOpen(false); }}>
+        <DialogContent ocultarCerrar aria-describedby={undefined} className="bg-surface border border-border rounded-2xl max-w-xl w-full p-6 space-y-4 max-h-[92vh] flex flex-col">
             <div className="flex items-center justify-between border-b border-border pb-3">
-              <h2 className="text-base font-bold text-foreground flex items-center gap-2">
+              <DialogTitle asChild><h2 className="text-base font-bold text-foreground flex items-center gap-2">
                 <Plus className="w-4 h-4 text-primary" /> Nueva Publicación en Intranet
-              </h2>
+              </h2></DialogTitle>
               <button
+                aria-label="Cerrar"
                 onClick={() => setIsNewModalOpen(false)}
-                className="p-1 rounded-md text-muted-foreground hover:text-foreground hover:bg-surface-2 cursor-pointer"
+                className="p-1 rounded-lg text-muted-foreground hover:text-foreground hover:bg-surface-2 cursor-pointer"
               >
                 <X className="w-5 h-5" />
               </button>
@@ -1150,10 +1157,10 @@ function IntranetPage() {
                     type="button"
                     onClick={() => setNuevoCanal("apoderados")}
                     className={`p-2.5 rounded-xl border text-left transition-all cursor-pointer ${
-                      nuevoCanal === "apoderados"
-                        ? "bg-amber-500/15 border-amber-500 text-amber-600 font-bold shadow-sm"
-                        : "bg-surface-2 border-border text-muted-foreground hover:text-foreground"
-                    }`}
+ nuevoCanal === "apoderados"
+ ? "bg-warning/15 border-warning text-warning font-bold shadow-sm"
+ : "bg-surface-2 border-border text-muted-foreground hover:text-foreground"
+ }`}
                   >
                     <div className="text-xs font-bold mb-0.5">👨‍👩‍👧‍👦 Apoderados</div>
                     <div className="text-[10px] opacity-80 leading-tight">1 o más cursos / Todos</div>
@@ -1163,10 +1170,10 @@ function IntranetPage() {
                     type="button"
                     onClick={() => setNuevoCanal("docentes")}
                     className={`p-2.5 rounded-xl border text-left transition-all cursor-pointer ${
-                      nuevoCanal === "docentes"
-                        ? "bg-indigo-500/15 border-indigo-500 text-indigo-600 font-bold shadow-sm"
-                        : "bg-surface-2 border-border text-muted-foreground hover:text-foreground"
-                    }`}
+ nuevoCanal === "docentes"
+ ? "bg-primary/15 border-primary text-primary font-bold shadow-sm"
+ : "bg-surface-2 border-border text-muted-foreground hover:text-foreground"
+ }`}
                   >
                     <div className="text-xs font-bold mb-0.5">🧑‍🏫 Trabajo Docente</div>
                     <div className="text-[10px] opacity-80 leading-tight">Equipo interno & UTP</div>
@@ -1176,14 +1183,14 @@ function IntranetPage() {
 
               {/* Sub-configuración si es Apoderados */}
               {nuevoCanal === "apoderados" && (
-                <div className="p-3.5 bg-amber-500/10 border border-amber-500/25 rounded-xl space-y-3">
+                <div className="p-3.5 bg-warning/10 border border-warning/25 rounded-xl space-y-3">
                   <div className="flex items-center justify-between">
-                    <span className="text-xs font-bold text-amber-900 dark:text-amber-200 flex items-center gap-1.5">
-                      <Users className="w-3.5 h-3.5 text-amber-600" />
+                    <span className="text-xs font-bold text-warning flex items-center gap-1.5">
+                      <Users className="w-3.5 h-3.5 text-warning" />
                       Destinatarios en Familias y Apoderados:
                     </span>
                     {cursosSeleccionados.length > 0 && (
-                      <span className="text-[11px] font-bold text-amber-800 dark:text-amber-300 bg-amber-500/20 px-2 py-0.5 rounded-full">
+                      <span className="text-[11px] font-bold text-warning bg-warning/20 px-2 py-0.5 rounded-full">
                         {cursosSeleccionados.length} {cursosSeleccionados.length === 1 ? "curso seleccionado" : "cursos seleccionados"}
                       </span>
                     )}
@@ -1192,17 +1199,17 @@ function IntranetPage() {
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
                     <label
                       className={`flex items-start gap-2.5 p-2 rounded-lg border cursor-pointer transition-all ${
-                        nuevoTipoApoderado === "todos"
-                          ? "bg-amber-500/15 border-amber-500/40 text-amber-900 dark:text-amber-200 font-semibold"
-                          : "bg-surface border-border text-muted-foreground"
-                      }`}
+ nuevoTipoApoderado === "todos"
+ ? "bg-warning/15 border-warning/40 text-warning font-semibold"
+ : "bg-surface border-border text-muted-foreground"
+ }`}
                     >
                       <input
                         type="radio"
                         name="tipoApoderado"
                         checked={nuevoTipoApoderado === "todos"}
                         onChange={() => setNuevoTipoApoderado("todos")}
-                        className="mt-0.5 text-amber-600 focus:ring-amber-500"
+                        className="mt-0.5 text-warning focus:ring-warning"
                       />
                       <div>
                         <div className="font-semibold text-foreground">Todos los apoderados</div>
@@ -1214,17 +1221,17 @@ function IntranetPage() {
 
                     <label
                       className={`flex items-start gap-2.5 p-2 rounded-lg border cursor-pointer transition-all ${
-                        nuevoTipoApoderado === "especificos"
-                          ? "bg-amber-500/15 border-amber-500/40 text-amber-900 dark:text-amber-200 font-semibold"
-                          : "bg-surface border-border text-muted-foreground"
-                      }`}
+ nuevoTipoApoderado === "especificos"
+ ? "bg-warning/15 border-warning/40 text-warning font-semibold"
+ : "bg-surface border-border text-muted-foreground"
+ }`}
                     >
                       <input
                         type="radio"
                         name="tipoApoderado"
                         checked={nuevoTipoApoderado === "especificos"}
                         onChange={() => setNuevoTipoApoderado("especificos")}
-                        className="mt-0.5 text-amber-600 focus:ring-amber-500"
+                        className="mt-0.5 text-warning focus:ring-warning"
                       />
                       <div>
                         <div className="font-semibold text-foreground">Uno o más cursos específicos</div>
@@ -1236,21 +1243,21 @@ function IntranetPage() {
                   </div>
 
                   {nuevoTipoApoderado === "especificos" && (
-                    <div className="space-y-2 pt-1 border-t border-amber-500/20">
+                    <div className="space-y-2 pt-1 border-t border-warning/20">
                       {/* Botones de acción rápida */}
                       <div className="flex items-center justify-between flex-wrap gap-1.5">
                         <div className="flex items-center gap-1.5 flex-wrap">
                           <button
                             type="button"
                             onClick={() => setCursosSeleccionados(cursos.map((c) => c.id))}
-                            className="inline-flex items-center gap-1 px-2 py-1 text-[11px] font-semibold bg-surface border border-border hover:bg-surface-2 rounded-md cursor-pointer text-foreground"
+                            className="inline-flex items-center gap-1 px-2 py-1 text-[11px] font-semibold bg-surface border border-border hover:bg-surface-2 rounded-lg cursor-pointer text-foreground"
                           >
-                            <CheckSquare className="w-3 h-3 text-emerald-600" /> Seleccionar todos
+                            <CheckSquare className="w-3 h-3 text-success" /> Seleccionar todos
                           </button>
                           <button
                             type="button"
                             onClick={() => setCursosSeleccionados([])}
-                            className="inline-flex items-center gap-1 px-2 py-1 text-[11px] font-semibold bg-surface border border-border hover:bg-surface-2 rounded-md cursor-pointer text-muted-foreground hover:text-foreground"
+                            className="inline-flex items-center gap-1 px-2 py-1 text-[11px] font-semibold bg-surface border border-border hover:bg-surface-2 rounded-lg cursor-pointer text-muted-foreground hover:text-foreground"
                           >
                             <Square className="w-3 h-3" /> Limpiar
                           </button>
@@ -1258,9 +1265,9 @@ function IntranetPage() {
                             <button
                               type="button"
                               onClick={() => setCursosSeleccionados([miCursoJefe.id])}
-                              className="inline-flex items-center gap-1 px-2 py-1 text-[11px] font-bold bg-amber-500/20 border border-amber-500/30 text-amber-800 dark:text-amber-200 hover:bg-amber-500/30 rounded-md cursor-pointer"
+                              className="inline-flex items-center gap-1 px-2 py-1 text-[11px] font-bold bg-warning/20 border border-warning/30 text-warning hover:bg-warning/30 rounded-lg cursor-pointer"
                             >
-                              <Sparkles className="w-3 h-3 text-amber-600" /> Mi jefatura ({miCursoJefe.nombre})
+                              <Sparkles className="w-3 h-3 text-warning" /> Mi jefatura ({miCursoJefe.nombre})
                             </button>
                           )}
                         </div>
@@ -1272,7 +1279,7 @@ function IntranetPage() {
                             placeholder="Buscar curso…"
                             value={filtroCursosModal}
                             onChange={(e) => setFiltroCursosModal(e.target.value)}
-                            className="w-full px-2 py-1 bg-surface border border-border rounded-md text-[11px] focus:outline-none"
+                            className="w-full px-2 py-1 bg-surface border border-border rounded-xl text-[11px] focus:outline-none"
                           />
                         </div>
                       </div>
@@ -1284,11 +1291,11 @@ function IntranetPage() {
                           return (
                             <label
                               key={c.id}
-                              className={`flex items-center gap-2 px-2.5 py-1.5 rounded-md text-xs cursor-pointer border transition-all ${
-                                checked
-                                  ? "bg-amber-500/15 border-amber-500/40 font-bold text-amber-800 dark:text-amber-200"
-                                  : "border-transparent hover:bg-surface-2 text-foreground"
-                              }`}
+                              className={`flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-xs cursor-pointer border transition-all ${
+ checked
+ ? "bg-warning/15 border-warning/40 font-bold text-warning "
+ : "border-transparent hover:bg-surface-2 text-foreground"
+ }`}
                             >
                               <input
                                 type="checkbox"
@@ -1300,7 +1307,7 @@ function IntranetPage() {
                                     setCursosSeleccionados(cursosSeleccionados.filter((id) => id !== c.id));
                                   }
                                 }}
-                                className="rounded text-amber-600 focus:ring-amber-500 w-3.5 h-3.5 shrink-0"
+                                className="rounded text-warning focus:ring-warning w-3.5 h-3.5 shrink-0"
                               />
                               <span className="truncate">{c.nombre}</span>
                             </label>
@@ -1317,7 +1324,7 @@ function IntranetPage() {
                           {cursosSeleccionados.map((id) => (
                             <span
                               key={id}
-                              className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-500/20 text-amber-800 dark:text-amber-200"
+                              className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-warning/20 text-warning"
                             >
                               {cursoMap.get(id) || "Curso"}
                               <button
@@ -1338,14 +1345,14 @@ function IntranetPage() {
 
               {/* Sub-configuración si es Trabajo Docente */}
               {nuevoCanal === "docentes" && (
-                <div className="p-3 bg-indigo-500/10 border border-indigo-500/20 rounded-xl space-y-2">
-                  <div className="text-xs font-bold text-indigo-800 dark:text-indigo-300">
+                <div className="p-3 bg-primary/10 border border-primary/20 rounded-xl space-y-2">
+                  <div className="text-xs font-bold text-primary">
                     Área pedagógica o técnica:
                   </div>
                   <select
                     value={nuevoAmbito}
                     onChange={(e) => setNuevoAmbito(e.target.value as AmbitoDocente)}
-                    className="w-full px-3 py-2 bg-surface border border-indigo-200 dark:border-indigo-900 rounded-lg text-xs font-semibold focus:outline-none"
+                    className="w-full px-3 py-2 bg-surface border border-primary/30 rounded-xl text-xs font-semibold focus:outline-none"
                   >
                     <option value="consejo">Consejo de Profesores (Minuta, temario o acuerdos)</option>
                     <option value="utp">UTP & Currículum (Fechas clave, lineamientos, evaluaciones)</option>
@@ -1372,7 +1379,7 @@ function IntranetPage() {
                   }
                   value={nuevoTitulo}
                   onChange={(e) => setNuevoTitulo(e.target.value)}
-                  className="w-full px-3 py-2 bg-surface-2 border border-border rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-ring"
+                  className="w-full px-3 py-2 bg-surface-2 border border-border rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-ring"
                 />
               </div>
 
@@ -1384,7 +1391,7 @@ function IntranetPage() {
                   <select
                     value={nuevaCat}
                     onChange={(e) => setNuevaCat(e.target.value as IntranetCategoria)}
-                    className="w-full px-3 py-2 bg-surface-2 border border-border rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-ring capitalize"
+                    className="w-full px-3 py-2 bg-surface-2 border border-border rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-ring capitalize"
                   >
                     <option value="comunicado">Comunicado</option>
                     <option value="circular">Circular Oficial</option>
@@ -1417,7 +1424,7 @@ function IntranetPage() {
                     placeholder={defaultAutorNombre}
                     value={autorNombreInput}
                     onChange={(e) => setAutorNombreInput(e.target.value)}
-                    className="w-full px-3 py-1.5 bg-surface-2 border border-border rounded-lg text-xs focus:outline-none focus:ring-2 focus:ring-ring"
+                    className="w-full px-3 py-1.5 bg-surface-2 border border-border rounded-xl text-xs focus:outline-none focus:ring-2 focus:ring-ring"
                   />
                 </div>
                 <div>
@@ -1429,7 +1436,7 @@ function IntranetPage() {
                     placeholder={defaultAutorCargo}
                     value={autorCargoInput}
                     onChange={(e) => setAutorCargoInput(e.target.value)}
-                    className="w-full px-3 py-1.5 bg-surface-2 border border-border rounded-lg text-xs focus:outline-none focus:ring-2 focus:ring-ring"
+                    className="w-full px-3 py-1.5 bg-surface-2 border border-border rounded-xl text-xs focus:outline-none focus:ring-2 focus:ring-ring"
                   />
                 </div>
               </div>
@@ -1443,7 +1450,7 @@ function IntranetPage() {
                   placeholder="Resumen de 1 o 2 líneas para la vista previa en la tarjeta"
                   value={nuevoExtracto}
                   onChange={(e) => setNuevoExtracto(e.target.value)}
-                  className="w-full px-3 py-2 bg-surface-2 border border-border rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-ring"
+                  className="w-full px-3 py-2 bg-surface-2 border border-border rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-ring"
                 />
               </div>
 
@@ -1457,7 +1464,7 @@ function IntranetPage() {
                   placeholder="Escriba aquí los detalles del comunicado, circular o minuta docente…"
                   value={nuevoContenido}
                   onChange={(e) => setNuevoContenido(e.target.value)}
-                  className="w-full px-3 py-2 bg-surface-2 border border-border rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-ring resize-y"
+                  className="w-full px-3 py-2 bg-surface-2 border border-border rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-ring resize-y"
                 />
               </div>
 
@@ -1493,21 +1500,22 @@ function IntranetPage() {
                 </button>
               </div>
             </form>
-          </div>
-        </div>
-      )}
+          </DialogContent>
+      </Dialog>
+    )}
 
       {/* Modal: Subir Documento Normativo */}
       {isNewDocModalOpen && (
-        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="bg-surface border border-border rounded-2xl max-w-lg w-full p-6 shadow-2xl space-y-4">
+        <Dialog open onOpenChange={(abierto) => { if (!abierto) setIsNewDocModalOpen(false); }}>
+        <DialogContent ocultarCerrar aria-describedby={undefined} className="bg-surface border border-border rounded-2xl max-w-lg w-full p-6 space-y-4">
             <div className="flex items-center justify-between border-b border-border pb-3">
-              <h2 className="text-base font-bold text-foreground flex items-center gap-2">
-                <BookOpen className="w-4 h-4 text-teal-600" /> Nuevo Documento Normativo
-              </h2>
+              <DialogTitle asChild><h2 className="text-base font-bold text-foreground flex items-center gap-2">
+                <BookOpen className="w-4 h-4 text-primary" /> Nuevo Documento Normativo
+              </h2></DialogTitle>
               <button
+                aria-label="Cerrar"
                 onClick={() => setIsNewDocModalOpen(false)}
-                className="p-1 rounded-md text-muted-foreground hover:text-foreground hover:bg-surface-2 cursor-pointer"
+                className="p-1 rounded-lg text-muted-foreground hover:text-foreground hover:bg-surface-2 cursor-pointer"
               >
                 <X className="w-5 h-5" />
               </button>
@@ -1524,7 +1532,7 @@ function IntranetPage() {
                   placeholder="Ej: Reglamento Interno y de Convivencia Escolar (RICE 2026)"
                   value={docTitulo}
                   onChange={(e) => setDocTitulo(e.target.value)}
-                  className="w-full px-3 py-2 bg-surface-2 border border-border rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-ring"
+                  className="w-full px-3 py-2 bg-surface-2 border border-border rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-ring"
                 />
               </div>
 
@@ -1535,7 +1543,7 @@ function IntranetPage() {
                 <select
                   value={docCategoria}
                   onChange={(e) => setDocCategoria(e.target.value)}
-                  className="w-full px-3 py-2 bg-surface-2 border border-border rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-ring"
+                  className="w-full px-3 py-2 bg-surface-2 border border-border rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-ring"
                 >
                   <option value="reglamento">Reglamento Interno (RICE)</option>
                   <option value="pei">Proyecto Educativo Institucional (PEI)</option>
@@ -1554,7 +1562,7 @@ function IntranetPage() {
                   placeholder="Breve explicación de las normas o fecha de vigencia…"
                   value={docDesc}
                   onChange={(e) => setDocDesc(e.target.value)}
-                  className="w-full px-3 py-2 bg-surface-2 border border-border rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-ring"
+                  className="w-full px-3 py-2 bg-surface-2 border border-border rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-ring"
                 />
               </div>
 
@@ -1581,15 +1589,15 @@ function IntranetPage() {
                 <button
                   type="submit"
                   disabled={submittingDoc}
-                  className="px-4 py-2 bg-teal-600 text-white rounded-lg text-xs font-semibold shadow-sm hover:bg-teal-700 disabled:opacity-50 cursor-pointer"
+                  className="px-4 py-2 bg-primary text-primary-foreground rounded-lg text-xs font-semibold shadow-sm hover:bg-primary disabled:opacity-50 cursor-pointer"
                 >
                   {submittingDoc ? "Subiendo…" : "Guardar en Repositorio"}
                 </button>
               </div>
             </form>
-          </div>
-        </div>
-      )}
+          </DialogContent>
+      </Dialog>
+    )}
     </div>
   );
 }

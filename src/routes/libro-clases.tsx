@@ -25,6 +25,7 @@ import {
 } from "@/components/ui/alert-dialog";
 import { handleDbError } from "@/lib/db-errors";
 
+import { Cargando } from "@/components/institucional";
 export const Route = createFileRoute("/libro-clases")({
   head: () => ({ meta: [{ title: "Libro de clases — HorarioES" }] }),
   component: LibroClasesPage,
@@ -125,7 +126,7 @@ function LibroClasesPage() {
         actions={cursoId ? <Button onClick={() => setOpen(true)}><Plus className="w-4 h-4 mr-2" />Nueva entrada</Button> : null}
       />
 
-      <div className="bg-surface border border-border rounded-xl p-4 mb-4">
+      <div className="bg-surface border border-border rounded-2xl p-4 mb-4 shadow-card">
         <div className="space-y-1.5 max-w-md">
           <Label>Curso</Label>
           <Select value={cursoId} onValueChange={setCursoId}>
@@ -140,7 +141,7 @@ function LibroClasesPage() {
       {!cursoId ? (
         <EmptyState icon={BookOpen} title="Elige un curso" description="Para ver y registrar el libro de clases." />
       ) : entradasQ.isLoading ? (
-        <div className="text-sm text-muted-foreground">Cargando…</div>
+        <Cargando texto="Cargando…" />
       ) : (entradasQ.data ?? []).length === 0 ? (
         <EmptyState icon={BookOpen} title="Sin entradas todavía" description="Registra la primera clase del curso." />
       ) : (
@@ -148,14 +149,14 @@ function LibroClasesPage() {
           {entradasQ.data!.map((e) => {
             const asig = e.asignatura_id ? asigMap[e.asignatura_id] : null;
             return (
-              <div key={e.id} className="bg-surface border border-border rounded-xl p-4">
+              <div key={e.id} className="bg-surface border border-border rounded-2xl p-4 shadow-card">
                 <div className="flex items-start gap-3">
                   <div className="w-1.5 self-stretch rounded-full" style={{ background: asig?.color ?? "#4f8ef7" }} />
                   <div className="flex-1 min-w-0">
                     <div className="flex flex-wrap items-center gap-2 mb-1.5">
-                      <span className="text-xs px-2 py-0.5 rounded-md bg-surface-2">{e.fecha}</span>
-                      {e.slot != null && <span className="text-xs px-2 py-0.5 rounded-md bg-surface-2">Bloque {e.slot + 1}</span>}
-                      {asig && <span className="text-xs px-2 py-0.5 rounded-md font-medium" style={{ background: `${asig.color}25`, color: asig.color }}>{asig.nombre}</span>}
+                      <span className="text-xs px-2 py-0.5 rounded-lg bg-surface-2">{e.fecha}</span>
+                      {e.slot != null && <span className="text-xs px-2 py-0.5 rounded-lg bg-surface-2">Bloque {e.slot + 1}</span>}
+                      {asig && <span className="text-xs px-2 py-0.5 rounded-lg font-medium" style={{ background: `${asig.color}25`, color: asig.color }}>{asig.nombre}</span>}
                     </div>
                     <div className="text-sm whitespace-pre-wrap">{e.contenido}</div>
                     {e.observaciones && (
@@ -170,12 +171,12 @@ function LibroClasesPage() {
                         onChange={(ev) => toggleObjetivo.mutate({ id: e.id, value: ev.target.checked })}
                         className="rounded border-border"
                       />
-                      <span className={e.objetivo_logrado ? "text-emerald-700 dark:text-emerald-400 font-medium" : "text-muted-foreground"}>
+                      <span className={e.objetivo_logrado ? "text-success font-medium" : "text-muted-foreground"}>
                         Objetivo de la clase logrado
                       </span>
                     </label>
                   </div>
-                  <Button size="icon" variant="ghost" onClick={() => setToDelete(e)}>
+                  <Button aria-label="Eliminar" size="icon" variant="ghost" onClick={() => setToDelete(e)}>
                     <Trash2 className="w-4 h-4" />
                   </Button>
                 </div>

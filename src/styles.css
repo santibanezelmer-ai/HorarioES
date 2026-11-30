@@ -106,11 +106,11 @@
 
   --destructive: #dc2626;
   --destructive-foreground: #ffffff;
-  --success: #059669;
+  --success: #047857;
   --success-foreground: #ffffff;
-  --warning: #d97706;
+  --warning: #b45309;
   --warning-foreground: #ffffff;
-  --info: #0284c7;
+  --info: #0369a1;
   --info-foreground: #ffffff;
 
   --border: #e2e8f0;
@@ -224,6 +224,21 @@
   }
   /* Barras de desplazamiento discretas (como la referencia) */
   * { scrollbar-width: thin; scrollbar-color: color-mix(in oklab, var(--color-muted-foreground) 45%, transparent) transparent; }
+  /* Selector de archivos nativo con la identidad institucional */
+  input[type="file"]::file-selector-button {
+    margin-right: 0.75rem;
+    border: 1px solid var(--border);
+    border-radius: 0.75rem;
+    background: var(--surface-2);
+    color: var(--primary);
+    padding: 0.4rem 0.85rem;
+    font: inherit;
+    font-size: 0.75rem;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  input[type="file"]::file-selector-button:hover { background: var(--primary-soft); }
+
   /* Objetivos táctiles cómodos en teléfonos */
   @media (pointer: coarse) {
     input, select, textarea { font-size: 16px; }

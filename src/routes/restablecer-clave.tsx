@@ -66,7 +66,7 @@ function RestablecerClavePage() {
 
           {success ? (
             <div className="text-center py-6 space-y-3 animate-in fade-in-50">
-              <CheckCircle2 className="w-12 h-12 text-emerald-500 mx-auto" />
+              <CheckCircle2 className="w-12 h-12 text-success mx-auto" />
               <h3 className="font-bold text-sm text-foreground">¡Contraseña guardada!</h3>
               <p className="text-xs text-muted-foreground">
                 Te estamos redirigiendo a la Intranet…

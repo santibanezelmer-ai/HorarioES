@@ -14,6 +14,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 
+import { Cargando } from "@/components/institucional";
 export const Route = createFileRoute("/contratos")({
   head: () => ({ meta: [{ title: "Contratos — HorarioES" }] }),
   component: ContratosPage,
@@ -77,7 +78,7 @@ function ContratosPage() {
     onError: (e: unknown) => toast.error(handleDbError(e)),
   });
 
-  if (isLoading) return <div className="text-sm text-muted-foreground">Cargando…</div>;
+  if (isLoading) return <Cargando texto="Cargando…" />;
   if (docentes.length === 0) {
     return (
       <div>
@@ -91,7 +92,7 @@ function ContratosPage() {
     <div>
       <PageHeader title="Contratos" subtitle="Horas contratadas vs asignadas en el horario" />
 
-      <div className="bg-surface border border-border rounded-xl overflow-hidden">
+      <div className="bg-surface border border-border rounded-2xl overflow-hidden shadow-card">
         <table className="w-full text-sm">
           <thead className="bg-surface-2 text-xs">
             <tr>
@@ -119,14 +120,14 @@ function ContratosPage() {
                   <td className="p-3 text-right tabular-nums">{asignadas}</td>
                   <td className="p-3 text-right tabular-nums">{d.horas_utp ?? "—"}</td>
                   <td className={`p-3 text-right tabular-nums font-medium ${
-                    contrato === 0 ? "text-muted-foreground" :
-                    ok ? "text-green-500" :
-                    diff > 0 ? "text-amber-500" : "text-red-500"
-                  }`}>
+ contrato === 0 ? "text-muted-foreground":
+ ok ? "text-success":
+ diff > 0 ? "text-warning": "text-destructive"
+ }`}>
                     {contrato === 0 ? "—" : (diff > 0 ? `+${diff}` : diff)}
                   </td>
                   <td className="p-3 text-right">
-                    <Button size="icon" variant="ghost" onClick={() => setEditing(d)}>
+                    <Button aria-label="Editar" size="icon" variant="ghost" onClick={() => setEditing(d)}>
                       <Pencil className="w-4 h-4" />
                     </Button>
                   </td>

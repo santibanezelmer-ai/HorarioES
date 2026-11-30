@@ -12,6 +12,7 @@ import { EmptyState } from "@/components/EmptyState";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Cargando, useConfirmacion } from "@/components/institucional";
 import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
 } from "@/components/ui/select";
@@ -38,11 +39,12 @@ interface Bloque {
 
 const TIPO_COLORS: Record<Tipo, string> = {
   clase: "bg-primary/15 text-primary",
-  recreo: "bg-amber-500/15 text-amber-700 dark:text-amber-400",
-  almuerzo: "bg-emerald-500/15 text-emerald-700 dark:text-emerald-400",
+  recreo: "bg-warning/15 text-warning",
+  almuerzo: "bg-success/15 text-success",
 };
 
 function BloquesPage() {
+  const { confirmar, dialogo } = useConfirmacion();
   const { profile } = useAuth();
   const colegioId = profile?.colegio_id;
   const qc = useQueryClient();
@@ -114,6 +116,7 @@ function BloquesPage() {
 
   return (
     <div>
+      {dialogo}
       <PageHeader
         title="Bloques horarios"
         subtitle="Define los bloques de la jornada (clases, recreos, almuerzo)"
@@ -125,7 +128,7 @@ function BloquesPage() {
       />
 
       {isLoading ? (
-        <div className="text-sm text-muted-foreground">Cargando…</div>
+        <Cargando texto="Cargando…" />
       ) : items.length === 0 ? (
         <EmptyState
           icon={Clock}
@@ -134,7 +137,7 @@ function BloquesPage() {
           action={<Button onClick={() => setOpen(true)}><Plus className="w-4 h-4 mr-2" />Crear bloque</Button>}
         />
       ) : (
-        <div className="bg-surface border border-border rounded-xl overflow-hidden">
+        <div className="bg-surface border border-border rounded-2xl overflow-hidden shadow-card">
           {items.map((b, i) => (
             <div key={b.id} className="flex items-center gap-3 p-3 border-b border-border last:border-0">
               <div className="flex flex-col">
@@ -159,10 +162,10 @@ function BloquesPage() {
               <span className={`text-[10px] uppercase tracking-wide px-2 py-1 rounded ${TIPO_COLORS[b.tipo]}`}>
                 {b.tipo}
               </span>
-              <Button size="icon" variant="ghost" onClick={() => { setEditing(b); setOpen(true); }}>
+              <Button aria-label="Editar" size="icon" variant="ghost" onClick={() => { setEditing(b); setOpen(true); }}>
                 <Pencil className="w-4 h-4" />
               </Button>
-              <Button size="icon" variant="ghost" onClick={() => remove.mutate(b.id)}>
+              <Button aria-label="Eliminar" size="icon" variant="ghost" onClick={async () => { if (await confirmar({ titulo: "¿Eliminar este bloque horario?", accion: "Eliminar", peligro: true })) remove.mutate(b.id); }}>
                 <Trash2 className="w-4 h-4" />
               </Button>
             </div>

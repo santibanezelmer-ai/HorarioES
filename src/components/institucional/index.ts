@@ -12,3 +12,5 @@ export { Avatar } from "./Avatar";
 export { TONO_SUAVE, TONO_TEXTO, TONO_ICONO, type Tono } from "./tonos";
 export { PageHeader } from "@/components/PageHeader";
 export { EmptyState } from "@/components/EmptyState";
+export { Cargando } from "./Cargando";
+export { useConfirmacion } from "./useConfirmacion";

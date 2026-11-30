@@ -1,13 +1,19 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useMemo, useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { Plus, Trash2, MessageSquare } from "lucide-react";
+import { Plus, Trash2, MessageSquare, ThumbsUp, Minus, ThumbsDown } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/lib/auth-context";
 import { PageHeader } from "@/components/PageHeader";
 import { EmptyState } from "@/components/EmptyState";
 
+import { Cargando, StatCard } from "@/components/institucional";
+import { Button } from "@/components/ui/button";
+import {
+  AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent,
+  AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 export const Route = createFileRoute("/inspectoria/convivencia")({
   head: () => ({ meta: [{ title: "Convivencia — Inspectoría" }] }),
   component: ConvivenciaPage,
@@ -21,9 +27,9 @@ interface Anotacion {
 }
 
 const TIPO_STYLE: Record<string, string> = {
-  positiva: "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/30",
+  positiva: "bg-success/10 text-success border-success/30",
   neutra: "bg-slate-500/10 text-slate-600 dark:text-slate-400 border-slate-500/30",
-  negativa: "bg-rose-500/10 text-rose-600 dark:text-rose-400 border-rose-500/30",
+  negativa: "bg-destructive/10 text-destructive border-destructive/30",
 };
 
 function ConvivenciaPage() {
@@ -33,6 +39,7 @@ function ConvivenciaPage() {
   const [showForm, setShowForm] = useState(false);
   const [tipoFilter, setTipoFilter] = useState<string>("");
   const [cursoFilter, setCursoFilter] = useState<string>("");
+  const [porEliminar, setPorEliminar] = useState<string | null>(null);
 
   const { data: cursos = [] } = useQuery({
     queryKey: ["cursos-min", colegioId], enabled: !!colegioId,
@@ -106,29 +113,27 @@ function ConvivenciaPage() {
         title="Convivencia escolar"
         subtitle="Anotaciones positivas, neutras y negativas"
         actions={
-          <button onClick={() => setShowForm(true)} className="bg-primary text-primary-foreground rounded-md px-3 py-1.5 text-sm font-medium flex items-center gap-1.5">
+          <Button onClick={() => setShowForm(true)}>
             <Plus className="w-4 h-4" /> Nueva anotación
-          </button>
+          </Button>
         }
       />
 
-      <div className="grid grid-cols-3 gap-3 mb-4">
-        {(["positiva", "neutra", "negativa"] as const).map((t) => (
-          <div key={t} className={`border rounded-lg p-3 ${TIPO_STYLE[t]}`}>
-            <div className="text-xs uppercase">{t}</div>
-            <div className="text-2xl font-bold">{counts[t]}</div>
-          </div>
-        ))}
+      <div className="mb-6 grid grid-cols-3 gap-3 sm:gap-4">
+        <StatCard icon={ThumbsUp} label="Positivas" value={counts.positiva} description="Reconocimientos registrados" tono="exito" />
+        <StatCard icon={Minus} label="Neutras" value={counts.neutra} description="Observaciones informativas" tono="neutral" />
+        <StatCard icon={ThumbsDown} label="Negativas" value={counts.negativa} description="Faltas registradas"
+          tono={counts.negativa ? "advertencia" : "exito"} interpretacion={counts.negativa ? undefined : "Sin anotaciones negativas"} />
       </div>
 
-      <div className="flex gap-2 mb-4">
-        <select value={tipoFilter} onChange={(e) => setTipoFilter(e.target.value)} className="bg-surface border border-border rounded-md px-3 py-1.5 text-sm">
+      <div className="mb-4 flex flex-wrap gap-2">
+        <select aria-label="Filtrar por tipo" value={tipoFilter} onChange={(e) => setTipoFilter(e.target.value)} className="bg-surface border border-border rounded-xl px-3 py-1.5 text-sm focus:outline-none focus:border-primary/50 focus:ring-2 focus:ring-ring/30">
           <option value="">Todos los tipos</option>
           <option value="positiva">Positivas</option>
           <option value="neutra">Neutras</option>
           <option value="negativa">Negativas</option>
         </select>
-        <select value={cursoFilter} onChange={(e) => setCursoFilter(e.target.value)} className="bg-surface border border-border rounded-md px-3 py-1.5 text-sm">
+        <select aria-label="Filtrar por curso" value={cursoFilter} onChange={(e) => setCursoFilter(e.target.value)} className="bg-surface border border-border rounded-xl px-3 py-1.5 text-sm focus:outline-none focus:border-primary/50 focus:ring-2 focus:ring-ring/30">
           <option value="">Todos los cursos</option>
           {cursos.map((c) => <option key={c.id} value={c.id}>{c.nombre}</option>)}
         </select>
@@ -139,7 +144,7 @@ function ConvivenciaPage() {
       )}
 
       {isLoading ? (
-        <div className="text-sm text-muted-foreground">Cargando…</div>
+        <Cargando texto="Cargando…" />
       ) : filtered.length === 0 ? (
         <EmptyState icon={MessageSquare} title="Sin anotaciones" description="Registra la primera anotación de convivencia." />
       ) : (
@@ -147,19 +152,24 @@ function ConvivenciaPage() {
           {filtered.map((a) => {
             const al = alumnoMap[a.alumno_id];
             return (
-              <div key={a.id} className={`border rounded-lg p-3 ${TIPO_STYLE[a.tipo]}`}>
+              <div key={a.id} className={`rounded-2xl border p-4 ${TIPO_STYLE[a.tipo]}`}>
                 <div className="flex items-start justify-between gap-2">
                   <div className="flex-1">
                     <div className="flex items-center gap-2 flex-wrap text-xs">
-                      <span className="font-semibold">{al ? `${al.apellidos}, ${al.nombres}` : "—"}</span>
-                      {a.curso_id && <span className="text-muted-foreground">· {cursoMap[a.curso_id]?.nombre}</span>}
-                      <span className="text-muted-foreground">· {new Date(a.fecha).toLocaleDateString()}</span>
+                      <span className="font-semibold">{al ? [al.apellidos, al.nombres].filter(Boolean).join(", ") || "—" : "—"}</span>
+                      {a.curso_id && <span className="text-muted-foreground">· {cursoMap[a.curso_id]?.nombre ?? "—"}</span>}
+                      <span className="text-muted-foreground">· {new Date(a.fecha).toLocaleDateString("es-CL")}</span>
                       {a.categoria && <span className="px-1.5 py-0.5 rounded bg-surface text-foreground text-[10px]">{a.categoria}</span>}
                     </div>
                     <p className="text-sm mt-1 text-foreground">{a.descripcion}</p>
                   </div>
-                  <button onClick={() => remove.mutate(a.id)} className="text-muted-foreground hover:text-destructive shrink-0">
-                    <Trash2 className="w-3.5 h-3.5" />
+                  <button
+                    type="button"
+                    aria-label="Eliminar anotación"
+                    onClick={() => setPorEliminar(a.id)}
+                    className="shrink-0 rounded-lg p-1.5 text-muted-foreground transition hover:bg-destructive/10 hover:text-destructive"
+                  >
+                    <Trash2 className="w-4 h-4" />
                   </button>
                 </div>
               </div>
@@ -167,6 +177,24 @@ function ConvivenciaPage() {
           })}
         </div>
       )}
+
+      <AlertDialog open={!!porEliminar} onOpenChange={(v) => !v && setPorEliminar(null)}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>¿Eliminar esta anotación?</AlertDialogTitle>
+            <AlertDialogDescription>La anotación se quitará del registro de convivencia del estudiante.</AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancelar</AlertDialogCancel>
+            <AlertDialogAction
+              className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+              onClick={() => { if (porEliminar) remove.mutate(porEliminar); setPorEliminar(null); }}
+            >
+              Eliminar
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 }
@@ -184,9 +212,9 @@ function AnotacionForm({ alumnos, cursoMap, onCancel, onSubmit }: {
   return (
     <form
       onSubmit={(e) => { e.preventDefault(); if (!alumnoId || !descripcion) return; onSubmit({ alumno_id: alumnoId, tipo, categoria, descripcion }); }}
-      className="bg-surface border border-border rounded-xl p-4 mb-4 grid grid-cols-1 md:grid-cols-6 gap-2"
+      className="bg-surface border border-border rounded-2xl p-4 mb-4 grid grid-cols-1 md:grid-cols-6 gap-2 shadow-card"
     >
-      <select required value={alumnoId} onChange={(e) => setAlumnoId(e.target.value)} className="md:col-span-3 bg-surface-2 border border-border rounded px-2 py-1.5 text-sm">
+      <select aria-label="Estudiante" required value={alumnoId} onChange={(e) => setAlumnoId(e.target.value)} className="md:col-span-3 bg-surface-2 border border-border rounded-xl px-2 py-1.5 text-sm focus:outline-none focus:border-primary/50 focus:ring-2 focus:ring-ring/30">
         <option value="">— Selecciona estudiante —</option>
         {alumnos.map((a) => (
           <option key={a.id} value={a.id}>
@@ -194,16 +222,16 @@ function AnotacionForm({ alumnos, cursoMap, onCancel, onSubmit }: {
           </option>
         ))}
       </select>
-      <select value={tipo} onChange={(e) => setTipo(e.target.value)} className="bg-surface-2 border border-border rounded px-2 py-1.5 text-sm">
+      <select aria-label="Tipo de anotación" value={tipo} onChange={(e) => setTipo(e.target.value)} className="bg-surface-2 border border-border rounded-xl px-2 py-1.5 text-sm focus:outline-none focus:border-primary/50 focus:ring-2 focus:ring-ring/30">
         <option value="positiva">Positiva</option>
         <option value="neutra">Neutra</option>
         <option value="negativa">Negativa</option>
       </select>
-      <input value={categoria} onChange={(e) => setCategoria(e.target.value)} placeholder="Categoría" className="md:col-span-2 bg-surface-2 border border-border rounded px-2 py-1.5 text-sm" />
-      <textarea required value={descripcion} onChange={(e) => setDescripcion(e.target.value)} placeholder="Descripción de la anotación" className="md:col-span-6 bg-surface-2 border border-border rounded px-2 py-1.5 text-sm" rows={3} />
+      <input aria-label="Categoría" value={categoria} onChange={(e) => setCategoria(e.target.value)} placeholder="Categoría" className="md:col-span-2 bg-surface-2 border border-border rounded-xl px-2 py-1.5 text-sm focus:outline-none focus:border-primary/50 focus:ring-2 focus:ring-ring/30" />
+      <textarea aria-label="Descripción" required value={descripcion} onChange={(e) => setDescripcion(e.target.value)} placeholder="Descripción de la anotación" className="md:col-span-6 bg-surface-2 border border-border rounded-xl px-2 py-1.5 text-sm focus:outline-none focus:border-primary/50 focus:ring-2 focus:ring-ring/30" rows={3} />
       <div className="md:col-span-6 flex gap-2 justify-end">
-        <button type="button" onClick={onCancel} className="text-sm px-3 py-1.5 rounded border border-border">Cancelar</button>
-        <button type="submit" className="text-sm px-3 py-1.5 rounded bg-primary text-primary-foreground">Registrar</button>
+        <Button type="button" variant="outline" onClick={onCancel}>Cancelar</Button>
+        <Button type="submit">Registrar</Button>
       </div>
     </form>
   );

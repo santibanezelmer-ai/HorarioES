@@ -6,6 +6,7 @@ import { useAuth } from "@/lib/auth-context";
 import { PageHeader } from "@/components/PageHeader";
 import { ExportMenu } from "@/components/ExportMenu";
 
+import { Cargando } from "@/components/institucional";
 export const Route = createFileRoute("/curriculum/cobertura")({
   head: () => ({ meta: [{ title: "Cobertura curricular — Currículum" }] }),
   component: CoberturaPage,
@@ -69,9 +70,9 @@ function CoberturaPage() {
   }, [libro]);
 
   const colorFor = (pct: number) => {
-    if (pct >= 80) return "bg-emerald-500/20 text-emerald-700 dark:text-emerald-300";
-    if (pct >= 50) return "bg-amber-500/20 text-amber-700 dark:text-amber-300";
-    if (pct > 0) return "bg-rose-500/20 text-rose-700 dark:text-rose-300";
+    if (pct >= 80) return "bg-success/20 text-success";
+    if (pct >= 50) return "bg-warning/20 text-warning";
+    if (pct > 0) return "bg-destructive/20 text-destructive";
     return "bg-surface-2 text-muted-foreground";
   };
 
@@ -93,7 +94,7 @@ function CoberturaPage() {
               }))}
               filename={`cobertura-${days}d`} title="Cobertura curricular"
             />
-            <select value={days} onChange={(e) => setDays(Number(e.target.value))} className="bg-surface border border-border rounded-md px-3 py-1.5 text-sm">
+            <select value={days} onChange={(e) => setDays(Number(e.target.value))} className="bg-surface border border-border rounded-xl px-3 py-1.5 text-sm focus:outline-none focus:border-primary/50 focus:ring-2 focus:ring-ring/30">
               <option value={30}>Últimos 30 días</option>
               <option value={60}>Últimos 60 días</option>
               <option value={90}>Últimos 90 días</option>
@@ -104,7 +105,7 @@ function CoberturaPage() {
       />
 
       {isLoading ? (
-        <div className="text-sm text-muted-foreground">Cargando…</div>
+        <Cargando texto="Cargando…" />
       ) : (
         <div className="bg-surface border border-border rounded-xl overflow-x-auto">
           <table className="w-full text-xs">

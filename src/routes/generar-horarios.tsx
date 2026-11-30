@@ -528,7 +528,7 @@ function GenerarHorariosPage() {
       />
 
       {/* Selector de Curso y Filtro de Ámbito */}
-      <div className="bg-surface border border-border p-4 rounded-xl shadow-sm flex flex-col md:flex-row gap-4 items-start md:items-center justify-between">
+      <div className="bg-surface border border-border p-4 rounded-2xl shadow-sm flex flex-col md:flex-row gap-4 items-start md:items-center justify-between">
         <div className="flex flex-wrap items-center gap-4">
           <div className="space-y-1">
             <Label className="text-xs font-medium text-muted-foreground">Curso en foco</Label>
@@ -559,7 +559,7 @@ function GenerarHorariosPage() {
 
           <div className="space-y-1">
             <Label className="text-xs font-medium text-muted-foreground">Ámbito del algoritmo</Label>
-            <div className="inline-flex rounded-md border border-border overflow-hidden bg-background">
+            <div className="inline-flex rounded-lg border border-border overflow-hidden bg-background">
               <button
                 type="button"
                 onClick={() => setScope("curso")}
@@ -587,7 +587,7 @@ function GenerarHorariosPage() {
           <div className="text-right">
             <div className="text-xs text-muted-foreground">Balance semanal</div>
             <div className="text-sm font-semibold">
-              <span className={totalHorasConfiguradas > totalBloquesClaseSemana ? "text-amber-500 font-bold" : "text-emerald-500"}>
+              <span className={totalHorasConfiguradas > totalBloquesClaseSemana ? "text-warning font-bold" : "text-success"}>
                 {totalHorasConfiguradas} hrs
               </span>
               <span className="text-muted-foreground font-normal"> / {totalBloquesClaseSemana} bloques lectivos</span>
@@ -595,12 +595,12 @@ function GenerarHorariosPage() {
           </div>
           <div
             className={`w-3 h-3 rounded-full ${
-              totalHorasConfiguradas === totalBloquesClaseSemana
-                ? "bg-emerald-500 ring-4 ring-emerald-500/20"
-                : totalHorasConfiguradas > totalBloquesClaseSemana
-                ? "bg-amber-500 ring-4 ring-amber-500/20"
-                : "bg-blue-500 ring-4 ring-blue-500/20"
-            }`}
+ totalHorasConfiguradas === totalBloquesClaseSemana
+ ? "bg-success ring-4 ring-success/20"
+ : totalHorasConfiguradas > totalBloquesClaseSemana
+ ? "bg-warning ring-4 ring-warning/20"
+ : "bg-info ring-4 ring-info/20"
+ }`}
           />
         </div>
       </div>
@@ -614,7 +614,7 @@ function GenerarHorariosPage() {
           <TabsTrigger value="preview" className="gap-2">
             <Sparkles className="w-4 h-4" /> 2. Vista Previa del Horario
             {resultado && (
-              <span className="ml-1 px-1.5 py-0.2 rounded-full text-[10px] bg-emerald-500/10 text-emerald-500 font-medium">
+              <span className="ml-1 px-1.5 py-0.2 rounded-full text-[10px] bg-success/10 text-success font-medium">
                 {resultado.slots.length}
               </span>
             )}
@@ -643,7 +643,7 @@ function GenerarHorariosPage() {
             </Button>
           </div>
 
-          <div className="border border-border rounded-xl overflow-hidden bg-surface">
+          <div className="border border-border rounded-2xl overflow-hidden bg-surface shadow-card">
             <div className="overflow-x-auto">
               <table className="w-full border-collapse text-sm">
                 <thead>
@@ -669,7 +669,7 @@ function GenerarHorariosPage() {
                           </div>
                         </td>
                         <td className="py-2 px-4 text-center">
-                          <div className="inline-flex items-center border border-border rounded-md bg-background overflow-hidden">
+                          <div className="inline-flex items-center border border-border rounded-lg bg-background overflow-hidden">
                             <button
                               type="button"
                               onClick={() => {
@@ -784,16 +784,16 @@ function GenerarHorariosPage() {
               {/* Estado de Colisiones & Alertas */}
               <div
                 className={`p-4 rounded-xl border flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 ${
-                  resultado.advertencias.length === 0
-                    ? "bg-emerald-500/10 border-emerald-500/20 text-emerald-950 dark:text-emerald-100"
-                    : "bg-amber-500/10 border-amber-500/20 text-amber-950 dark:text-amber-100"
-                }`}
+ resultado.advertencias.length === 0
+ ? "bg-success/10 border-success/20 text-success "
+ : "bg-warning/10 border-warning/20 text-warning "
+ }`}
               >
                 <div className="flex items-center gap-3">
                   {resultado.advertencias.length === 0 ? (
-                    <CheckCircle2 className="w-6 h-6 text-emerald-600 shrink-0" />
+                    <CheckCircle2 className="w-6 h-6 text-success shrink-0" />
                   ) : (
-                    <AlertTriangle className="w-6 h-6 text-amber-600 shrink-0" />
+                    <AlertTriangle className="w-6 h-6 text-warning shrink-0" />
                   )}
                   <div>
                     <h4 className="font-semibold text-sm">
@@ -823,7 +823,7 @@ function GenerarHorariosPage() {
                     size="sm"
                     onClick={() => applyScheduleMutation.mutate()}
                     disabled={applyScheduleMutation.isPending}
-                    className="bg-emerald-600 hover:bg-emerald-700 text-white gap-1.5 text-xs font-semibold shadow-sm"
+                    className="bg-success hover:bg-success text-success-foreground gap-1.5 text-xs font-semibold shadow-sm"
                   >
                     <Check className="w-3.5 h-3.5" /> {applyScheduleMutation.isPending ? "Guardando…" : "Aplicar y Guardar Horario"}
                   </Button>
@@ -907,7 +907,7 @@ function GenerarHorariosPage() {
               {/* Resumen de Asignación por Docente */}
               {previewStats && (
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                  <div className="bg-surface border border-border p-4 rounded-xl">
+                  <div className="bg-surface border border-border p-4 rounded-2xl shadow-card">
                     <h5 className="text-xs font-semibold uppercase text-muted-foreground mb-3">Distribución de Asignaturas</h5>
                     <div className="space-y-2">
                       {Array.from(previewStats.asgCount.entries()).map(([asgId, count]) => {
@@ -926,7 +926,7 @@ function GenerarHorariosPage() {
                     </div>
                   </div>
 
-                  <div className="bg-surface border border-border p-4 rounded-xl">
+                  <div className="bg-surface border border-border p-4 rounded-2xl shadow-card">
                     <h5 className="text-xs font-semibold uppercase text-muted-foreground mb-3">Docentes en este curso</h5>
                     <div className="space-y-2">
                       {Array.from(previewStats.docCount.entries()).map(([docId, count]) => {

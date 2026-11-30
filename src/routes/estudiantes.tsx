@@ -8,7 +8,7 @@ import { PageHeader } from "@/components/PageHeader";
 import { EmptyState } from "@/components/EmptyState";
 import { PrivacyShield } from "@/components/PrivacyShield";
 import { maskName, maskPhone } from "@/lib/rut";
-import { DataTable, StatusPill } from "@/components/institucional";
+import { Cargando, DataTable, StatusPill } from "@/components/institucional";
 
 export const Route = createFileRoute("/estudiantes")({
   head: () => ({ meta: [{ title: "Estudiantes — HorarioES" }] }),
@@ -88,12 +88,12 @@ function EstudiantesPage() {
           <input
             value={q} onChange={(e) => setQ(e.target.value)}
             placeholder="Buscar por nombre, apellido o RUT…"
-            className="w-full bg-surface border border-border rounded-md pl-9 pr-3 py-2 text-sm"
+            className="w-full bg-surface border border-border rounded-xl pl-9 pr-3 py-2 text-sm focus:outline-none focus:border-primary/50 focus:ring-2 focus:ring-ring/30"
           />
         </div>
         <select
           value={cursoFilter} onChange={(e) => setCursoFilter(e.target.value)}
-          className="bg-surface border border-border rounded-md px-3 py-2 text-sm"
+          className="bg-surface border border-border rounded-xl px-3 py-2 text-sm focus:outline-none focus:border-primary/50 focus:ring-2 focus:ring-ring/30"
         >
           <option value="">Todos los cursos</option>
           {cursos.map((c) => <option key={c.id} value={c.id}>{c.nombre}</option>)}
@@ -101,7 +101,7 @@ function EstudiantesPage() {
         <button
           type="button"
           onClick={() => setModoPrivacidad((prev) => !prev)}
-          className={`flex items-center justify-center gap-2 px-3.5 py-2 rounded-md text-xs font-semibold border transition-all cursor-pointer ${
+          className={`flex items-center justify-center gap-2 px-3.5 py-2 rounded-lg text-xs font-semibold border transition-all cursor-pointer ${
             modoPrivacidad
               ? "bg-warning/10 border-warning/40 text-warning shadow-sm"
               : "bg-surface border-border text-muted-foreground hover:text-foreground"
@@ -118,7 +118,7 @@ function EstudiantesPage() {
       </div>
 
       {isLoading ? (
-        <div className="text-sm text-muted-foreground">Cargando…</div>
+        <Cargando texto="Cargando…" />
       ) : filtered.length === 0 ? (
         <EmptyState icon={Search} title="Sin resultados" description="Ajusta los filtros o crea estudiantes desde Mis cursos." />
       ) : (

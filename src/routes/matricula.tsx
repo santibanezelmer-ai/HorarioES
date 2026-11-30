@@ -26,6 +26,9 @@ import { EmptyState } from "@/components/EmptyState";
 import { validateRut, formatRut } from "@/lib/rut";
 import type { Matricula, MatriculaEstado } from "@/lib/matricula.types";
 
+import { Button } from "@/components/ui/button";
+import { Cargando, DataTable, StatCard } from "@/components/institucional";
+import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 export const Route = createFileRoute("/matricula")({
   head: () => ({ meta: [{ title: "Matrícula — HorarioES" }] }),
   component: MatriculaAdminPage,
@@ -43,27 +46,27 @@ const ESTADO_BADGE: Record<
   },
   solicitada: {
     label: "Nueva Solicitud",
-    bg: "bg-blue-500/10",
-    text: "text-blue-500",
-    border: "border-blue-500/30",
+    bg: "bg-info/10",
+    text: "text-info",
+    border: "border-info/30",
   },
   en_revision: {
     label: "En Revisión",
-    bg: "bg-amber-500/10",
-    text: "text-amber-500",
-    border: "border-amber-500/30",
+    bg: "bg-warning/10",
+    text: "text-warning",
+    border: "border-warning/30",
   },
   observada: {
     label: "Observada",
-    bg: "bg-orange-500/10",
-    text: "text-orange-500",
-    border: "border-orange-500/30",
+    bg: "bg-warning/10",
+    text: "text-warning",
+    border: "border-warning/30",
   },
   aprobada: {
     label: "Matriculado(a)",
-    bg: "bg-emerald-500/10",
-    text: "text-emerald-500",
-    border: "border-emerald-500/30",
+    bg: "bg-success/10",
+    text: "text-success",
+    border: "border-success/30",
   },
   rechazada: {
     label: "Rechazada",
@@ -398,8 +401,9 @@ function MatriculaAdminPage() {
           periodoActivo?.anio || "2026"
         }`}
         actions={
-          <div className="flex items-center gap-2">
-            <button
+          <div className="flex flex-wrap items-center gap-2">
+            <Button
+              size="sm"
               onClick={() => {
                 setNuevaForm((prev) => ({
                   ...prev,
@@ -407,84 +411,39 @@ function MatriculaAdminPage() {
                 }));
                 setIsNuevaModalOpen(true);
               }}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-primary text-primary-foreground font-semibold rounded-lg text-xs shadow-elegant hover:bg-primary/90 transition-all"
             >
               <UserPlus className="w-4 h-4" />
-              Nueva Matrícula Presencial
-            </button>
-            <button
-              onClick={exportarCSV}
-              className="inline-flex items-center gap-1.5 px-3 py-2 bg-surface border border-border hover:bg-surface-2 rounded-lg text-xs font-semibold shadow-sm transition-colors"
-            >
-              <FileSpreadsheet className="w-4 h-4 text-emerald-600" />
-              Exportar Libro (Excel)
-            </button>
+              Nueva matrícula presencial
+            </Button>
+            <Button size="sm" variant="outline" onClick={exportarCSV}>
+              <FileSpreadsheet className="w-4 h-4 text-success" />
+              Exportar libro (Excel)
+            </Button>
             <Link
               to="/c/$slug/matricula"
               params={{ slug: "porvenir" }}
               target="_blank"
-              className="inline-flex items-center gap-1.5 px-3 py-2 bg-surface border border-border hover:bg-surface-2 rounded-lg text-xs font-semibold shadow-sm text-muted-foreground hover:text-foreground transition-all"
+              className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-border bg-surface px-3 text-xs font-semibold text-muted-foreground shadow-sm transition-colors hover:bg-surface-2 hover:text-primary"
             >
               <ExternalLink className="w-3.5 h-3.5" />
-              Portal Público
+              Portal público
             </Link>
           </div>
         }
       />
 
-      {/* Tarjetas de Métricas */}
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-        <div className="bg-surface border border-border rounded-xl p-4 shadow-sm">
-          <div className="text-xs text-muted-foreground font-medium mb-1 flex items-center justify-between">
-            <span>Matriculados Oficiales</span>
-            <CheckCircle2 className="w-4 h-4 text-emerald-500" />
-          </div>
-          <div className="text-2xl font-bold text-foreground">
-            {stats.aprobadas}
-          </div>
-          <div className="text-[11px] text-muted-foreground mt-0.5">
-            Con número correlativo asignado
-          </div>
-        </div>
-
-        <div className="bg-surface border border-border rounded-xl p-4 shadow-sm">
-          <div className="text-xs text-muted-foreground font-medium mb-1 flex items-center justify-between">
-            <span>Nuevas Solicitudes</span>
-            <Clock className="w-4 h-4 text-blue-500" />
-          </div>
-          <div className="text-2xl font-bold text-foreground">
-            {stats.pendientes}
-          </div>
-          <div className="text-[11px] text-muted-foreground mt-0.5">
-            Pendientes de revisión
-          </div>
-        </div>
-
-        <div className="bg-surface border border-border rounded-xl p-4 shadow-sm">
-          <div className="text-xs text-muted-foreground font-medium mb-1 flex items-center justify-between">
-            <span>Observadas / Documentos</span>
-            <AlertTriangle className="w-4 h-4 text-orange-500" />
-          </div>
-          <div className="text-2xl font-bold text-foreground">
-            {stats.observadas}
-          </div>
-          <div className="text-[11px] text-muted-foreground mt-0.5">
-            Requieren regularización
-          </div>
-        </div>
-
-        <div className="bg-surface border border-border rounded-xl p-4 shadow-sm">
-          <div className="text-xs text-muted-foreground font-medium mb-1 flex items-center justify-between">
-            <span>Total Fichas Registradas</span>
-            <Users className="w-4 h-4 text-primary" />
-          </div>
-          <div className="text-2xl font-bold text-foreground">
-            {stats.total}
-          </div>
-          <div className="text-[11px] text-muted-foreground mt-0.5">
-            En periodo escolar activo
-          </div>
-        </div>
+      {/* Indicadores del período */}
+      <div className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
+        <StatCard icon={CheckCircle2} label="Matriculados oficiales" value={stats.aprobadas}
+          description="Con número correlativo asignado" tono="exito" />
+        <StatCard icon={Clock} label="Nuevas solicitudes" value={stats.pendientes}
+          description="Pendientes de revisión" tono={stats.pendientes ? "info" : "neutral"}
+          interpretacion={stats.pendientes ? "Revisar en el listado" : "Sin solicitudes pendientes"} />
+        <StatCard icon={AlertTriangle} label="Observadas o con documentos" value={stats.observadas}
+          description="Requieren regularización" tono={stats.observadas ? "advertencia" : "exito"}
+          interpretacion={stats.observadas ? "Contactar a las familias" : "Sin observaciones"} />
+        <StatCard icon={Users} label="Fichas registradas" value={stats.total}
+          description="En el período escolar activo" tono="primario" />
       </div>
 
       {/* Barra de Filtros y Búsqueda */}
@@ -496,14 +455,14 @@ function MatriculaAdminPage() {
             placeholder="Buscar por alumno, RUT, apoderado o código MAT-2026…"
             value={q}
             onChange={(e) => setQ(e.target.value)}
-            className="w-full pl-9 pr-3 py-2 bg-surface border border-border rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-ring"
+            className="w-full pl-9 pr-3 py-2 bg-surface border border-border rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-ring"
           />
         </div>
 
         <select
           value={cursoFilter}
           onChange={(e) => setCursoFilter(e.target.value)}
-          className="bg-surface border border-border rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-ring"
+          className="bg-surface border border-border rounded-xl px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-ring"
         >
           <option value="">Todos los cursos</option>
           {cursos.map((c) => (
@@ -516,7 +475,7 @@ function MatriculaAdminPage() {
         <select
           value={estadoFilter}
           onChange={(e) => setEstadoFilter(e.target.value)}
-          className="bg-surface border border-border rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-ring"
+          className="bg-surface border border-border rounded-xl px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-ring"
         >
           <option value="todas">Todos los estados</option>
           <option value="solicitada">Nuevas solicitudes</option>
@@ -528,11 +487,9 @@ function MatriculaAdminPage() {
       </div>
 
       {/* Tabla del Libro de Matrícula */}
-      <div className="bg-surface border border-border rounded-xl shadow-sm overflow-hidden">
+      <div>
         {isLoading ? (
-          <div className="text-sm text-muted-foreground py-12 text-center">
-            Cargando libro de matrícula…
-          </div>
+          <Cargando texto="Cargando libro de matrícula…" />
         ) : filtered.length === 0 ? (
           <EmptyState
             icon={ClipboardCheck}
@@ -540,111 +497,120 @@ function MatriculaAdminPage() {
             description="Las nuevas solicitudes ingresadas por los apoderados aparecerán aquí para su validación."
           />
         ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-xs">
-              <thead className="bg-surface-2/60 border-b border-border text-muted-foreground uppercase font-bold tracking-wider text-[10px]">
-                <tr>
-                  <th className="py-3 px-4 w-16">N° Mat.</th>
-                  <th className="py-3 px-4">Estudiante</th>
-                  <th className="py-3 px-4">RUT / IPE</th>
-                  <th className="py-3 px-4">Curso</th>
-                  <th className="py-3 px-4">Apoderado Titular</th>
-                  <th className="py-3 px-4">Código</th>
-                  <th className="py-3 px-4">Estado</th>
-                  <th className="py-3 px-4 text-right">Acciones</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-border">
-                {filtered.map((m) => {
+          <DataTable<Matricula>
+            filas={filtered}
+            claveFila={(m) => m.id}
+            columnas={[
+              {
+                id: "estudiante",
+                encabezado: "Estudiante",
+                movil: "principal",
+                celda: (m) => (
+                  <span className="font-semibold text-foreground">
+                    {[m.estudiante_apellidos, m.estudiante_nombres].filter(Boolean).join(", ") || "—"}
+                    {m.es_pie && (
+                      <span className="ml-1.5 rounded border border-primary/30 bg-primary/10 px-1.5 py-0.5 text-[9px] font-bold text-primary">
+                        PIE
+                      </span>
+                    )}
+                  </span>
+                ),
+              },
+              {
+                id: "numero",
+                encabezado: "N° mat.",
+                className: "font-mono font-bold text-primary md:w-20",
+                celda: (m) => (m.numero_matricula ? `#${m.numero_matricula}` : "—"),
+              },
+              {
+                id: "rut",
+                encabezado: "RUT / IPE",
+                className: "font-mono text-xs text-muted-foreground",
+                celda: (m) => m.estudiante_rut || "Sin RUT",
+              },
+              {
+                id: "curso",
+                encabezado: "Curso",
+                celda: (m) => m.cursos_asignado?.nombre || m.cursos_postula?.nombre || "Sin asignar",
+              },
+              {
+                id: "apoderado",
+                encabezado: "Apoderado titular",
+                celda: (m) => (
+                  <span>
+                    <span className="block font-medium text-foreground">
+                      {[m.apoderado_titular_nombres, m.apoderado_titular_apellidos].filter(Boolean).join(" ") || "—"}
+                    </span>
+                    {m.apoderado_titular_telefono && (
+                      <span className="block text-[11px] text-muted-foreground">{m.apoderado_titular_telefono}</span>
+                    )}
+                  </span>
+                ),
+              },
+              {
+                id: "codigo",
+                encabezado: "Código",
+                movil: "oculto",
+                className: "font-mono text-[11px] text-muted-foreground",
+                celda: (m) => m.codigo_seguimiento || "—",
+              },
+              {
+                id: "estado",
+                encabezado: "Estado",
+                celda: (m) => {
                   const estStyle = ESTADO_BADGE[m.estado] || ESTADO_BADGE.solicitada;
-                  const cursoNombre =
-                    m.cursos_asignado?.nombre || m.cursos_postula?.nombre || "Sin asignar";
-
                   return (
-                    <tr
-                      key={m.id}
-                      className="hover:bg-surface-2/40 transition-colors"
-                    >
-                      <td className="py-3.5 px-4 font-mono font-bold text-primary">
-                        {m.numero_matricula ? `#${m.numero_matricula}` : "—"}
-                      </td>
-                      <td className="py-3.5 px-4 font-semibold text-foreground">
-                        {m.estudiante_apellidos}, {m.estudiante_nombres}
-                        {m.es_pie && (
-                          <span className="ml-1.5 text-[9px] font-bold px-1.5 py-0.5 rounded bg-purple-500/10 text-purple-600 border border-purple-500/30">
-                            PIE
-                          </span>
-                        )}
-                      </td>
-                      <td className="py-3.5 px-4 font-mono text-muted-foreground">
-                        {m.estudiante_rut || "Sin RUT"}
-                      </td>
-                      <td className="py-3.5 px-4 font-medium text-foreground">
-                        {cursoNombre}
-                      </td>
-                      <td className="py-3.5 px-4 text-muted-foreground">
-                        <div className="text-foreground font-medium">
-                          {m.apoderado_titular_nombres} {m.apoderado_titular_apellidos}
-                        </div>
-                        <div className="text-[11px] text-muted-foreground">
-                          {m.apoderado_titular_telefono}
-                        </div>
-                      </td>
-                      <td className="py-3.5 px-4 font-mono text-[11px] text-muted-foreground">
-                        {m.codigo_seguimiento}
-                      </td>
-                      <td className="py-3.5 px-4">
-                        <span
-                          className={`inline-block px-2.5 py-0.5 rounded-full text-[10px] font-bold border ${estStyle.bg} ${estStyle.text} ${estStyle.border}`}
-                        >
-                          {estStyle.label}
-                        </span>
-                      </td>
-                      <td className="py-3.5 px-4 text-right">
-                        <div className="flex items-center justify-end gap-1.5">
-                          {m.estado !== "aprobada" && (
-                            <button
-                              onClick={() => {
-                                setApprovingMatricula(m);
-                                setSelectedCursoId(
-                                  m.curso_asignado_id || m.curso_postula_id || cursos[0]?.id || ""
-                                );
-                              }}
-                              title="Aprobar matrícula"
-                              className="inline-flex items-center gap-1 px-2.5 py-1 bg-emerald-500/10 text-emerald-600 hover:bg-emerald-500/20 rounded-md font-semibold text-[11px] transition-colors"
-                            >
-                              <Check className="w-3.5 h-3.5" /> Aprobar
-                            </button>
-                          )}
-                          <Link
-                            to="/matricula/$id"
-                            params={{ id: m.id }}
-                            className="inline-flex items-center gap-1 px-2.5 py-1 bg-surface-2 hover:bg-surface-3 text-foreground rounded-md font-semibold text-[11px] transition-colors"
-                          >
-                            <Eye className="w-3.5 h-3.5" /> Ver Ficha
-                          </Link>
-                        </div>
-                      </td>
-                    </tr>
+                    <span className={`inline-block rounded-full border px-2.5 py-0.5 text-[10px] font-bold ${estStyle.bg} ${estStyle.text} ${estStyle.border}`}>
+                      {estStyle.label}
+                    </span>
                   );
-                })}
-              </tbody>
-            </table>
-          </div>
+                },
+              },
+              {
+                id: "acciones",
+                encabezado: "Acciones",
+                className: "md:text-right",
+                celda: (m) => (
+                  <div className="flex flex-wrap items-center justify-end gap-1.5">
+                    {m.estado !== "aprobada" && (
+                      <button
+                        onClick={() => {
+                          setApprovingMatricula(m);
+                          setSelectedCursoId(m.curso_asignado_id || m.curso_postula_id || cursos[0]?.id || "");
+                        }}
+                        title="Aprobar matrícula"
+                        className="inline-flex min-h-8 items-center gap-1 rounded-lg bg-success/10 px-2.5 py-1 text-[11px] font-semibold text-success transition-colors hover:bg-success/20"
+                      >
+                        <Check className="h-3.5 w-3.5" /> Aprobar
+                      </button>
+                    )}
+                    <Link
+                      to="/matricula/$id"
+                      params={{ id: m.id }}
+                      className="inline-flex min-h-8 items-center gap-1 rounded-lg bg-surface-2 px-2.5 py-1 text-[11px] font-semibold text-foreground transition-colors hover:bg-surface-3 hover:text-primary"
+                    >
+                      <Eye className="h-3.5 w-3.5" /> Ver ficha
+                    </Link>
+                  </div>
+                ),
+              },
+            ]}
+          />
         )}
       </div>
 
       {/* Modal: Confirmación de Aprobación */}
       {approvingMatricula && (
-        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="bg-surface border border-border rounded-2xl max-w-md w-full p-6 shadow-2xl space-y-4">
+        <Dialog open onOpenChange={(abierto) => { if (!abierto) setApprovingMatricula(null); }}>
+        <DialogContent ocultarCerrar aria-describedby={undefined} className="bg-surface border border-border rounded-2xl max-w-md w-full p-6 space-y-4">
             <div className="flex items-center justify-between border-b border-border pb-3">
-              <h3 className="font-bold text-base text-foreground flex items-center gap-2">
-                <CheckCircle2 className="w-5 h-5 text-emerald-500" /> Aprobar Matrícula Oficial
-              </h3>
+              <DialogTitle asChild><h3 className="font-bold text-base text-foreground flex items-center gap-2">
+                <CheckCircle2 className="w-5 h-5 text-success" /> Aprobar Matrícula Oficial
+              </h3></DialogTitle>
               <button
+                aria-label="Cerrar"
                 onClick={() => setApprovingMatricula(null)}
-                className="p-1 rounded-md text-muted-foreground hover:text-foreground"
+                className="p-1 rounded-lg text-muted-foreground hover:text-foreground"
               >
                 <X className="w-5 h-5" />
               </button>
@@ -666,7 +632,7 @@ function MatriculaAdminPage() {
               <select
                 value={selectedCursoId}
                 onChange={(e) => setSelectedCursoId(e.target.value)}
-                className="w-full px-3 py-2 bg-surface-2 border border-border rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-ring font-medium"
+                className="w-full px-3 py-2 bg-surface-2 border border-border rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-ring font-medium"
               >
                 {cursos.map((c) => (
                   <option key={c.id} value={c.id}>
@@ -693,31 +659,32 @@ function MatriculaAdminPage() {
                     cursoId: selectedCursoId,
                   })
                 }
-                className="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-xs font-semibold shadow-sm disabled:opacity-50 flex items-center gap-1.5"
+                className="px-4 py-2 bg-success hover:bg-success text-success-foreground rounded-lg text-xs font-semibold shadow-sm disabled:opacity-50 flex items-center gap-1.5"
               >
                 {aprobarMutation.isPending ? "Aprobando…" : "Confirmar y Matricular"}
               </button>
             </div>
-          </div>
-        </div>
-      )}
+          </DialogContent>
+      </Dialog>
+    )}
       {/* MODAL: Nueva Matrícula Presencial (Operadores / Secretaría) */}
       {isNuevaModalOpen && (
-        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto">
-          <div className="bg-surface border border-border rounded-2xl max-w-2xl w-full p-6 shadow-2xl space-y-5 my-8 max-h-[90vh] overflow-y-auto">
+        <Dialog open onOpenChange={(abierto) => { if (!abierto) setIsNuevaModalOpen(false); }}>
+        <DialogContent ocultarCerrar aria-describedby={undefined} className="bg-surface border border-border rounded-2xl max-w-2xl w-full p-6 space-y-5 max-h-[90vh] overflow-y-auto">
             <div className="flex items-center justify-between border-b border-border pb-3">
               <div>
-                <h3 className="font-bold text-base text-foreground flex items-center gap-2">
+                <DialogTitle asChild><h3 className="font-bold text-base text-foreground flex items-center gap-2">
                   <UserPlus className="w-5 h-5 text-primary" />
                   Nueva Matrícula Presencial (Secretaría / Establecimiento)
-                </h3>
+                </h3></DialogTitle>
                 <p className="text-xs text-muted-foreground mt-0.5">
                   Inscripción asistida para apoderados atendidos presencialmente en el colegio.
                 </p>
               </div>
               <button
+                aria-label="Cerrar"
                 onClick={() => setIsNuevaModalOpen(false)}
-                className="p-1 rounded-md text-muted-foreground hover:text-foreground"
+                className="p-1 rounded-lg text-muted-foreground hover:text-foreground"
               >
                 <X className="w-5 h-5" />
               </button>
@@ -748,7 +715,7 @@ function MatriculaAdminPage() {
                       onChange={(e) =>
                         setNuevaForm({ ...nuevaForm, estudiante_nombres: e.target.value })
                       }
-                      className="w-full bg-surface-2 border border-border rounded-lg px-3 py-2 text-foreground focus:outline-none focus:ring-1 focus:ring-primary"
+                      className="w-full bg-surface-2 border border-border rounded-xl px-3 py-2 text-foreground focus:outline-none focus:ring-1 focus:ring-primary"
                     />
                   </div>
                   <div>
@@ -763,17 +730,17 @@ function MatriculaAdminPage() {
                       onChange={(e) =>
                         setNuevaForm({ ...nuevaForm, estudiante_apellidos: e.target.value })
                       }
-                      className="w-full bg-surface-2 border border-border rounded-lg px-3 py-2 text-foreground focus:outline-none focus:ring-1 focus:ring-primary"
+                      className="w-full bg-surface-2 border border-border rounded-xl px-3 py-2 text-foreground focus:outline-none focus:ring-1 focus:ring-primary"
                     />
                   </div>
                   <div>
                     <label className="block font-semibold text-foreground mb-1 flex items-center justify-between">
                       <span>RUN o IPE del estudiante</span>
                       {nuevaForm.estudiante_rut && validateRut(nuevaForm.estudiante_rut) && (
-                        <span className="text-[10px] text-emerald-500 font-bold">RUT Válido ✓</span>
+                        <span className="text-[10px] text-success font-bold">RUT Válido ✓</span>
                       )}
                       {nuevaForm.estudiante_rut && !validateRut(nuevaForm.estudiante_rut) && nuevaForm.estudiante_rut.length >= 7 && (
-                        <span className="text-[10px] text-amber-500 font-medium">RUN no verificado / IPE</span>
+                        <span className="text-[10px] text-warning font-medium">RUN no verificado / IPE</span>
                       )}
                     </label>
                     <input
@@ -791,7 +758,7 @@ function MatriculaAdminPage() {
                           }));
                         }
                       }}
-                      className="w-full bg-surface-2 border border-border rounded-lg px-3 py-2 text-foreground font-mono focus:outline-none focus:ring-1 focus:ring-primary"
+                      className="w-full bg-surface-2 border border-border rounded-xl px-3 py-2 text-foreground font-mono focus:outline-none focus:ring-1 focus:ring-primary"
                     />
                   </div>
                   <div>
@@ -807,7 +774,7 @@ function MatriculaAdminPage() {
                           estudiante_fecha_nacimiento: e.target.value,
                         })
                       }
-                      className="w-full bg-surface-2 border border-border rounded-lg px-3 py-2 text-foreground focus:outline-none focus:ring-1 focus:ring-primary"
+                      className="w-full bg-surface-2 border border-border rounded-xl px-3 py-2 text-foreground focus:outline-none focus:ring-1 focus:ring-primary"
                     />
                   </div>
                   <div>
@@ -819,7 +786,7 @@ function MatriculaAdminPage() {
                       onChange={(e) =>
                         setNuevaForm({ ...nuevaForm, estudiante_genero: e.target.value })
                       }
-                      className="w-full bg-surface-2 border border-border rounded-lg px-3 py-2 text-foreground focus:outline-none focus:ring-1 focus:ring-primary"
+                      className="w-full bg-surface-2 border border-border rounded-xl px-3 py-2 text-foreground focus:outline-none focus:ring-1 focus:ring-primary"
                     >
                       <option value="femenino">Femenino</option>
                       <option value="masculino">Masculino</option>
@@ -837,7 +804,7 @@ function MatriculaAdminPage() {
                       onChange={(e) =>
                         setNuevaForm({ ...nuevaForm, estudiante_comuna: e.target.value })
                       }
-                      className="w-full bg-surface-2 border border-border rounded-lg px-3 py-2 text-foreground focus:outline-none focus:ring-1 focus:ring-primary"
+                      className="w-full bg-surface-2 border border-border rounded-xl px-3 py-2 text-foreground focus:outline-none focus:ring-1 focus:ring-primary"
                     />
                   </div>
                   <div className="sm:col-span-2">
@@ -851,7 +818,7 @@ function MatriculaAdminPage() {
                       onChange={(e) =>
                         setNuevaForm({ ...nuevaForm, estudiante_direccion: e.target.value })
                       }
-                      className="w-full bg-surface-2 border border-border rounded-lg px-3 py-2 text-foreground focus:outline-none focus:ring-1 focus:ring-primary"
+                      className="w-full bg-surface-2 border border-border rounded-xl px-3 py-2 text-foreground focus:outline-none focus:ring-1 focus:ring-primary"
                     />
                   </div>
                 </div>
@@ -873,7 +840,7 @@ function MatriculaAdminPage() {
                       onChange={(e) =>
                         setNuevaForm({ ...nuevaForm, curso_id: e.target.value })
                       }
-                      className="w-full bg-surface-2 border border-border rounded-lg px-3 py-2 text-foreground font-medium focus:outline-none focus:ring-1 focus:ring-primary"
+                      className="w-full bg-surface-2 border border-border rounded-xl px-3 py-2 text-foreground font-medium focus:outline-none focus:ring-1 focus:ring-primary"
                     >
                       <option value="">Selecciona curso</option>
                       {cursos.map((c) => (
@@ -893,7 +860,7 @@ function MatriculaAdminPage() {
                       onChange={(e) =>
                         setNuevaForm({ ...nuevaForm, prevision_salud: e.target.value })
                       }
-                      className="w-full bg-surface-2 border border-border rounded-lg px-3 py-2 text-foreground focus:outline-none focus:ring-1 focus:ring-primary"
+                      className="w-full bg-surface-2 border border-border rounded-xl px-3 py-2 text-foreground focus:outline-none focus:ring-1 focus:ring-primary"
                     >
                       <option value="FONASA">FONASA</option>
                       <option value="ISAPRE">ISAPRE</option>
@@ -903,14 +870,14 @@ function MatriculaAdminPage() {
                   </div>
 
                   <div className="sm:col-span-2 space-y-2">
-                    <label className="flex items-center gap-2 cursor-pointer p-2.5 bg-purple-500/5 border border-purple-500/20 rounded-lg">
+                    <label className="flex items-center gap-2 cursor-pointer p-2.5 bg-primary/5 border border-primary/20 rounded-lg">
                       <input
                         type="checkbox"
                         checked={nuevaForm.es_pie}
                         onChange={(e) =>
                           setNuevaForm({ ...nuevaForm, es_pie: e.target.checked })
                         }
-                        className="rounded border-purple-500 text-purple-600 focus:ring-purple-500"
+                        className="rounded border-primary text-primary focus:ring-primary"
                       />
                       <span className="text-xs font-semibold text-foreground">
                         Pertenece a Programa de Integración Escolar (PIE)
@@ -925,7 +892,7 @@ function MatriculaAdminPage() {
                         onChange={(e) =>
                           setNuevaForm({ ...nuevaForm, diagnostico_pie: e.target.value })
                         }
-                        className="w-full bg-surface-2 border border-purple-500/30 rounded-lg px-3 py-2 text-xs text-foreground focus:outline-none focus:ring-1 focus:ring-purple-500"
+                        className="w-full bg-surface-2 border border-primary/30 rounded-xl px-3 py-2 text-xs text-foreground focus:outline-none focus:ring-1 focus:ring-primary"
                       />
                     )}
                   </div>
@@ -953,7 +920,7 @@ function MatriculaAdminPage() {
                           apoderado_titular_nombres: e.target.value,
                         })
                       }
-                      className="w-full bg-surface-2 border border-border rounded-lg px-3 py-2 text-foreground focus:outline-none focus:ring-1 focus:ring-primary"
+                      className="w-full bg-surface-2 border border-border rounded-xl px-3 py-2 text-foreground focus:outline-none focus:ring-1 focus:ring-primary"
                     />
                   </div>
                   <div>
@@ -971,17 +938,17 @@ function MatriculaAdminPage() {
                           apoderado_titular_apellidos: e.target.value,
                         })
                       }
-                      className="w-full bg-surface-2 border border-border rounded-lg px-3 py-2 text-foreground focus:outline-none focus:ring-1 focus:ring-primary"
+                      className="w-full bg-surface-2 border border-border rounded-xl px-3 py-2 text-foreground focus:outline-none focus:ring-1 focus:ring-primary"
                     />
                   </div>
                   <div>
                     <label className="block font-semibold text-foreground mb-1 flex items-center justify-between">
                       <span>RUN del Apoderado *</span>
                       {nuevaForm.apoderado_titular_rut && validateRut(nuevaForm.apoderado_titular_rut) && (
-                        <span className="text-[10px] text-emerald-500 font-bold">RUT Válido ✓</span>
+                        <span className="text-[10px] text-success font-bold">RUT Válido ✓</span>
                       )}
                       {nuevaForm.apoderado_titular_rut && !validateRut(nuevaForm.apoderado_titular_rut) && nuevaForm.apoderado_titular_rut.length >= 7 && (
-                        <span className="text-[10px] text-rose-500 font-bold">RUN Inválido</span>
+                        <span className="text-[10px] text-destructive font-bold">RUN Inválido</span>
                       )}
                     </label>
                     <input
@@ -1003,7 +970,7 @@ function MatriculaAdminPage() {
                           }));
                         }
                       }}
-                      className="w-full bg-surface-2 border border-border rounded-lg px-3 py-2 text-foreground font-mono focus:outline-none focus:ring-1 focus:ring-primary"
+                      className="w-full bg-surface-2 border border-border rounded-xl px-3 py-2 text-foreground font-mono focus:outline-none focus:ring-1 focus:ring-primary"
                     />
                   </div>
                   <div>
@@ -1018,7 +985,7 @@ function MatriculaAdminPage() {
                           apoderado_titular_parentesco: e.target.value,
                         })
                       }
-                      className="w-full bg-surface-2 border border-border rounded-lg px-3 py-2 text-foreground focus:outline-none focus:ring-1 focus:ring-primary"
+                      className="w-full bg-surface-2 border border-border rounded-xl px-3 py-2 text-foreground focus:outline-none focus:ring-1 focus:ring-primary"
                     >
                       <option value="Madre">Madre</option>
                       <option value="Padre">Padre</option>
@@ -1042,7 +1009,7 @@ function MatriculaAdminPage() {
                           apoderado_titular_telefono: e.target.value,
                         })
                       }
-                      className="w-full bg-surface-2 border border-border rounded-lg px-3 py-2 text-foreground font-mono focus:outline-none focus:ring-1 focus:ring-primary"
+                      className="w-full bg-surface-2 border border-border rounded-xl px-3 py-2 text-foreground font-mono focus:outline-none focus:ring-1 focus:ring-primary"
                     />
                   </div>
                   <div>
@@ -1059,14 +1026,14 @@ function MatriculaAdminPage() {
                           apoderado_titular_email: e.target.value,
                         })
                       }
-                      className="w-full bg-surface-2 border border-border rounded-lg px-3 py-2 text-foreground focus:outline-none focus:ring-1 focus:ring-primary"
+                      className="w-full bg-surface-2 border border-border rounded-xl px-3 py-2 text-foreground focus:outline-none focus:ring-1 focus:ring-primary"
                     />
                   </div>
                 </div>
               </div>
 
               {/* Opción de Aprobación Inmediata */}
-              <div className="p-3.5 bg-emerald-500/10 border border-emerald-500/30 rounded-xl">
+              <div className="p-3.5 bg-success/10 border border-success/30 rounded-xl">
                 <label className="flex items-start gap-2.5 cursor-pointer">
                   <input
                     type="checkbox"
@@ -1077,10 +1044,10 @@ function MatriculaAdminPage() {
                         aprobar_inmediato: e.target.checked,
                       })
                     }
-                    className="mt-0.5 rounded border-emerald-500 text-emerald-600 focus:ring-emerald-500 w-4 h-4"
+                    className="mt-0.5 rounded border-success text-success focus:ring-success w-4 h-4"
                   />
                   <div>
-                    <span className="text-xs font-bold text-emerald-700 dark:text-emerald-400 block">
+                    <span className="text-xs font-bold text-success block">
                       Aprobar e Inscribir de Inmediato en el Libro Oficial
                     </span>
                     <span className="text-[11px] text-muted-foreground block mt-0.5">
@@ -1118,9 +1085,9 @@ function MatriculaAdminPage() {
                 </button>
               </div>
             </form>
-          </div>
-        </div>
-      )}
+          </DialogContent>
+      </Dialog>
+    )}
     </div>
   );
 }

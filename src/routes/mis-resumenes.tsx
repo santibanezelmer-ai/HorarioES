@@ -419,7 +419,7 @@ function MisResumenesPage() {
         }
       />
 
-      <div className="inline-flex rounded-md border border-border overflow-hidden mb-4 no-print">
+      <div className="inline-flex rounded-lg border border-border overflow-hidden mb-4 no-print">
         {(["asistencia", "academico"] as const).map((t) => (
           <button
             key={t}
@@ -474,11 +474,11 @@ function MisResumenesPage() {
           <>
             <Field label="Desde">
               <input type="date" value={customDesde} onChange={(e) => setCustomDesde(e.target.value)}
-                className="w-full bg-surface border border-border rounded-md px-2 py-1.5 text-sm" />
+                className="w-full bg-surface border border-border rounded-xl px-2 py-1.5 text-sm focus:outline-none focus:border-primary/50 focus:ring-2 focus:ring-ring/30" />
             </Field>
             <Field label="Hasta">
               <input type="date" value={customHasta} onChange={(e) => setCustomHasta(e.target.value)}
-                className="w-full bg-surface border border-border rounded-md px-2 py-1.5 text-sm" />
+                className="w-full bg-surface border border-border rounded-xl px-2 py-1.5 text-sm focus:outline-none focus:border-primary/50 focus:ring-2 focus:ring-ring/30" />
             </Field>
           </>
         ) : (
@@ -510,7 +510,7 @@ function MisResumenesPage() {
       ) : (
         <>
           {stats.asistencia.total === 0 && mesesConDatos.length > 0 && (
-            <div className="mb-4 p-3 rounded-xl bg-blue-500/10 border border-blue-500/20 text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-blue-700 dark:text-blue-400">
+            <div className="mb-4 p-3 rounded-xl bg-info/10 border border-info/20 text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-info">
               <span className="text-muted-foreground">
                 No hay registros en <strong>{periodoLabel}</strong>. Este curso tiene asistencia en:
               </span>
@@ -520,7 +520,7 @@ function MisResumenesPage() {
                     key={mIdx}
                     size="sm"
                     variant="outline"
-                    className="h-6 text-xs px-2 border-blue-500/30 text-blue-700 dark:text-blue-300 hover:bg-blue-500/20"
+                    className="h-6 text-xs px-2 border-info/30 text-info hover:bg-info/20"
                     onClick={() => { setRango("mes"); setMonth(mIdx); }}
                   >
                     {MESES[mIdx]}
@@ -602,7 +602,7 @@ function MisResumenesPage() {
             {stats.asistencia.porAlumno.length === 0 ? (
               <p className="text-xs text-muted-foreground">Sin registros de asistencia en el período.</p>
             ) : (
-              <div className="overflow-auto max-h-[420px] border border-border rounded-md">
+              <div className="overflow-auto max-h-[420px] border border-border rounded-lg">
                 <table className="w-full text-sm">
                   <thead className="bg-muted/40 sticky top-0">
                     <tr className="text-left">
@@ -648,7 +648,7 @@ function MisResumenesPage() {
               </span>
             </div>
             <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-              <div className="border border-border rounded-md">
+              <div className="border border-border rounded-lg">
                 <div className="px-3 py-1.5 text-xs font-medium bg-muted/40 border-b border-border">
                   Fechas de clase detectadas ({stats.diag.detFechas.length})
                 </div>
@@ -675,7 +675,7 @@ function MisResumenesPage() {
                   </div>
                 )}
               </div>
-              <div className="border border-border rounded-md">
+              <div className="border border-border rounded-lg">
                 <div className="px-3 py-1.5 text-xs font-medium bg-muted/40 border-b border-border">
                   Días hábiles sin registro en el rango ({stats.diag.fechasFaltantes.length})
                 </div>

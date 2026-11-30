@@ -8,6 +8,7 @@ import { useAuth } from "@/lib/auth-context";
 import { PageHeader } from "@/components/PageHeader";
 import { EmptyState } from "@/components/EmptyState";
 
+import { Cargando } from "@/components/institucional";
 export const Route = createFileRoute("/pie")({
   head: () => ({ meta: [{ title: "Panel PIE — HorarioES" }] }),
   component: PiePage,
@@ -60,7 +61,7 @@ function PiePage() {
     };
   }, [data]);
 
-  if (isLoading) return <div className="text-sm text-muted-foreground">Cargando PIE…</div>;
+  if (isLoading) return <Cargando texto="Cargando PIE…" />;
   if (!data || data.plan.length === 0) {
     return (
       <div>
@@ -79,7 +80,7 @@ function PiePage() {
         subtitle={`${docentesPie.length} docentes PIE · ${data.plan.length} bloques planificados`}
       />
 
-      <div className="bg-surface border border-border rounded-xl overflow-hidden">
+      <div className="bg-surface border border-border rounded-2xl overflow-hidden shadow-card">
         <table className="w-full text-xs">
           <thead className="bg-surface-2">
             <tr>

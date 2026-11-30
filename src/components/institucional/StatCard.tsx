@@ -39,14 +39,14 @@ export function StatCard({
 }: StatCardProps) {
   const sinDato = value === null || value === undefined || value === "";
   const contenido = (
-    <div className="group relative h-full rounded-2xl border border-border bg-surface p-5 shadow-card transition-all duration-200 hover:border-primary/30 hover:shadow-md">
+    <div className="group relative h-full rounded-2xl border border-border bg-surface p-4 shadow-card transition-all sm:p-5 duration-200 hover:border-primary/30 hover:shadow-md">
       <div className="flex items-start justify-between gap-3">
-        <span className="text-[11px] font-bold uppercase tracking-wide text-muted-foreground">
+        <span className="text-[10px] font-bold uppercase leading-tight tracking-wide text-muted-foreground sm:text-[11px]">
           {label}
         </span>
         <span
           className={cn(
-            "flex h-9 w-9 shrink-0 items-center justify-center rounded-xl",
+            "flex h-8 w-8 shrink-0 items-center justify-center rounded-xl sm:h-9 sm:w-9",
             TONO_ICONO[tono],
           )}
         >
@@ -54,7 +54,7 @@ export function StatCard({
         </span>
       </div>
 
-      <div className="mt-2 min-h-[2.5rem]">
+      <div className="mt-1.5 min-h-[2rem] sm:mt-2 sm:min-h-[2.5rem]">
         {isLoading ? (
           <span
             className="inline-block h-8 w-20 animate-pulse rounded-lg bg-muted"
@@ -63,11 +63,15 @@ export function StatCard({
         ) : sinDato ? (
           <span className="text-sm font-medium text-muted-foreground">{vacio}</span>
         ) : (
-          <span className="text-3xl font-extrabold tracking-tight text-foreground">{value}</span>
+          <span className="text-2xl font-extrabold tracking-tight text-foreground sm:text-3xl">
+            {value}
+          </span>
         )}
       </div>
 
-      {description && <p className="mt-1 text-xs text-muted-foreground">{description}</p>}
+      {description && (
+        <p className="mt-1 hidden text-xs text-muted-foreground sm:block">{description}</p>
+      )}
 
       {!isLoading && !sinDato && (interpretacion || tendencia) && (
         <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1">

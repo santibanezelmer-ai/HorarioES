@@ -9,6 +9,7 @@ import { useUserRoles } from "@/lib/use-role";
 import { PageHeader } from "@/components/PageHeader";
 import { EmptyState } from "@/components/EmptyState";
 
+import { useConfirmacion } from "@/components/institucional";
 export const Route = createFileRoute("/curriculum/unidades")({
   head: () => ({ meta: [{ title: "Unidades y OA — Currículum" }] }),
   component: UnidadesPage,
@@ -28,6 +29,7 @@ interface OA {
 const PRIV = ["admin","utp","editor","superadmin"];
 
 function UnidadesPage() {
+  const { confirmar, dialogo } = useConfirmacion();
   const { profile } = useAuth();
   const colegioId = profile?.colegio_id;
   const { data: roles = [] } = useUserRoles();
@@ -122,13 +124,14 @@ function UnidadesPage() {
 
   return (
     <div>
+      {dialogo}
       <PageHeader
         title="Unidades y Objetivos de Aprendizaje"
         subtitle="Estructura curricular por asignatura"
         actions={canEdit && (
           <button
             onClick={() => setShowUnidadForm(true)}
-            className="bg-primary text-primary-foreground rounded-md px-3 py-1.5 text-sm font-medium flex items-center gap-1.5"
+            className="bg-primary text-primary-foreground rounded-lg px-3 py-1.5 text-sm font-medium flex items-center gap-1.5"
           >
             <Plus className="w-4 h-4" /> Nueva unidad
           </button>
@@ -138,7 +141,7 @@ function UnidadesPage() {
       <div className="mb-4">
         <select
           value={asigFilter} onChange={(e) => setAsigFilter(e.target.value)}
-          className="bg-surface border border-border rounded-md px-3 py-2 text-sm"
+          className="bg-surface border border-border rounded-xl px-3 py-2 text-sm focus:outline-none focus:border-primary/50 focus:ring-2 focus:ring-ring/30"
         >
           <option value="">Todas las asignaturas</option>
           {asignaturas.map((a) => <option key={a.id} value={a.id}>{a.nombre}</option>)}
@@ -161,7 +164,7 @@ function UnidadesPage() {
             const asig = asigMap[u.asignatura_id];
             const uoas = oasByUnidad[u.id] ?? [];
             return (
-              <div key={u.id} className="bg-surface border border-border rounded-xl overflow-hidden">
+              <div key={u.id} className="bg-surface border border-border rounded-2xl overflow-hidden shadow-card">
                 <div className="px-4 py-3 flex items-start gap-3 border-b border-border" style={{ borderLeft: `4px solid ${asig?.color ?? "#999"}` }}>
                   <div className="flex-1">
                     <div className="text-xs text-muted-foreground">{asig?.nombre} {u.nivel && `· ${u.nivel}`}</div>
@@ -180,7 +183,8 @@ function UnidadesPage() {
                         <Target className="w-3.5 h-3.5" /> OA
                       </button>
                       <button
-                        onClick={() => confirm("¿Eliminar unidad?") && deleteUnidad.mutate(u.id)}
+                        onClick={async () => { if (await confirmar({ titulo: "¿Eliminar esta unidad?", accion: "Eliminar", peligro: true })) deleteUnidad.mutate(u.id); }}
+                        aria-label="Eliminar unidad"
                         className="p-1.5 rounded text-muted-foreground hover:text-destructive"
                       >
                         <Trash2 className="w-3.5 h-3.5" />
@@ -196,7 +200,7 @@ function UnidadesPage() {
                       <span className="font-mono text-primary shrink-0">{o.codigo ?? "—"}</span>
                       <span className="flex-1">{o.descripcion}</span>
                       {canEdit && (
-                        <button onClick={() => deleteOA.mutate(o.id)} className="text-muted-foreground hover:text-destructive">
+                        <button onClick={async () => { if (await confirmar({ titulo: "¿Eliminar este objetivo de aprendizaje?", accion: "Eliminar", peligro: true })) deleteOA.mutate(o.id); }} className="text-muted-foreground hover:text-destructive">
                           <Trash2 className="w-3 h-3" />
                         </button>
                       )}
@@ -240,15 +244,15 @@ function UnidadForm({ asignaturas, onCancel, onSubmit }: {
           nivel: nivel || null, descripcion: descripcion || null,
         });
       }}
-      className="bg-surface border border-border rounded-xl p-4 mb-4 grid grid-cols-1 md:grid-cols-6 gap-2"
+      className="bg-surface border border-border rounded-2xl p-4 mb-4 grid grid-cols-1 md:grid-cols-6 gap-2 shadow-card"
     >
-      <select required value={asignaturaId} onChange={(e) => setAsignaturaId(e.target.value)} className="md:col-span-2 bg-surface-2 border border-border rounded px-2 py-1.5 text-sm">
+      <select required value={asignaturaId} onChange={(e) => setAsignaturaId(e.target.value)} className="md:col-span-2 bg-surface-2 border border-border rounded-xl px-2 py-1.5 text-sm focus:outline-none focus:border-primary/50 focus:ring-2 focus:ring-ring/30">
         {asignaturas.map((a) => <option key={a.id} value={a.id}>{a.nombre}</option>)}
       </select>
-      <input value={numero} onChange={(e) => setNumero(e.target.value)} type="number" placeholder="N°" className="bg-surface-2 border border-border rounded px-2 py-1.5 text-sm" />
-      <input value={nivel} onChange={(e) => setNivel(e.target.value)} placeholder="Nivel" className="bg-surface-2 border border-border rounded px-2 py-1.5 text-sm" />
-      <input required value={titulo} onChange={(e) => setTitulo(e.target.value)} placeholder="Título" className="md:col-span-2 bg-surface-2 border border-border rounded px-2 py-1.5 text-sm" />
-      <textarea value={descripcion} onChange={(e) => setDescripcion(e.target.value)} placeholder="Descripción (opcional)" className="md:col-span-6 bg-surface-2 border border-border rounded px-2 py-1.5 text-sm" rows={2} />
+      <input value={numero} onChange={(e) => setNumero(e.target.value)} type="number" placeholder="N°" className="bg-surface-2 border border-border rounded-xl px-2 py-1.5 text-sm focus:outline-none focus:border-primary/50 focus:ring-2 focus:ring-ring/30" />
+      <input value={nivel} onChange={(e) => setNivel(e.target.value)} placeholder="Nivel" className="bg-surface-2 border border-border rounded-xl px-2 py-1.5 text-sm focus:outline-none focus:border-primary/50 focus:ring-2 focus:ring-ring/30" />
+      <input required value={titulo} onChange={(e) => setTitulo(e.target.value)} placeholder="Título" className="md:col-span-2 bg-surface-2 border border-border rounded-xl px-2 py-1.5 text-sm focus:outline-none focus:border-primary/50 focus:ring-2 focus:ring-ring/30" />
+      <textarea value={descripcion} onChange={(e) => setDescripcion(e.target.value)} placeholder="Descripción (opcional)" className="md:col-span-6 bg-surface-2 border border-border rounded-xl px-2 py-1.5 text-sm focus:outline-none focus:border-primary/50 focus:ring-2 focus:ring-ring/30" rows={2} />
       <div className="md:col-span-6 flex gap-2 justify-end">
         <button type="button" onClick={onCancel} className="text-sm px-3 py-1.5 rounded border border-border">Cancelar</button>
         <button type="submit" className="text-sm px-3 py-1.5 rounded bg-primary text-primary-foreground">Guardar</button>
@@ -269,8 +273,8 @@ function OAForm({ unidad, onCancel, onSubmit }: {
       onSubmit={(e) => { e.preventDefault(); if (!descripcion) return; onSubmit({ codigo: codigo || null, descripcion }); }}
       className="flex flex-col md:flex-row gap-2 mt-2 pt-2 border-t border-border"
     >
-      <input value={codigo} onChange={(e) => setCodigo(e.target.value)} placeholder="OA01" className="md:w-24 bg-surface-2 border border-border rounded px-2 py-1.5 text-xs font-mono" />
-      <input required value={descripcion} onChange={(e) => setDescripcion(e.target.value)} placeholder="Descripción del OA" className="flex-1 bg-surface-2 border border-border rounded px-2 py-1.5 text-xs" />
+      <input value={codigo} onChange={(e) => setCodigo(e.target.value)} placeholder="OA01" className="md:w-24 bg-surface-2 border border-border rounded-xl px-2 py-1.5 text-xs font-mono focus:outline-none focus:border-primary/50 focus:ring-2 focus:ring-ring/30" />
+      <input required value={descripcion} onChange={(e) => setDescripcion(e.target.value)} placeholder="Descripción del OA" className="flex-1 bg-surface-2 border border-border rounded-xl px-2 py-1.5 text-xs focus:outline-none focus:border-primary/50 focus:ring-2 focus:ring-ring/30" />
       <div className="flex gap-1">
         <button type="button" onClick={onCancel} className="text-xs px-2 py-1.5 rounded border border-border">Cancelar</button>
         <button type="submit" className="text-xs px-2 py-1.5 rounded bg-primary text-primary-foreground">Añadir OA</button>

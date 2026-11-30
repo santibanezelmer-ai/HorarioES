@@ -6,6 +6,7 @@ import { useAuth } from "@/lib/auth-context";
 import { PageHeader } from "@/components/PageHeader";
 import { EmptyState } from "@/components/EmptyState";
 
+import { Cargando } from "@/components/institucional";
 export const Route = createFileRoute("/admin/auditoria")({
   head: () => ({ meta: [{ title: "Auditoría — Administración" }] }),
   component: AuditoriaPage,
@@ -40,11 +41,11 @@ function AuditoriaPage() {
       <PageHeader title="Auditoría" subtitle="Bitácora de cambios y eventos del sistema (últimos 500)" />
 
       {isLoading ? (
-        <div className="text-sm text-muted-foreground">Cargando…</div>
+        <Cargando texto="Cargando…" />
       ) : logs.length === 0 ? (
         <EmptyState icon={ScrollText} title="Sin eventos" description="Aún no hay actividad registrada en el sistema." />
       ) : (
-        <div className="bg-surface border border-border rounded-xl overflow-hidden">
+        <div className="bg-surface border border-border rounded-2xl overflow-hidden shadow-card">
           <table className="w-full text-sm">
             <thead className="bg-surface-2 text-xs uppercase text-muted-foreground">
               <tr>

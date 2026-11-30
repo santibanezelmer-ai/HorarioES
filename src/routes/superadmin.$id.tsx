@@ -108,7 +108,7 @@ function ColegioDetailPage() {
 
       <div className="grid gap-6 max-w-3xl">
         {/* Datos generales */}
-        <section className="bg-surface border border-border rounded-xl p-5">
+        <section className="bg-surface border border-border rounded-2xl p-5 shadow-card">
           <div className="flex items-center justify-between mb-4">
             <h2 className="text-lg font-semibold">Datos generales</h2>
             {!editing ? (
@@ -141,7 +141,7 @@ function ColegioDetailPage() {
         </section>
 
         {/* Admin propietario */}
-        <section className="bg-surface border border-border rounded-xl p-5">
+        <section className="bg-surface border border-border rounded-2xl p-5 shadow-card">
           <h2 className="text-lg font-semibold mb-4">Administrador propietario</h2>
           <div className="space-y-2 text-sm">
             <div className="flex items-center gap-2"><User className="w-4 h-4 text-muted-foreground" /> {detail.owner.name ?? "—"}</div>
@@ -154,7 +154,7 @@ function ColegioDetailPage() {
         </section>
 
         {/* Resumen */}
-        <section className="bg-surface border border-border rounded-xl p-5">
+        <section className="bg-surface border border-border rounded-2xl p-5 shadow-card">
           <h2 className="text-lg font-semibold mb-4">Resumen</h2>
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
             <Stat icon={<Users className="w-4 h-4" />} label="Miembros" value={detail.counts.miembros} />
@@ -165,7 +165,7 @@ function ColegioDetailPage() {
         </section>
 
         {/* Acciones administrativas */}
-        <section className="bg-surface border border-destructive/30 rounded-xl p-5">
+        <section className="bg-surface border border-destructive/30 rounded-2xl p-5 shadow-card">
           <h2 className="text-lg font-semibold mb-4">Acciones administrativas</h2>
           <div className="space-y-3">
             <div className="flex items-center justify-between gap-3">
@@ -212,9 +212,11 @@ function ColegioDetailPage() {
 
 function Stat({ icon, label, value }: { icon: React.ReactNode; label: string; value: number }) {
   return (
-    <div className="bg-surface-2 rounded-md p-3">
-      <div className="text-xs text-muted-foreground flex items-center gap-1.5">{icon}{label}</div>
-      <div className="text-2xl font-semibold mt-1">{value}</div>
+    <div className="rounded-2xl border border-border bg-surface-2 p-4">
+      <div className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wide text-muted-foreground">
+        <span className="text-primary">{icon}</span>{label}
+      </div>
+      <div className="mt-1 text-2xl font-extrabold text-foreground">{value}</div>
     </div>
   );
 }

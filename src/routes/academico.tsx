@@ -8,6 +8,8 @@ import { PageHeader } from "@/components/PageHeader";
 import { EmptyState } from "@/components/EmptyState";
 import { ExportMenu } from "@/components/ExportMenu";
 
+import { Cargando, StatCard, type Tono } from "@/components/institucional";
+import type { LucideIcon } from "lucide-react";
 export const Route = createFileRoute("/academico")({
   head: () => ({ meta: [{ title: "Resumen académico — HorarioES" }] }),
   component: AcademicoPage,
@@ -109,7 +111,7 @@ function AcademicoPage() {
         actions={
           <div className="flex items-center gap-2">
             <ExportMenu rows={exportRows} filename={`academico-${rango}d`} title="Resumen académico" />
-            <div className="flex gap-1 bg-surface-2 rounded-md p-1">
+            <div className="flex gap-1 bg-surface-2 rounded-lg p-1">
               {([7, 30, 90] as Rango[]).map((r) => (
                 <button
                   key={r}
@@ -126,12 +128,12 @@ function AcademicoPage() {
         }
       />
 
-      {isLoading && <div className="text-sm text-muted-foreground">Cargando…</div>}
+      {isLoading && <Cargando texto="Cargando…" />}
 
       {!isLoading && stats && (
         <>
           {/* KPIs globales */}
-          <div className="grid grid-cols-2 md:grid-cols-4 gap-3 mb-6">
+          <div className="mb-6 grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
             <KpiCard
               icon={ClipboardList}
               label="% asistencia"
@@ -242,31 +244,23 @@ function AcademicoPage() {
   );
 }
 
-function KpiCard({ icon: Icon, label, value, hint, tone }: {
-  icon: React.ComponentType<{ className?: string }>;
+/** Adaptador: misma API local, presentación institucional (StatCard). */
+function KpiCard({ icon, label, value, hint, tone }: {
+  icon: LucideIcon;
   label: string; value: string; hint?: string;
   tone: "ok" | "warn" | "bad" | "neutral";
 }) {
-  const toneCls = tone === "ok" ? "text-emerald-600" : tone === "warn" ? "text-amber-600" : tone === "bad" ? "text-destructive" : "text-foreground";
-  return (
-    <div className="bg-card border rounded-lg p-4">
-      <div className="flex items-center gap-2 text-xs text-muted-foreground mb-2">
-        <Icon className="w-3.5 h-3.5" />
-        {label}
-      </div>
-      <div className={`text-2xl font-bold ${toneCls}`}>{value}</div>
-      {hint && <div className="text-[11px] text-muted-foreground mt-1">{hint}</div>}
-    </div>
-  );
+  const tono: Tono = tone === "ok" ? "exito" : tone === "warn" ? "advertencia" : tone === "bad" ? "peligro" : "primario";
+  return <StatCard icon={icon} label={label} value={value === "—" ? null : value} vacio="Sin datos" description={hint} tono={tono} />;
 }
 
 function asisColor(p: number) {
-  if (p >= 90) return "text-emerald-600 font-semibold";
-  if (p >= 80) return "text-amber-600 font-semibold";
+  if (p >= 90) return "text-success font-semibold";
+  if (p >= 80) return "text-warning font-semibold";
   return "text-destructive font-semibold";
 }
 function notaColor(n: number) {
-  if (n >= 5.5) return "text-emerald-600";
-  if (n >= 4.0) return "text-amber-600";
+  if (n >= 5.5) return "text-success";
+  if (n >= 4.0) return "text-warning";
   return "text-destructive";
 }

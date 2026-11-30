@@ -12,6 +12,8 @@ import {
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 
+import { StatCard, type Tono } from "@/components/institucional";
+import type { LucideIcon } from "lucide-react";
 interface Curso { id: string; nombre: string; nivel: string; prof_jefe_id: string | null }
 interface Asig { id: string; nombre: string; color: string }
 interface Alumno { id: string; nombres: string; apellidos: string; numero_lista: number | null }
@@ -34,8 +36,8 @@ function rangoPeriodo(p: Periodo, anio: number, from: string, to: string): { des
 }
 
 function notaColor(n: number) {
-  if (n >= 5.5) return "text-emerald-600 font-semibold";
-  if (n >= NOTA_APROBACION) return "text-amber-600 font-semibold";
+  if (n >= 5.5) return "text-success font-semibold";
+  if (n >= NOTA_APROBACION) return "text-warning font-semibold";
   return "text-destructive font-semibold";
 }
 
@@ -319,7 +321,7 @@ export function ResumenAcademicoDocente() {
           {cursoId && stats && (
             <>
               {/* Indicadores */}
-              <div className="grid grid-cols-2 md:grid-cols-6 gap-3 mb-6">
+              <div className="mb-6 grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-3">
                 <Kpi icon={Award} label="Promedio curso" value={stats.promGeneral !== null ? stats.promGeneral.toFixed(2) : "—"} tone={stats.promGeneral !== null ? (stats.promGeneral >= 5.5 ? "ok" : stats.promGeneral >= NOTA_APROBACION ? "warn" : "bad") : "neutral"} />
                 <Kpi icon={TrendingUp} label="Nota máxima" value={stats.notaMax !== null ? stats.notaMax.toFixed(1) : "—"} tone="ok" />
                 <Kpi icon={TrendingDown} label="Nota mínima" value={stats.notaMin !== null ? stats.notaMin.toFixed(1) : "—"} tone={stats.notaMin !== null && stats.notaMin < NOTA_APROBACION ? "bad" : "neutral"} />
@@ -449,20 +451,12 @@ export function ResumenAcademicoDocente() {
   );
 }
 
-function Kpi({ icon: Icon, label, value, hint, tone }: {
-  icon: React.ComponentType<{ className?: string }>;
+/** Adaptador: misma API local, presentación institucional (StatCard). */
+function Kpi({ icon, label, value, hint, tone }: {
+  icon: LucideIcon;
   label: string; value: string; hint?: string;
   tone: "ok" | "warn" | "bad" | "neutral";
 }) {
-  const toneCls = tone === "ok" ? "text-emerald-600" : tone === "warn" ? "text-amber-600" : tone === "bad" ? "text-destructive" : "text-foreground";
-  return (
-    <div className="bg-card border rounded-lg p-3">
-      <div className="flex items-center gap-1.5 text-xs text-muted-foreground mb-1">
-        <Icon className="w-3.5 h-3.5" />
-        {label}
-      </div>
-      <div className={`text-xl font-bold ${toneCls}`}>{value}</div>
-      {hint && <div className="text-[10px] text-muted-foreground mt-0.5">{hint}</div>}
-    </div>
-  );
+  const tono: Tono = tone === "ok" ? "exito" : tone === "warn" ? "advertencia" : tone === "bad" ? "peligro" : "primario";
+  return <StatCard icon={icon} label={label} value={value === "—" ? null : value} vacio="Sin datos" description={hint} tono={tono} />;
 }

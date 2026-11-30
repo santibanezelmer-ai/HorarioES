@@ -17,7 +17,7 @@ export function ColorPicker({ value, onChange }: Props) {
           key={c}
           type="button"
           onClick={() => onChange(c)}
-          className={`w-7 h-7 rounded-md border-2 transition-transform hover:scale-110 ${
+          className={`w-7 h-7 rounded-lg border-2 transition-transform hover:scale-110 ${
             value === c ? "border-foreground scale-110" : "border-transparent"
           }`}
           style={{ background: c }}
@@ -28,7 +28,7 @@ export function ColorPicker({ value, onChange }: Props) {
         type="color"
         value={value}
         onChange={(e) => onChange(e.target.value)}
-        className="w-7 h-7 rounded-md border border-border bg-transparent cursor-pointer"
+        className="w-7 h-7 rounded-lg border border-border bg-transparent cursor-pointer"
       />
     </div>
   );

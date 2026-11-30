@@ -574,7 +574,7 @@ function Dashboard() {
           />
         ) : (
           <>
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+            <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
               <StatCard
                 icon={CalendarClock}
                 label="Clases de hoy"
@@ -1061,7 +1061,7 @@ function Dashboard() {
         mensaje={vista.mensaje}
         acciones={acciones}
       />
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">{vista.kpis}</div>
+      <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">{vista.kpis}</div>
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
         <div className="space-y-6 lg:col-span-2">
           {accesos.length > 0 && (

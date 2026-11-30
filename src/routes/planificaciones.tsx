@@ -19,6 +19,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { Progress } from "@/components/ui/progress";
 
+import { Cargando, useConfirmacion } from "@/components/institucional";
 export const Route = createFileRoute("/planificaciones")({
   head: () => ({ meta: [{ title: "Planificaciones — HorarioES" }] }),
   component: PlanificacionesPage,
@@ -41,6 +42,7 @@ interface Planif {
 }
 
 function PlanificacionesPage() {
+  const { confirmar, dialogo } = useConfirmacion();
   const { profile } = useAuth();
   const colegioId = profile?.colegio_id;
   const qc = useQueryClient();
@@ -124,6 +126,7 @@ function PlanificacionesPage() {
 
   return (
     <div>
+      {dialogo}
       <PageHeader
         title="Planificaciones"
         subtitle="Seguimiento mensual y cobertura curricular por docente"
@@ -153,7 +156,7 @@ function PlanificacionesPage() {
 
         <TabsContent value="lista" className="mt-4">
           {isLoading ? (
-            <div className="text-sm text-muted-foreground">Cargando…</div>
+            <Cargando texto="Cargando…" />
           ) : items.length === 0 ? (
             <EmptyState
               icon={FileText}
@@ -164,7 +167,7 @@ function PlanificacionesPage() {
               </Button>}
             />
           ) : (
-            <div className="bg-surface border border-border rounded-xl overflow-hidden">
+            <div className="bg-surface border border-border rounded-2xl overflow-hidden shadow-card">
               <table className="w-full text-sm">
                 <thead className="bg-surface-2 text-xs">
                   <tr>
@@ -200,7 +203,7 @@ function PlanificacionesPage() {
                         </td>
                         <td className="p-3 text-muted-foreground text-xs max-w-xs truncate">{p.observaciones ?? "—"}</td>
                         <td className="p-3 text-right">
-                          <Button size="icon" variant="ghost" onClick={() => remove.mutate(p.id)}>
+                          <Button aria-label="Eliminar" size="icon" variant="ghost" onClick={async () => { if (await confirmar({ titulo: "¿Eliminar esta planificación?", accion: "Eliminar", peligro: true })) remove.mutate(p.id); }}>
                             <Trash2 className="w-4 h-4" />
                           </Button>
                         </td>
@@ -340,7 +343,7 @@ function UtpResumen({ colegioId, items, docentes, asignaturas }: {
       <div className="text-xs text-muted-foreground">
         Cobertura curricular calculada sobre {weeksElapsed} semanas transcurridas desde marzo. Efectividad = % de clases con objetivo logrado (registrado en Libro de clases).
       </div>
-      <div className="bg-surface border border-border rounded-xl overflow-hidden">
+      <div className="bg-surface border border-border rounded-2xl overflow-hidden shadow-card">
         <table className="w-full text-sm">
           <thead className="bg-surface-2 text-xs uppercase text-muted-foreground">
             <tr>
@@ -363,8 +366,8 @@ function UtpResumen({ colegioId, items, docentes, asignaturas }: {
                     <td className="p-3">{isOpen ? <ChevronDown className="w-4 h-4" /> : <ChevronRight className="w-4 h-4" />}</td>
                     <td className="p-3 font-medium">{r.docente.nombre}</td>
                     <td className="p-3">{r.totalPlanif}</td>
-                    <td className="p-3"><span className="px-2 py-0.5 rounded bg-amber-500/15 text-amber-700 dark:text-amber-400 text-xs">{r.byEstado.pendiente}</span></td>
-                    <td className="p-3"><span className="px-2 py-0.5 rounded bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 text-xs">{r.byEstado.aprobada}</span></td>
+                    <td className="p-3"><span className="px-2 py-0.5 rounded bg-warning/15 text-warning text-xs">{r.byEstado.pendiente}</span></td>
+                    <td className="p-3"><span className="px-2 py-0.5 rounded bg-success/15 text-success text-xs">{r.byEstado.aprobada}</span></td>
                     <td className="p-3 text-xs">{r.clasesEjecutadas} / {r.clasesProgramadas}</td>
                     <td className="p-3">
                       <div className="flex items-center gap-2">

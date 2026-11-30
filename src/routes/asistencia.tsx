@@ -19,17 +19,24 @@ import {
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import { handleDbError } from "@/lib/db-errors";
 
+import { Cargando, useConfirmacion } from "@/components/institucional";
 export const Route = createFileRoute("/asistencia")({
   head: () => ({ meta: [{ title: "Asistencia — HorarioES" }] }),
   component: AsistenciaPage,
 });
 
 type Estado = "presente" | "ausente" | "atrasado" | "justificado";
+const ETIQUETA_ESTADO: Record<Estado, string> = {
+  presente: "Presente",
+  ausente: "Ausente",
+  atrasado: "Atrasado",
+  justificado: "Justificado",
+};
 const ESTADOS: { v: Estado; label: string; icon: typeof Check; cls: string }[] = [
-  { v: "presente", label: "P", icon: Check, cls: "bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 hover:bg-emerald-500/25" },
-  { v: "ausente", label: "A", icon: X, cls: "bg-red-500/15 text-red-700 dark:text-red-400 hover:bg-red-500/25" },
-  { v: "atrasado", label: "T", icon: Clock, cls: "bg-amber-500/15 text-amber-700 dark:text-amber-400 hover:bg-amber-500/25" },
-  { v: "justificado", label: "J", icon: FileText, cls: "bg-blue-500/15 text-blue-700 dark:text-blue-400 hover:bg-blue-500/25" },
+  { v: "presente", label: "P", icon: Check, cls: "bg-success/15 text-success hover:bg-success/25" },
+  { v: "ausente", label: "A", icon: X, cls: "bg-destructive/15 text-destructive hover:bg-destructive/25" },
+  { v: "atrasado", label: "T", icon: Clock, cls: "bg-warning/15 text-warning hover:bg-warning/25" },
+  { v: "justificado", label: "J", icon: FileText, cls: "bg-info/15 text-info hover:bg-info/25" },
 ];
 
 interface Alumno {
@@ -162,7 +169,7 @@ function AsistenciaPage() {
     <div>
       <PageHeader title="Asistencia" subtitle="Registro diario por curso" />
 
-      <div className="bg-surface border border-border rounded-xl p-4 mb-4 grid grid-cols-1 sm:grid-cols-3 gap-3 items-end">
+      <div className="bg-surface border border-border rounded-2xl p-4 mb-4 grid grid-cols-1 sm:grid-cols-3 gap-3 items-end shadow-card">
         <div className="space-y-1.5">
           <Label>Curso</Label>
           <Select value={cursoId} onValueChange={setCursoId}>
@@ -190,15 +197,15 @@ function AsistenciaPage() {
       {!cursoId ? (
         <EmptyState icon={ClipboardList} title="Elige un curso" description="Selecciona un curso para registrar asistencia." />
       ) : alumnosQ.isLoading ? (
-        <div className="text-sm text-muted-foreground">Cargando alumnos…</div>
+        <Cargando texto="Cargando alumnos…" />
       ) : (alumnosQ.data ?? []).length === 0 ? (
         <EmptyState icon={ClipboardList} title="Sin alumnos en este curso" description="Importa o agrega alumnos al curso desde Importar datos." />
       ) : (
         <>
           {counts.sin > 0 && fechaReciente && fecha !== fechaReciente && (
-            <div className="mb-3 p-3 rounded-xl bg-blue-500/10 border border-blue-500/20 text-xs flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2 text-blue-700 dark:text-blue-400">
+            <div className="mb-3 p-3 rounded-xl bg-info/10 border border-info/20 text-xs flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2 text-info">
               <div className="flex items-center gap-2">
-                <AlertCircle className="w-4 h-4 shrink-0 text-blue-700 dark:text-blue-400" />
+                <AlertCircle className="w-4 h-4 shrink-0 text-info" />
                 <span>
                   No hay marcas registradas para el {fecha}. La fecha con registros más reciente es el <strong>{fechaReciente}</strong>.
                 </span>
@@ -206,7 +213,7 @@ function AsistenciaPage() {
               <Button
                 size="sm"
                 variant="outline"
-                className="h-7 text-xs border-blue-500/30 hover:bg-blue-500/20 text-blue-700 dark:text-blue-300"
+                className="h-7 text-xs border-info/30 hover:bg-info/20 text-info"
                 onClick={() => setFecha(fechaReciente)}
               >
                 Ver registros del {fechaReciente}
@@ -214,7 +221,7 @@ function AsistenciaPage() {
             </div>
           )}
 
-          <div className="flex flex-wrap gap-2 mb-3 text-xs">
+          <div className="mb-3 flex flex-wrap gap-2 text-xs" aria-label="Resumen del día">
             <Badge color="emerald" label={`Presentes ${counts.presente}`} />
             <Badge color="red" label={`Ausentes ${counts.ausente}`} />
             <Badge color="amber" label={`Atrasados ${counts.atrasado}`} />
@@ -222,37 +229,42 @@ function AsistenciaPage() {
             {counts.sin > 0 && <Badge color="muted" label={`Sin registro ${counts.sin}`} />}
           </div>
 
-          <div className="bg-surface border border-border rounded-xl overflow-hidden">
+          <div className="bg-surface border border-border rounded-2xl overflow-hidden shadow-card">
             <table className="w-full text-sm">
-              <thead className="bg-surface-2 text-muted-foreground text-xs uppercase">
+              <thead className="bg-surface-2 text-[11px] font-bold uppercase tracking-wide text-muted-foreground">
                 <tr>
-                  <th className="text-left px-3 py-2 w-12">N°</th>
-                  <th className="text-left px-3 py-2">Alumno</th>
-                  <th className="text-right px-3 py-2">Estado</th>
+                  <th className="hidden w-12 px-4 py-3 text-left sm:table-cell">N°</th>
+                  <th className="px-3 py-3 text-left sm:px-4">Estudiante</th>
+                  <th className="px-3 py-3 text-right sm:px-4">Estado</th>
                 </tr>
               </thead>
               <tbody>
                 {alumnosQ.data!.map((al) => {
                   const reg = mapByAlumno[al.id];
+                  const nombre = [al.apellidos, al.nombres].map((x) => x?.trim()).filter(Boolean).join(", ") || "—";
                   return (
                     <tr key={al.id} className="border-t border-border">
-                      <td className="px-3 py-2 text-muted-foreground">{al.numero_lista ?? "—"}</td>
-                      <td className="px-3 py-2 font-medium">{al.apellidos}, {al.nombres}</td>
-                      <td className="px-3 py-2">
-                        <div className="flex gap-1.5 justify-end">
+                      <td className="hidden px-4 py-2.5 text-muted-foreground sm:table-cell">{al.numero_lista ?? "—"}</td>
+                      <td className="px-3 py-2.5 font-medium sm:px-4">{nombre}</td>
+                      <td className="px-3 py-2.5 sm:px-4">
+                        <div className="flex gap-1 justify-end sm:gap-1.5">
                           {ESTADOS.map((e) => {
                             const Icon = e.icon;
                             const active = reg?.estado === e.v;
                             return (
                               <button
                                 key={e.v}
+                                type="button"
                                 onClick={() => setEstado.mutate({ alumnoId: al.id, estado: e.v })}
-                                className={`w-8 h-8 rounded-md flex items-center justify-center transition-all ${
-                                  active ? `${e.cls} ring-2 ring-current` : "bg-surface-2 text-muted-foreground hover:bg-sidebar-accent"
+                                aria-pressed={active}
+                                aria-label={`${ETIQUETA_ESTADO[e.v]}: ${nombre}`}
+                                className={`flex h-10 w-10 flex-col items-center justify-center rounded-xl text-[10px] font-bold leading-none transition-all sm:h-9 sm:w-11 ${
+                                  active ? `${e.cls} ring-2 ring-current` : "bg-surface-2 text-muted-foreground hover:bg-surface-3 hover:text-foreground"
                                 }`}
-                                title={e.v}
+                                title={ETIQUETA_ESTADO[e.v]}
                               >
-                                <Icon className="w-4 h-4" />
+                                <Icon className="h-4 w-4" />
+                                <span className="mt-0.5">{e.label}</span>
                               </button>
                             );
                           })}
@@ -279,13 +291,13 @@ function AsistenciaPage() {
 
 function Badge({ color, label }: { color: "emerald" | "red" | "amber" | "blue" | "muted"; label: string }) {
   const cls = {
-    emerald: "bg-emerald-500/15 text-emerald-700 dark:text-emerald-400",
-    red: "bg-red-500/15 text-red-700 dark:text-red-400",
-    amber: "bg-amber-500/15 text-amber-700 dark:text-amber-400",
-    blue: "bg-blue-500/15 text-blue-700 dark:text-blue-400",
+    emerald: "bg-success/15 text-success",
+    red: "bg-destructive/15 text-destructive",
+    amber: "bg-warning/15 text-warning",
+    blue: "bg-info/15 text-info",
     muted: "bg-surface-2 text-muted-foreground",
   }[color];
-  return <span className={`px-2.5 py-1 rounded-full font-medium ${cls}`}>{label}</span>;
+  return <span className={`rounded-full px-3 py-1 font-semibold ${cls}`}>{label}</span>;
 }
 
 type EventoTipo = "retiro" | "atraso" | "salida_temprana" | "observacion" | "ausencia_parcial";
@@ -308,6 +320,7 @@ function EventosBloque({ colegioId, cursoId, fecha, alumnos }: {
   colegioId: string; cursoId: string; fecha: string;
   alumnos: { id: string; nombres: string; apellidos: string; numero_lista: number | null }[];
 }) {
+  const { confirmar, dialogo } = useConfirmacion();
   const qc = useQueryClient();
   const { data: docente } = useMyDocente();
   const [dialogOpen, setDialogOpen] = useState(false);
@@ -367,6 +380,7 @@ function EventosBloque({ colegioId, cursoId, fecha, alumnos }: {
 
   return (
     <div className="mt-6">
+      {dialogo}
       <div className="flex items-center justify-between mb-3">
         <div>
           <h3 className="text-sm font-semibold">Eventos por bloque</h3>
@@ -383,11 +397,11 @@ function EventosBloque({ colegioId, cursoId, fecha, alumnos }: {
       </div>
 
       {(eventosQ.data ?? []).length === 0 ? (
-        <div className="text-xs text-muted-foreground bg-surface border border-border rounded-xl p-4">
+        <div className="text-xs text-muted-foreground bg-surface border border-border rounded-2xl p-4 shadow-card">
           Sin eventos registrados este día.
         </div>
       ) : (
-        <div className="bg-surface border border-border rounded-xl overflow-hidden">
+        <div className="bg-surface border border-border rounded-2xl overflow-hidden shadow-card">
           <table className="w-full text-sm">
             <thead className="bg-surface-2 text-xs uppercase text-muted-foreground">
               <tr>
@@ -408,7 +422,7 @@ function EventosBloque({ colegioId, cursoId, fecha, alumnos }: {
                   </td>
                   <td className="px-3 py-2 text-xs text-muted-foreground">{ev.observacion ?? "—"}</td>
                   <td className="px-3 py-2 text-right">
-                    <Button size="icon" variant="ghost" onClick={() => remove.mutate(ev.id)}><Trash2 className="w-4 h-4" /></Button>
+                    <Button aria-label="Eliminar" size="icon" variant="ghost" onClick={async () => { if (await confirmar({ titulo: "¿Eliminar este evento del bloque?", accion: "Eliminar", peligro: true })) remove.mutate(ev.id); }}><Trash2 className="w-4 h-4" /></Button>
                   </td>
                 </tr>
               ))}
@@ -418,7 +432,7 @@ function EventosBloque({ colegioId, cursoId, fecha, alumnos }: {
       )}
 
       {slotsDisponibles.length === 0 && docente && (
-        <div className="mt-2 text-xs text-amber-700 dark:text-amber-400 flex items-center gap-1.5">
+        <div className="mt-2 text-xs text-warning flex items-center gap-1.5">
           <AlertCircle className="w-3.5 h-3.5" /> No tienes bloques asignados a este curso este día.
         </div>
       )}

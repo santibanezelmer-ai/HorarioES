@@ -1,12 +1,20 @@
-import { createFileRoute, Link } from "@tanstack/react-router";
+import { createFileRoute } from "@tanstack/react-router";
 import { useMemo } from "react";
 import { useQuery } from "@tanstack/react-query";
 import {
   Users, ClipboardList, BookOpen, TrendingUp, Sparkles, AlertTriangle, GraduationCap,
+  BarChart3, ShieldCheck, ScrollText, CheckCircle2,
 } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/lib/auth-context";
 import { PageHeader } from "@/components/PageHeader";
+import { useUserRoles } from "@/lib/use-role";
+import { puedeVerRuta } from "@/lib/navegacion";
+import type { ModuleId } from "@/lib/roles";
+import { Cargando, QuickAction, SectionHeader, StatCard, type Tono } from "@/components/institucional";
+
+/** Tono según el umbral que ya usaban las alertas de este panel. */
+const umbral = (v: number, min: number): Tono => (v >= min ? "exito" : "advertencia");
 
 export const Route = createFileRoute("/direccion")({
   head: () => ({ meta: [{ title: "Dirección — Panel ejecutivo" }] }),
@@ -15,6 +23,7 @@ export const Route = createFileRoute("/direccion")({
 
 function DireccionPanel() {
   const { profile } = useAuth();
+  const { data: roles = [] } = useUserRoles();
   const colegioId = profile?.colegio_id;
 
   const sinceISO = useMemo(() => { const d = new Date(); d.setDate(d.getDate() - 30); return d.toISOString().slice(0, 10); }, []);
@@ -58,39 +67,43 @@ function DireccionPanel() {
       <PageHeader title="Dirección" subtitle="Panel ejecutivo — últimos 30 días" />
 
       {isLoading || !k ? (
-        <div className="text-sm text-muted-foreground">Cargando…</div>
+        <Cargando texto="Cargando…" />
       ) : (
         <>
-          <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3 mb-6">
-            <Big icon={Users} label="Matrícula activa" value={k.matricula} color="#4f8ef7" />
-            <Big icon={ClipboardList} label="Asistencia" value={`${k.asisPct}%`} color="#10b981" />
-            <Big icon={BookOpen} label="Cobertura curricular" value={`${k.cob}%`} color="#8b5cf6" />
-            <Big icon={GraduationCap} label="Promedio general" value={String(k.prom)} color="#f59e0b" />
-            <Big icon={TrendingUp} label="Cumplimiento docente" value={`${k.cumplDocente}%`} color="#06b6d4" />
-            <Big icon={Sparkles} label="Plan PIE" value={k.pieN} color="#ec4899" />
+          <div className="mb-6 grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-3">
+            <StatCard icon={Users} label="Matrícula activa" value={k.matricula} description="Estudiantes vigentes del colegio" tono="primario" />
+            <StatCard icon={ClipboardList} label="Asistencia (30 días)" value={`${k.asisPct} %`} description="Presentes sobre registros del período"
+              tono={umbral(k.asisPct, 90)} interpretacion={k.asisPct >= 90 ? "Sobre el 90 % esperado" : "Bajo el 90 % esperado"} />
+            <StatCard icon={BookOpen} label="Cobertura curricular" value={`${k.cob} %`} description="Clases con objetivo logrado"
+              tono={umbral(k.cob, 70)} interpretacion={k.cob >= 70 ? "Cobertura adecuada" : "Cobertura bajo el 70 %"} />
+            <StatCard icon={GraduationCap} label="Promedio general" value={String(k.prom)} description="Escala 1,0 a 7,0" tono="primario" />
+            <StatCard icon={TrendingUp} label="Cumplimiento docente" value={`${k.cumplDocente} %`} description="Registros del libro de clases"
+              tono={umbral(k.cumplDocente, 80)} interpretacion={k.cumplDocente >= 80 ? "Sobre el 80 % esperado" : "Bajo el 80 % esperado"} />
+            <StatCard icon={Sparkles} label="Plan PIE" value={k.pieN} description="Estudiantes con plan de apoyo" tono="info" />
           </div>
 
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-            <div className="bg-surface border border-border rounded-xl p-4">
-              <h3 className="font-semibold text-sm mb-3 flex items-center gap-2"><AlertTriangle className="w-4 h-4 text-amber-500" /> Alertas institucionales</h3>
-              {k.asisPct < 90 && <Alert text={`Asistencia por debajo del 90% (${k.asisPct}%)`} />}
-              {k.cob < 70 && <Alert text={`Cobertura curricular baja (${k.cob}%)`} />}
-              {k.cumplDocente < 80 && <Alert text={`Cumplimiento docente bajo (${k.cumplDocente}%)`} />}
-              {k.docSinPlan.length > 0 && <Alert text={`${k.docSinPlan.length} docente(s) sin planificación registrada`} />}
-              {k.asisPct >= 90 && k.cob >= 70 && k.cumplDocente >= 80 && k.docSinPlan.length === 0 && (
-                <div className="text-xs text-muted-foreground">Sin alertas críticas en el período.</div>
-              )}
+          <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+            <div className="rounded-2xl border border-border bg-surface p-5 shadow-card">
+              <SectionHeader title="Alertas institucionales" icon={AlertTriangle} description="Según los umbrales de este panel" />
+              <div className="space-y-2">
+                {k.asisPct < 90 && <Alert text={`Asistencia por debajo del 90 % (${k.asisPct} %)`} />}
+                {k.cob < 70 && <Alert text={`Cobertura curricular baja (${k.cob} %)`} />}
+                {k.cumplDocente < 80 && <Alert text={`Cumplimiento docente bajo (${k.cumplDocente} %)`} />}
+                {k.docSinPlan.length > 0 && <Alert text={`${k.docSinPlan.length} docente(s) sin planificación registrada`} />}
+                {k.asisPct >= 90 && k.cob >= 70 && k.cumplDocente >= 80 && k.docSinPlan.length === 0 && (
+                  <div className="flex items-center gap-2 rounded-xl bg-success/10 p-3 text-xs font-medium text-success">
+                    <CheckCircle2 className="h-4 w-4 shrink-0" /> Sin alertas críticas en el período.
+                  </div>
+                )}
+              </div>
             </div>
 
-            <div className="bg-surface border border-border rounded-xl p-4">
-              <h3 className="font-semibold text-sm mb-3">Accesos rápidos</h3>
-              <div className="grid grid-cols-2 gap-2">
-                <Link to="/academico" className="text-sm p-2 rounded border border-border hover:border-primary/50">Reportes académicos</Link>
-                <Link to="/inspectoria" className="text-sm p-2 rounded border border-border hover:border-primary/50">Panel inspectoría</Link>
-                <Link to="/curriculum/cobertura" className="text-sm p-2 rounded border border-border hover:border-primary/50">Cobertura curricular</Link>
-                <Link to="/estadisticas" className="text-sm p-2 rounded border border-border hover:border-primary/50">Estadísticas</Link>
-                <Link to="/docentes" className="text-sm p-2 rounded border border-border hover:border-primary/50">Docentes</Link>
-                <Link to="/admin/auditoria" className="text-sm p-2 rounded border border-border hover:border-primary/50">Auditoría</Link>
+            <div>
+              <SectionHeader title="Accesos rápidos" description="Módulos habilitados para tu rol" />
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                {ACCESOS.filter((a) => puedeVerRuta(roles, a.modulo, a.to)).map((a) => (
+                  <QuickAction key={a.to} icon={a.icon} label={a.label} to={a.to} />
+                ))}
               </div>
             </div>
           </div>
@@ -100,17 +113,14 @@ function DireccionPanel() {
   );
 }
 
-function Big({ icon: Icon, label, value, color }: { icon: typeof Users; label: string; value: string | number; color: string }) {
-  return (
-    <div className="bg-surface border border-border rounded-xl p-4">
-      <div className="w-9 h-9 rounded-lg flex items-center justify-center mb-2" style={{ background: `${color}20`, color }}>
-        <Icon className="w-4 h-4" />
-      </div>
-      <div className="text-2xl font-bold">{value}</div>
-      <div className="text-xs text-muted-foreground mt-0.5">{label}</div>
-    </div>
-  );
-}
+const ACCESOS: { icon: typeof Users; label: string; to: string; modulo: ModuleId }[] = [
+  { icon: GraduationCap, label: "Resumen académico", to: "/academico", modulo: "academico" },
+  { icon: ShieldCheck, label: "Panel de inspectoría", to: "/inspectoria", modulo: "inspectoria" },
+  { icon: BookOpen, label: "Cobertura curricular", to: "/curriculum/cobertura", modulo: "curriculum" },
+  { icon: BarChart3, label: "Estadísticas", to: "/estadisticas", modulo: "analitica" },
+  { icon: Users, label: "Docentes", to: "/docentes", modulo: "academico" },
+  { icon: ScrollText, label: "Auditoría", to: "/admin/auditoria", modulo: "admin" },
+];
 function Alert({ text }: { text: string }) {
-  return <div className="text-xs p-2 mb-1.5 rounded bg-amber-500/10 border border-amber-500/30 text-amber-700 dark:text-amber-300">{text}</div>;
+  return <div className="flex items-center gap-2 rounded-xl border border-warning/30 bg-warning/10 p-3 text-xs font-medium text-warning"><AlertTriangle className="h-4 w-4 shrink-0" />{text}</div>;
 }

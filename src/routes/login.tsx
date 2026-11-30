@@ -66,7 +66,7 @@ function LoginPickerPage() {
           </Link>
         </div>
 
-        <div className="bg-surface border border-border rounded-xl p-6 shadow-elegant">
+        <div className="bg-surface border border-border rounded-2xl p-6 shadow-elegant">
           <div className="mb-4 pb-3 border-b border-border">
             <span className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
               Acceso Funcionarios y Docentes
@@ -85,7 +85,7 @@ function LoginPickerPage() {
               />
             </div>
             <button type="submit" disabled={!slug}
-              className="w-full bg-gradient-primary text-white font-semibold py-2.5 rounded-md hover:opacity-90 flex items-center justify-center gap-2 shadow-elegant disabled:opacity-60">
+              className="w-full bg-gradient-primary text-white font-semibold py-2.5 rounded-lg hover:opacity-90 flex items-center justify-center gap-2 shadow-elegant disabled:opacity-60">
               Continuar <ArrowRight className="w-4 h-4" />
             </button>
           </form>

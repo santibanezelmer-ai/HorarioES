@@ -72,7 +72,7 @@ function SuperadminPage() {
       <PageHeader title="Superadmin" subtitle="Gestión global de colegios" />
 
       <div className="grid gap-6 max-w-3xl">
-        <section className="bg-surface border border-border rounded-xl p-5">
+        <section className="bg-surface border border-border rounded-2xl p-5 shadow-card">
           <h2 className="text-lg font-semibold mb-4">Crear colegio</h2>
           <div className="grid sm:grid-cols-2 gap-3">
             <div>
@@ -94,11 +94,11 @@ function SuperadminPage() {
           </Button>
         </section>
 
-        <section className="bg-surface border border-border rounded-xl p-5">
+        <section className="bg-surface border border-border rounded-2xl p-5 shadow-card">
           <h2 className="text-lg font-semibold mb-4">Colegios ({colegios?.length ?? 0})</h2>
           <div className="space-y-2">
             {colegios?.map((c) => (
-              <div key={c.id} className="flex items-center justify-between p-3 bg-surface-2 rounded-md">
+              <div key={c.id} className="flex items-center justify-between p-3 bg-surface-2 rounded-lg">
                 <Link
                   to="/superadmin/$id"
                   params={{ id: c.id }}

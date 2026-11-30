@@ -85,14 +85,14 @@ function InvitacionPage() {
           </p>
         </div>
 
-        <div className="bg-surface border border-border rounded-xl p-6 shadow-elegant">
+        <div className="bg-surface border border-border rounded-2xl p-6 shadow-elegant">
           <p className="text-sm text-muted-foreground mb-4">
             Invitación para <b className="text-foreground">{inv.email}</b>
           </p>
           {user ? (
             <form onSubmit={handleAccept} className="space-y-3">
               <p className="text-sm">Estás logueado como <b>{user.email}</b>. Acepta para unirte al colegio.</p>
-              <button disabled={busy} className="w-full bg-gradient-primary text-white font-semibold py-2.5 rounded-md flex items-center justify-center gap-2 disabled:opacity-60">
+              <button disabled={busy} className="w-full bg-gradient-primary text-white font-semibold py-2.5 rounded-lg flex items-center justify-center gap-2 disabled:opacity-60">
                 {busy && <Loader2 className="w-4 h-4 animate-spin" />}
                 Aceptar invitación
               </button>
@@ -102,16 +102,16 @@ function InvitacionPage() {
               <div>
                 <label className="text-xs font-medium text-muted-foreground block mb-1.5">Nombre</label>
                 <input required value={name} onChange={(e) => setName(e.target.value)}
-                  className="w-full px-3 py-2.5 bg-input border border-border rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-ring"
+                  className="w-full px-3 py-2.5 bg-input border border-border rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-ring"
                   placeholder="Tu nombre" />
               </div>
               <div>
                 <label className="text-xs font-medium text-muted-foreground block mb-1.5">Contraseña</label>
                 <input type="password" required minLength={8} value={password} onChange={(e) => setPassword(e.target.value)}
-                  className="w-full px-3 py-2.5 bg-input border border-border rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-ring"
+                  className="w-full px-3 py-2.5 bg-input border border-border rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-ring"
                   placeholder="Mínimo 8 caracteres" />
               </div>
-              <button disabled={busy} className="w-full bg-gradient-primary text-white font-semibold py-2.5 rounded-md flex items-center justify-center gap-2 disabled:opacity-60">
+              <button disabled={busy} className="w-full bg-gradient-primary text-white font-semibold py-2.5 rounded-lg flex items-center justify-center gap-2 disabled:opacity-60">
                 {busy && <Loader2 className="w-4 h-4 animate-spin" />}
                 Crear cuenta y unirme
               </button>

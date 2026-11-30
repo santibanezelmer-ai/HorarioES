@@ -91,7 +91,7 @@ function ConfiguracionPage() {
                 <Input className="col-span-3" type="date" value={p.fin} onChange={(e) => {
                   const arr = [...cfg.periodos]; arr[i] = { ...arr[i], fin: e.target.value }; upd("periodos", arr);
                 }} />
-                <Button variant="ghost" size="icon" className="col-span-2" onClick={() => {
+                <Button aria-label="Eliminar" variant="ghost" size="icon" className="col-span-2" onClick={() => {
                   upd("periodos", cfg.periodos.filter((_, j) => j !== i));
                 }}><Trash2 className="w-4 h-4" /></Button>
               </div>
@@ -108,7 +108,7 @@ function ConfiguracionPage() {
 
 function Section({ title, icon: Icon, children }: { title: string; icon?: typeof Settings; children: React.ReactNode }) {
   return (
-    <div className="bg-surface border border-border rounded-xl p-4">
+    <div className="bg-surface border border-border rounded-2xl p-4 shadow-card">
       <h3 className="font-semibold text-sm mb-3 flex items-center gap-2">
         {Icon && <Icon className="w-4 h-4 text-primary" />}{title}
       </h3>
@@ -130,7 +130,7 @@ function StringList({ values, onChange, placeholder }: { values: string[]; onCha
     <div className="space-y-2">
       <div className="flex flex-wrap gap-1.5">
         {values.map((v, i) => (
-          <span key={i} className="inline-flex items-center gap-1.5 text-xs px-2 py-1 rounded-md bg-surface-2 border border-border">
+          <span key={i} className="inline-flex items-center gap-1.5 text-xs px-2 py-1 rounded-lg bg-surface-2 border border-border">
             {v}
             <button onClick={() => onChange(values.filter((_, j) => j !== i))}><Trash2 className="w-3 h-3 opacity-60" /></button>
           </span>

@@ -74,7 +74,7 @@ function AdminLoginPage() {
           <p className="text-sm text-muted-foreground">Acceso para administradores</p>
         </div>
 
-        <div className="bg-surface border border-border rounded-xl p-6 shadow-elegant">
+        <div className="bg-surface border border-border rounded-2xl p-6 shadow-elegant">
           {validating ? (
             <div className="flex items-center justify-center gap-2 py-6">
               <Loader2 className="w-4 h-4 animate-spin" />
@@ -87,7 +87,7 @@ function AdminLoginPage() {
                 <div className="relative">
                   <Mail className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
                   <input type="email" required value={email} onChange={(e) => setEmail(e.target.value)}
-                    className="w-full pl-9 pr-3 py-2.5 bg-input border border-border rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-ring"
+                    className="w-full pl-9 pr-3 py-2.5 bg-input border border-border rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-ring"
                     placeholder="admin@horarioes.cloud" autoFocus />
                 </div>
               </div>
@@ -96,12 +96,12 @@ function AdminLoginPage() {
                 <div className="relative">
                   <Lock className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
                   <input type="password" required value={password} onChange={(e) => setPassword(e.target.value)}
-                    className="w-full pl-9 pr-3 py-2.5 bg-input border border-border rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-ring"
+                    className="w-full pl-9 pr-3 py-2.5 bg-input border border-border rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-ring"
                     placeholder="••••••••" />
                 </div>
               </div>
               <button type="submit" disabled={busy}
-                className="w-full bg-gradient-primary text-white font-semibold py-2.5 rounded-md hover:opacity-90 flex items-center justify-center gap-2 shadow-elegant disabled:opacity-60">
+                className="w-full bg-gradient-primary text-white font-semibold py-2.5 rounded-lg hover:opacity-90 flex items-center justify-center gap-2 shadow-elegant disabled:opacity-60">
                 {busy && <Loader2 className="w-4 h-4 animate-spin" />}
                 Entrar al panel
               </button>

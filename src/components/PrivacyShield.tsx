@@ -89,10 +89,10 @@ export function PrivacyShield({
     >
       <span
         className={`px-1.5 py-0.5 rounded transition-colors ${
-          revealed
-            ? "bg-amber-500/10 text-amber-500 font-semibold border border-amber-500/30"
-            : "bg-surface-2/80 text-foreground border border-border/70"
-        } ${badgeClassName}`}
+ revealed
+ ? "bg-warning/10 text-warning font-semibold border border-warning/30"
+ : "bg-surface-2/80 text-foreground border border-border/70"
+ } ${badgeClassName}`}
       >
         {displayedText}
       </span>
@@ -109,7 +109,7 @@ export function PrivacyShield({
           aria-label={revealed ? "Ocultar" : "Mostrar"}
         >
           {revealed ? (
-            <EyeOff className="w-3.5 h-3.5 text-amber-500" />
+            <EyeOff className="w-3.5 h-3.5 text-warning" />
           ) : (
             <Eye className="w-3.5 h-3.5" />
           )}
@@ -124,7 +124,7 @@ export function PrivacyShield({
           title="Copiar dato completo"
         >
           {copied ? (
-            <Check className="w-3.5 h-3.5 text-emerald-500" />
+            <Check className="w-3.5 h-3.5 text-success" />
           ) : (
             <Copy className="w-3.5 h-3.5" />
           )}

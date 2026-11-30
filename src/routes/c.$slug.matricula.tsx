@@ -61,41 +61,41 @@ const ESTADO_INFO: Record<
   solicitada: {
     label: "Solicitud Recibida",
     desc: "Tu solicitud ha sido ingresada con éxito y está en lista de espera para revisión administrativa.",
-    bg: "bg-blue-500/10",
-    text: "text-blue-500",
-    border: "border-blue-500/30",
+    bg: "bg-info/10",
+    text: "text-info",
+    border: "border-info/30",
     icon: Sparkles,
   },
   en_revision: {
     label: "En Revisión por Secretaría",
     desc: "El equipo directivo y secretaría están verificando los antecedentes y documentación.",
-    bg: "bg-amber-500/10",
-    text: "text-amber-500",
-    border: "border-amber-500/30",
+    bg: "bg-warning/10",
+    text: "text-warning",
+    border: "border-warning/30",
     icon: Clock,
   },
   observada: {
     label: "Solicitud Observada",
     desc: "Se requiere subsanar información o aportar documentos adicionales según se detalla a continuación.",
-    bg: "bg-orange-500/10",
-    text: "text-orange-500",
-    border: "border-orange-500/30",
+    bg: "bg-warning/10",
+    text: "text-warning",
+    border: "border-warning/30",
     icon: AlertTriangle,
   },
   aprobada: {
     label: "¡Matrícula Aprobada y Oficializada!",
     desc: "El estudiante se encuentra formalmente matriculado e inscrito en los registros oficiales del establecimiento.",
-    bg: "bg-emerald-500/10",
-    text: "text-emerald-500",
-    border: "border-emerald-500/30",
+    bg: "bg-success/10",
+    text: "text-success",
+    border: "border-success/30",
     icon: CheckCircle2,
   },
   rechazada: {
     label: "Solicitud No Aceptada",
     desc: "La solicitud no pudo ser aprobada por falta de cupos o incumplimiento de requisitos.",
-    bg: "bg-rose-500/10",
-    text: "text-rose-500",
-    border: "border-rose-500/30",
+    bg: "bg-destructive/10",
+    text: "text-destructive",
+    border: "border-destructive/30",
     icon: X,
   },
   retirada: {
@@ -546,7 +546,7 @@ function PublicMatriculaPortal() {
             {/* Pantalla de Éxito si ya envió */}
             {successMatricula ? (
               <div className="bg-surface border border-border rounded-2xl p-8 max-w-2xl mx-auto text-center space-y-6 shadow-xl animate-in zoom-in-95">
-                <div className="w-16 h-16 rounded-full bg-emerald-500/10 border border-emerald-500/30 text-emerald-500 flex items-center justify-center mx-auto">
+                <div className="w-16 h-16 rounded-full bg-success/10 border border-success/30 text-success flex items-center justify-center mx-auto">
                   <CheckCircle2 className="w-10 h-10" />
                 </div>
 
@@ -573,11 +573,11 @@ function PublicMatriculaPortal() {
                       <li
                         key={tipo}
                         className={`flex items-start gap-2 ${
-                          ESTADO_DOCUMENTO[estado].ok ? "text-foreground" : "text-amber-600"
-                        }`}
+ ESTADO_DOCUMENTO[estado].ok ? "text-foreground": "text-warning"
+ }`}
                       >
                         {ESTADO_DOCUMENTO[estado].ok ? (
-                          <CheckCircle2 className="w-4 h-4 text-emerald-500 shrink-0" />
+                          <CheckCircle2 className="w-4 h-4 text-success shrink-0" />
                         ) : (
                           <AlertTriangle className="w-4 h-4 shrink-0" />
                         )}
@@ -654,13 +654,13 @@ function PublicMatriculaPortal() {
                         onClick={() => {
                           if (isDone) setPaso(s.num as any);
                         }}
-                        className={`text-left p-3 rounded-xl border transition-all ${
+                        className={`text-left p-3 rounded-2xl border transition-all ${
                           isActive
                             ? "bg-primary/10 border-primary text-primary"
                             : isDone
                             ? "bg-surface-2 border-border text-foreground hover:bg-surface-3 cursor-pointer"
                             : "bg-surface border-border/50 text-muted-foreground opacity-60 cursor-not-allowed"
-                        }`}
+                        } shadow-card`}
                       >
                         <div className="flex items-center gap-2 mb-1">
                           <StepIcon className="w-4 h-4" />
@@ -713,7 +713,7 @@ function PublicMatriculaPortal() {
                             onChange={(e) =>
                               setFormData({ ...formData, estudiante_nombres: e.target.value })
                             }
-                            className="w-full bg-surface-2 border border-border rounded-lg px-3.5 py-2.5 text-xs text-foreground focus:outline-none focus:ring-1 focus:ring-primary"
+                            className="w-full bg-surface-2 border border-border rounded-xl px-3.5 py-2.5 text-xs text-foreground focus:outline-none focus:ring-1 focus:ring-primary"
                           />
                         </div>
 
@@ -729,7 +729,7 @@ function PublicMatriculaPortal() {
                             onChange={(e) =>
                               setFormData({ ...formData, estudiante_apellidos: e.target.value })
                             }
-                            className="w-full bg-surface-2 border border-border rounded-lg px-3.5 py-2.5 text-xs text-foreground focus:outline-none focus:ring-1 focus:ring-primary"
+                            className="w-full bg-surface-2 border border-border rounded-xl px-3.5 py-2.5 text-xs text-foreground focus:outline-none focus:ring-1 focus:ring-primary"
                           />
                         </div>
 
@@ -737,10 +737,10 @@ function PublicMatriculaPortal() {
                           <label className="block text-xs font-semibold text-foreground mb-1.5 flex items-center justify-between">
                             <span>RUN del estudiante (o IPE) *</span>
                             {formData.estudiante_rut && validateRut(formData.estudiante_rut) && (
-                              <span className="text-[10px] text-emerald-500 font-bold">RUT Válido ✓</span>
+                              <span className="text-[10px] text-success font-bold">RUT Válido ✓</span>
                             )}
                             {formData.estudiante_rut && !validateRut(formData.estudiante_rut) && formData.estudiante_rut.length >= 7 && (
-                              <span className="text-[10px] text-amber-500 font-medium">RUN no verificado / IPE</span>
+                              <span className="text-[10px] text-warning font-medium">RUN no verificado / IPE</span>
                             )}
                           </label>
                           <input
@@ -758,7 +758,7 @@ function PublicMatriculaPortal() {
                                 }));
                               }
                             }}
-                            className="w-full bg-surface-2 border border-border rounded-lg px-3.5 py-2.5 text-xs text-foreground focus:outline-none focus:ring-1 focus:ring-primary font-mono"
+                            className="w-full bg-surface-2 border border-border rounded-xl px-3.5 py-2.5 text-xs text-foreground focus:outline-none focus:ring-1 focus:ring-primary font-mono"
                           />
                         </div>
 
@@ -775,7 +775,7 @@ function PublicMatriculaPortal() {
                                 estudiante_fecha_nacimiento: e.target.value,
                               })
                             }
-                            className="w-full bg-surface-2 border border-border rounded-lg px-3.5 py-2.5 text-xs text-foreground focus:outline-none focus:ring-1 focus:ring-primary"
+                            className="w-full bg-surface-2 border border-border rounded-xl px-3.5 py-2.5 text-xs text-foreground focus:outline-none focus:ring-1 focus:ring-primary"
                           />
                         </div>
 
@@ -788,7 +788,7 @@ function PublicMatriculaPortal() {
                             onChange={(e) =>
                               setFormData({ ...formData, estudiante_genero: e.target.value })
                             }
-                            className="w-full bg-surface-2 border border-border rounded-lg px-3.5 py-2.5 text-xs text-foreground focus:outline-none focus:ring-1 focus:ring-primary"
+                            className="w-full bg-surface-2 border border-border rounded-xl px-3.5 py-2.5 text-xs text-foreground focus:outline-none focus:ring-1 focus:ring-primary"
                           >
                             <option value="femenino">Femenino</option>
                             <option value="masculino">Masculino</option>
@@ -810,7 +810,7 @@ function PublicMatriculaPortal() {
                                 estudiante_nacionalidad: e.target.value,
                               })
                             }
-                            className="w-full bg-surface-2 border border-border rounded-lg px-3.5 py-2.5 text-xs text-foreground focus:outline-none focus:ring-1 focus:ring-primary"
+                            className="w-full bg-surface-2 border border-border rounded-xl px-3.5 py-2.5 text-xs text-foreground focus:outline-none focus:ring-1 focus:ring-primary"
                           />
                         </div>
 
@@ -828,7 +828,7 @@ function PublicMatriculaPortal() {
                                 estudiante_direccion: e.target.value,
                               })
                             }
-                            className="w-full bg-surface-2 border border-border rounded-lg px-3.5 py-2.5 text-xs text-foreground focus:outline-none focus:ring-1 focus:ring-primary"
+                            className="w-full bg-surface-2 border border-border rounded-xl px-3.5 py-2.5 text-xs text-foreground focus:outline-none focus:ring-1 focus:ring-primary"
                           />
                         </div>
 
@@ -843,7 +843,7 @@ function PublicMatriculaPortal() {
                             onChange={(e) =>
                               setFormData({ ...formData, estudiante_comuna: e.target.value })
                             }
-                            className="w-full bg-surface-2 border border-border rounded-lg px-3.5 py-2.5 text-xs text-foreground focus:outline-none focus:ring-1 focus:ring-primary"
+                            className="w-full bg-surface-2 border border-border rounded-xl px-3.5 py-2.5 text-xs text-foreground focus:outline-none focus:ring-1 focus:ring-primary"
                           />
                         </div>
 
@@ -856,7 +856,7 @@ function PublicMatriculaPortal() {
                             onChange={(e) =>
                               setFormData({ ...formData, estudiante_vive_con: e.target.value })
                             }
-                            className="w-full bg-surface-2 border border-border rounded-lg px-3.5 py-2.5 text-xs text-foreground focus:outline-none focus:ring-1 focus:ring-primary"
+                            className="w-full bg-surface-2 border border-border rounded-xl px-3.5 py-2.5 text-xs text-foreground focus:outline-none focus:ring-1 focus:ring-primary"
                           >
                             <option value="Ambos padres">Ambos padres</option>
                             <option value="Solo Madre">Solo Madre</option>
@@ -924,7 +924,7 @@ function PublicMatriculaPortal() {
                                   apoderado_titular_nombres: e.target.value,
                                 })
                               }
-                              className="w-full bg-surface-2 border border-border rounded-lg px-3.5 py-2.5 text-xs text-foreground focus:outline-none focus:ring-1 focus:ring-primary"
+                              className="w-full bg-surface-2 border border-border rounded-xl px-3.5 py-2.5 text-xs text-foreground focus:outline-none focus:ring-1 focus:ring-primary"
                             />
                           </div>
 
@@ -943,7 +943,7 @@ function PublicMatriculaPortal() {
                                   apoderado_titular_apellidos: e.target.value,
                                 })
                               }
-                              className="w-full bg-surface-2 border border-border rounded-lg px-3.5 py-2.5 text-xs text-foreground focus:outline-none focus:ring-1 focus:ring-primary"
+                              className="w-full bg-surface-2 border border-border rounded-xl px-3.5 py-2.5 text-xs text-foreground focus:outline-none focus:ring-1 focus:ring-primary"
                             />
                           </div>
 
@@ -951,10 +951,10 @@ function PublicMatriculaPortal() {
                             <label className="block text-xs font-semibold text-foreground mb-1.5 flex items-center justify-between">
                               <span>RUN Apoderado Titular *</span>
                               {formData.apoderado_titular_rut && validateRut(formData.apoderado_titular_rut) && (
-                                <span className="text-[10px] text-emerald-500 font-bold">RUT Válido ✓</span>
+                                <span className="text-[10px] text-success font-bold">RUT Válido ✓</span>
                               )}
                               {formData.apoderado_titular_rut && !validateRut(formData.apoderado_titular_rut) && formData.apoderado_titular_rut.length >= 7 && (
-                                <span className="text-[10px] text-rose-500 font-bold">RUN Inválido</span>
+                                <span className="text-[10px] text-destructive font-bold">RUN Inválido</span>
                               )}
                             </label>
                             <input
@@ -976,7 +976,7 @@ function PublicMatriculaPortal() {
                                   }));
                                 }
                               }}
-                              className="w-full bg-surface-2 border border-border rounded-lg px-3.5 py-2.5 text-xs text-foreground focus:outline-none focus:ring-1 focus:ring-primary font-mono"
+                              className="w-full bg-surface-2 border border-border rounded-xl px-3.5 py-2.5 text-xs text-foreground focus:outline-none focus:ring-1 focus:ring-primary font-mono"
                             />
                           </div>
 
@@ -992,7 +992,7 @@ function PublicMatriculaPortal() {
                                   apoderado_titular_parentesco: e.target.value,
                                 })
                               }
-                              className="w-full bg-surface-2 border border-border rounded-lg px-3.5 py-2.5 text-xs text-foreground focus:outline-none focus:ring-1 focus:ring-primary"
+                              className="w-full bg-surface-2 border border-border rounded-xl px-3.5 py-2.5 text-xs text-foreground focus:outline-none focus:ring-1 focus:ring-primary"
                             >
                               <option value="Madre">Madre</option>
                               <option value="Padre">Padre</option>
@@ -1019,7 +1019,7 @@ function PublicMatriculaPortal() {
                                   apoderado_titular_telefono: e.target.value,
                                 })
                               }
-                              className="w-full bg-surface-2 border border-border rounded-lg px-3.5 py-2.5 text-xs text-foreground focus:outline-none focus:ring-1 focus:ring-primary font-mono"
+                              className="w-full bg-surface-2 border border-border rounded-xl px-3.5 py-2.5 text-xs text-foreground focus:outline-none focus:ring-1 focus:ring-primary font-mono"
                             />
                           </div>
 
@@ -1037,7 +1037,7 @@ function PublicMatriculaPortal() {
                                   apoderado_titular_email: e.target.value,
                                 })
                               }
-                              className="w-full bg-surface-2 border border-border rounded-lg px-3.5 py-2.5 text-xs text-foreground focus:outline-none focus:ring-1 focus:ring-primary"
+                              className="w-full bg-surface-2 border border-border rounded-xl px-3.5 py-2.5 text-xs text-foreground focus:outline-none focus:ring-1 focus:ring-primary"
                             />
                           </div>
 
@@ -1053,7 +1053,7 @@ function PublicMatriculaPortal() {
                                   apoderado_titular_nivel_estudios: e.target.value,
                                 })
                               }
-                              className="w-full bg-surface-2 border border-border rounded-lg px-3.5 py-2.5 text-xs text-foreground focus:outline-none focus:ring-1 focus:ring-primary"
+                              className="w-full bg-surface-2 border border-border rounded-xl px-3.5 py-2.5 text-xs text-foreground focus:outline-none focus:ring-1 focus:ring-primary"
                             >
                               <option value="Educación Básica">Educación Básica</option>
                               <option value="Educación Media Incompleta">
@@ -1084,7 +1084,7 @@ function PublicMatriculaPortal() {
                                   apoderado_titular_ocupacion: e.target.value,
                                 })
                               }
-                              className="w-full bg-surface-2 border border-border rounded-lg px-3.5 py-2.5 text-xs text-foreground focus:outline-none focus:ring-1 focus:ring-primary"
+                              className="w-full bg-surface-2 border border-border rounded-xl px-3.5 py-2.5 text-xs text-foreground focus:outline-none focus:ring-1 focus:ring-primary"
                             />
                           </div>
                         </div>
@@ -1113,7 +1113,7 @@ function PublicMatriculaPortal() {
                                   apoderado_suplente_nombres: e.target.value,
                                 })
                               }
-                              className="w-full bg-surface-2 border border-border rounded-lg px-3.5 py-2.5 text-xs text-foreground focus:outline-none focus:ring-1 focus:ring-primary"
+                              className="w-full bg-surface-2 border border-border rounded-xl px-3.5 py-2.5 text-xs text-foreground focus:outline-none focus:ring-1 focus:ring-primary"
                             />
                           </div>
 
@@ -1131,7 +1131,7 @@ function PublicMatriculaPortal() {
                                   apoderado_suplente_rut: e.target.value,
                                 })
                               }
-                              className="w-full bg-surface-2 border border-border rounded-lg px-3.5 py-2.5 text-xs text-foreground focus:outline-none focus:ring-1 focus:ring-primary font-mono"
+                              className="w-full bg-surface-2 border border-border rounded-xl px-3.5 py-2.5 text-xs text-foreground focus:outline-none focus:ring-1 focus:ring-primary font-mono"
                             />
                           </div>
 
@@ -1149,7 +1149,7 @@ function PublicMatriculaPortal() {
                                   apoderado_suplente_telefono: e.target.value,
                                 })
                               }
-                              className="w-full bg-surface-2 border border-border rounded-lg px-3.5 py-2.5 text-xs text-foreground focus:outline-none focus:ring-1 focus:ring-primary font-mono"
+                              className="w-full bg-surface-2 border border-border rounded-xl px-3.5 py-2.5 text-xs text-foreground focus:outline-none focus:ring-1 focus:ring-primary font-mono"
                             />
                           </div>
                         </div>
@@ -1191,7 +1191,7 @@ function PublicMatriculaPortal() {
                     <div className="space-y-6 animate-in fade-in-50">
                       <div className="border-b border-border pb-4">
                         <h2 className="text-lg font-bold text-foreground flex items-center gap-2">
-                          <HeartPulse className="w-5 h-5 text-rose-500" />
+                          <HeartPulse className="w-5 h-5 text-destructive" />
                           Paso 3: Antecedentes Académicos y de Salud
                         </h2>
                         <p className="text-xs text-muted-foreground mt-1">
@@ -1210,7 +1210,7 @@ function PublicMatriculaPortal() {
                             onChange={(e) =>
                               setFormData({ ...formData, curso_postula_id: e.target.value })
                             }
-                            className="w-full bg-surface-2 border border-border rounded-lg px-3.5 py-2.5 text-xs text-foreground focus:outline-none focus:ring-1 focus:ring-primary font-medium"
+                            className="w-full bg-surface-2 border border-border rounded-xl px-3.5 py-2.5 text-xs text-foreground focus:outline-none focus:ring-1 focus:ring-primary font-medium"
                           >
                             <option value="">Selecciona el curso</option>
                             {cursos.map((c) => (
@@ -1235,7 +1235,7 @@ function PublicMatriculaPortal() {
                                 colegio_procedencia: e.target.value,
                               })
                             }
-                            className="w-full bg-surface-2 border border-border rounded-lg px-3.5 py-2.5 text-xs text-foreground focus:outline-none focus:ring-1 focus:ring-primary"
+                            className="w-full bg-surface-2 border border-border rounded-xl px-3.5 py-2.5 text-xs text-foreground focus:outline-none focus:ring-1 focus:ring-primary"
                           />
                         </div>
 
@@ -1248,7 +1248,7 @@ function PublicMatriculaPortal() {
                             onChange={(e) =>
                               setFormData({ ...formData, prevision_salud: e.target.value })
                             }
-                            className="w-full bg-surface-2 border border-border rounded-lg px-3.5 py-2.5 text-xs text-foreground focus:outline-none focus:ring-1 focus:ring-primary"
+                            className="w-full bg-surface-2 border border-border rounded-xl px-3.5 py-2.5 text-xs text-foreground focus:outline-none focus:ring-1 focus:ring-primary"
                           >
                             <option value="FONASA">FONASA</option>
                             <option value="ISAPRE">ISAPRE</option>
@@ -1278,14 +1278,14 @@ function PublicMatriculaPortal() {
                             </div>
                           </label>
 
-                          <label className="flex items-center gap-3 p-3 bg-purple-500/5 border border-purple-500/20 rounded-lg cursor-pointer">
+                          <label className="flex items-center gap-3 p-3 bg-primary/5 border border-primary/20 rounded-lg cursor-pointer">
                             <input
                               type="checkbox"
                               checked={formData.es_pie}
                               onChange={(e) =>
                                 setFormData({ ...formData, es_pie: e.target.checked })
                               }
-                              className="rounded border-purple-500 text-purple-600 focus:ring-purple-500 w-4 h-4"
+                              className="rounded border-primary text-primary focus:ring-primary w-4 h-4"
                             />
                             <div>
                               <span className="text-xs font-semibold text-foreground block">
@@ -1300,7 +1300,7 @@ function PublicMatriculaPortal() {
 
                         {formData.es_pie && (
                           <div className="sm:col-span-2">
-                            <label className="block text-xs font-semibold text-purple-600 mb-1.5">
+                            <label className="block text-xs font-semibold text-primary mb-1.5">
                               Diagnóstico / Condición PIE
                             </label>
                             <input
@@ -1313,7 +1313,7 @@ function PublicMatriculaPortal() {
                                   diagnostico_pie: e.target.value,
                                 })
                               }
-                              className="w-full bg-surface-2 border border-purple-500/30 rounded-lg px-3.5 py-2.5 text-xs text-foreground focus:outline-none focus:ring-1 focus:ring-purple-500"
+                              className="w-full bg-surface-2 border border-primary/30 rounded-xl px-3.5 py-2.5 text-xs text-foreground focus:outline-none focus:ring-1 focus:ring-primary"
                             />
                           </div>
                         )}
@@ -1332,7 +1332,7 @@ function PublicMatriculaPortal() {
                                 alergias_enfermedades: e.target.value,
                               })
                             }
-                            className="w-full bg-surface-2 border border-border rounded-lg px-3.5 py-2.5 text-xs text-foreground focus:outline-none focus:ring-1 focus:ring-primary"
+                            className="w-full bg-surface-2 border border-border rounded-xl px-3.5 py-2.5 text-xs text-foreground focus:outline-none focus:ring-1 focus:ring-primary"
                           />
                         </div>
 
@@ -1347,7 +1347,7 @@ function PublicMatriculaPortal() {
                             onChange={(e) =>
                               setFormData({ ...formData, medicamentos: e.target.value })
                             }
-                            className="w-full bg-surface-2 border border-border rounded-lg px-3.5 py-2.5 text-xs text-foreground focus:outline-none focus:ring-1 focus:ring-primary"
+                            className="w-full bg-surface-2 border border-border rounded-xl px-3.5 py-2.5 text-xs text-foreground focus:outline-none focus:ring-1 focus:ring-primary"
                           />
                         </div>
                       </div>
@@ -1391,7 +1391,7 @@ function PublicMatriculaPortal() {
                       </div>
 
                       {estadoPortal?.documentosEnLinea === false ? (
-                        <div className="p-4 bg-amber-500/5 border border-amber-500/30 rounded-xl text-xs text-foreground">
+                        <div className="p-4 bg-warning/5 border border-warning/30 rounded-xl text-xs text-foreground">
                           En este momento los documentos no se reciben en línea. Envía tu solicitud
                           y presenta los certificados directamente en Secretaría.
                         </div>
@@ -1498,7 +1498,7 @@ function PublicMatriculaPortal() {
                               observaciones_apoderado: e.target.value,
                             })
                           }
-                          className="w-full bg-surface-2 border border-border rounded-lg p-3 text-xs text-foreground focus:outline-none focus:ring-1 focus:ring-primary"
+                          className="w-full bg-surface-2 border border-border rounded-xl p-3 text-xs text-foreground focus:outline-none focus:ring-1 focus:ring-primary"
                         />
                       </div>
 
@@ -1618,7 +1618,7 @@ function PublicMatriculaPortal() {
                   </div>
                 ) : trackingError ? (
                   <div className="bg-surface border border-border rounded-2xl p-8 text-center space-y-2">
-                    <AlertTriangle className="w-10 h-10 text-amber-500 mx-auto mb-2" />
+                    <AlertTriangle className="w-10 h-10 text-warning mx-auto mb-2" />
                     <h3 className="text-base font-bold text-foreground">
                       El servicio de consulta no está disponible
                     </h3>
@@ -1629,7 +1629,7 @@ function PublicMatriculaPortal() {
                   </div>
                 ) : trackingRespuesta?.resultado === "limitado" ? (
                   <div className="bg-surface border border-border rounded-2xl p-8 text-center space-y-2">
-                    <Clock className="w-10 h-10 text-amber-500 mx-auto mb-2" />
+                    <Clock className="w-10 h-10 text-warning mx-auto mb-2" />
                     <h3 className="text-base font-bold text-foreground">Demasiados intentos</h3>
                     <p className="text-xs text-muted-foreground max-w-sm mx-auto">
                       Por seguridad, la consulta está pausada temporalmente. Intenta más tarde.
@@ -1637,7 +1637,7 @@ function PublicMatriculaPortal() {
                   </div>
                 ) : !trackingResult ? (
                   <div className="bg-surface border border-border rounded-2xl p-8 text-center space-y-2">
-                    <AlertTriangle className="w-10 h-10 text-amber-500 mx-auto mb-2" />
+                    <AlertTriangle className="w-10 h-10 text-warning mx-auto mb-2" />
                     <h3 className="text-base font-bold text-foreground">
                       No encontramos una postulación con esos datos
                     </h3>
@@ -1687,8 +1687,8 @@ function PublicMatriculaPortal() {
                         {/* Motivo público de la observación (nunca las notas internas) */}
                         {trackingResult.estado === "observada" &&
                           trackingResult.motivo_observacion && (
-                            <div className="p-4 bg-orange-500/10 border border-orange-500/30 rounded-xl text-xs space-y-1">
-                              <span className="font-bold text-orange-600 block flex items-center gap-1.5">
+                            <div className="p-4 bg-warning/10 border border-warning/30 rounded-xl text-xs space-y-1">
+                              <span className="font-bold text-warning block flex items-center gap-1.5">
                                 <AlertTriangle className="w-4 h-4" /> Observaciones del Colegio:
                               </span>
                               <p className="text-foreground">{trackingResult.motivo_observacion}</p>
@@ -1697,17 +1697,17 @@ function PublicMatriculaPortal() {
 
                         {/* Si está aprobada: N° Matrícula y Curso Asignado */}
                         {trackingResult.estado === "aprobada" && (
-                          <div className="grid grid-cols-2 gap-4 p-4 bg-emerald-500/10 border border-emerald-500/30 rounded-xl text-xs">
+                          <div className="grid grid-cols-2 gap-4 p-4 bg-success/10 border border-success/30 rounded-xl text-xs">
                             <div>
-                              <span className="text-emerald-700 block font-semibold text-[11px]">
+                              <span className="text-success block font-semibold text-[11px]">
                                 N° Matrícula Oficial
                               </span>
-                              <span className="text-xl font-bold font-mono text-emerald-600">
+                              <span className="text-xl font-bold font-mono text-success">
                                 #{trackingResult.numero_matricula || "Asignado"}
                               </span>
                             </div>
                             <div>
-                              <span className="text-emerald-700 block font-semibold text-[11px]">
+                              <span className="text-success block font-semibold text-[11px]">
                                 Curso Asignado
                               </span>
                               <span className="text-sm font-bold text-foreground">

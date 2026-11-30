@@ -9,6 +9,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/lib/auth-context";
 import { PageHeader } from "@/components/PageHeader";
 
+import { Cargando, StatCard } from "@/components/institucional";
 export const Route = createFileRoute("/estudiantes/$id")({
   head: () => ({ meta: [{ title: "Ficha del estudiante — HorarioES" }] }),
   component: FichaEstudiante,
@@ -76,7 +77,7 @@ function FichaEstudiante() {
     return { total, presentes, ausentes, pct, promedio, porAsig };
   }, [data]);
 
-  if (isLoading) return <div className="text-sm text-muted-foreground p-6">Cargando ficha…</div>;
+  if (isLoading) return <Cargando texto="Cargando ficha…" />;
   if (!data?.alumno) return <div className="p-6">Estudiante no encontrado.</div>;
 
   const a = data.alumno as unknown as { nombres: string; apellidos: string; rut: string | null; apoderado: string | null; telefono: string | null; numero_lista: number | null; retirado_en: string | null; cursos: { nombre: string; nivel: string } | null };
@@ -94,17 +95,17 @@ function FichaEstudiante() {
       />
 
       {riesgo && (
-        <div className="mb-4 flex items-center gap-2 p-3 rounded-lg bg-amber-500/10 border border-amber-500/30 text-amber-700 dark:text-amber-300 text-sm">
+        <div className="mb-4 flex items-center gap-2 p-3 rounded-lg bg-warning/10 border border-warning/30 text-warning text-sm">
           <AlertTriangle className="w-4 h-4" /> Asistencia bajo el 85%: riesgo de inasistencia.
         </div>
       )}
 
       {/* KPIs */}
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-3 mb-6">
-        <Kpi icon={ClipboardList} label="% Asistencia" value={`${stats?.pct ?? 0}%`} color="#10b981" />
-        <Kpi icon={TrendingUp} label="Promedio general" value={String(stats?.promedio ?? "—")} color="#4f8ef7" />
-        <Kpi icon={Clock} label="Atrasos" value={data.atrasos.length} color="#f59e0b" />
-        <Kpi icon={ShieldCheck} label="Anotaciones" value={data.anots.length} color="#ef4444" />
+      <div className="mb-6 grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
+        <StatCard icon={ClipboardList} label="Asistencia" value={stats ? `${stats.pct} %` : null} vacio="Sin registros" description="Presentes sobre registros" tono="exito" />
+        <StatCard icon={TrendingUp} label="Promedio general" value={stats?.promedio && stats.promedio !== "—" ? stats.promedio : null} vacio="Sin notas" description="Escala 1,0 a 7,0" tono="primario" />
+        <StatCard icon={Clock} label="Atrasos" value={data.atrasos.length} description="Registrados" tono={data.atrasos.length ? "advertencia" : "exito"} />
+        <StatCard icon={ShieldCheck} label="Anotaciones" value={data.anots.length} description="Positivas, neutras y negativas" tono="info" />
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
@@ -141,7 +142,7 @@ function FichaEstudiante() {
           <Row label="Anotaciones −" value={data.anots.filter((x) => x.tipo === "negativa").length} />
           {data.anots.slice(0, 5).map((n, i) => (
             <div key={i} className="text-xs border-t border-border pt-2 mt-2">
-              <span className="text-muted-foreground">{n.fecha}</span> · <span className={n.tipo === "positiva" ? "text-emerald-500" : n.tipo === "negativa" ? "text-rose-500" : ""}>{n.tipo}</span>
+              <span className="text-muted-foreground">{n.fecha}</span> · <span className={n.tipo === "positiva" ? "text-success" : n.tipo === "negativa" ? "text-destructive" : ""}>{n.tipo}</span>
               <div className="text-foreground/80">{n.descripcion}</div>
             </div>
           ))}
@@ -170,21 +171,10 @@ function FichaEstudiante() {
   );
 }
 
-function Kpi({ icon: Icon, label, value, color }: { icon: typeof User; label: string; value: string | number; color: string }) {
-  return (
-    <div className="bg-surface border border-border rounded-xl p-4">
-      <div className="w-9 h-9 rounded-lg flex items-center justify-center mb-2" style={{ background: `${color}20`, color }}>
-        <Icon className="w-4 h-4" />
-      </div>
-      <div className="text-2xl font-bold">{value}</div>
-      <div className="text-xs text-muted-foreground mt-0.5">{label}</div>
-    </div>
-  );
-}
 
 function Section({ icon: Icon, title, children }: { icon: typeof User; title: string; children: React.ReactNode }) {
   return (
-    <div className="bg-surface border border-border rounded-xl p-4">
+    <div className="bg-surface border border-border rounded-2xl p-4 shadow-card">
       <div className="flex items-center gap-2 mb-3">
         <Icon className="w-4 h-4 text-primary" />
         <h3 className="font-semibold text-sm">{title}</h3>

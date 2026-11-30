@@ -71,7 +71,7 @@ export function MiHorarioSemana() {
       )}
 
       {docente && (
-        <div className="bg-surface border border-border rounded-xl overflow-hidden">
+        <div className="bg-surface border border-border rounded-2xl overflow-hidden shadow-card">
           <div className="overflow-x-auto">
             <table className="w-full text-sm">
               <thead className="bg-surface-2">
@@ -97,7 +97,7 @@ export function MiHorarioSemana() {
                       return (
                         <td key={dia} className="px-2 py-2 align-top">
                           <div
-                            className="rounded-md p-2 border-l-2"
+                            className="rounded-lg p-2 border-l-2"
                             style={{
                               borderColor: asig?.color ?? docente.color,
                               background: `${asig?.color ?? docente.color}14`,

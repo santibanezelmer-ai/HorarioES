@@ -273,7 +273,7 @@ function ImportarPage() {
         subtitle="Carga toda tu base anterior desde un archivo JSON o Excel"
       />
 
-      <div className="bg-surface border border-border rounded-xl p-6 mb-6">
+      <div className="bg-surface border border-border rounded-2xl p-6 mb-6 shadow-card">
         <div className="flex flex-col items-center text-center py-8">
           <div className="w-14 h-14 rounded-2xl bg-primary/15 text-primary flex items-center justify-center mb-4">
             <Upload className="w-7 h-7" />
@@ -309,7 +309,7 @@ function ImportarPage() {
       </div>
 
       {preview && (
-        <div className="bg-surface border border-border rounded-xl p-6 mb-6">
+        <div className="bg-surface border border-border rounded-2xl p-6 mb-6 shadow-card">
           <div className="flex items-center gap-2 mb-4">
             <FileSpreadsheet className="w-5 h-5 text-primary" />
             <h3 className="font-semibold">Resumen del archivo</h3>
@@ -332,13 +332,13 @@ function ImportarPage() {
       )}
 
       {logs.length > 0 && (
-        <div className="bg-surface border border-border rounded-xl p-6">
+        <div className="bg-surface border border-border rounded-2xl p-6 shadow-card">
           <h3 className="font-semibold mb-4">Resultado</h3>
           <ul className="space-y-2">
             {logs.map((l, i) => (
               <li key={i} className="flex items-start gap-3 text-sm">
                 {l.ok ? (
-                  <CheckCircle2 className="w-4 h-4 text-emerald-700 dark:text-emerald-400 mt-0.5 shrink-0" />
+                  <CheckCircle2 className="w-4 h-4 text-success mt-0.5 shrink-0" />
                 ) : (
                   <AlertCircle className="w-4 h-4 text-destructive mt-0.5 shrink-0" />
                 )}

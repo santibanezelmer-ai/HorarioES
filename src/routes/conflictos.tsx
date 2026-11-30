@@ -142,13 +142,13 @@ function ConflictosPage() {
       ) : (
         <div className="space-y-2">
           {conflicts.map((c) => (
-            <div key={c.key} className="bg-surface border border-amber-500/40 rounded-xl p-4 flex items-start gap-3">
-              <div className="w-9 h-9 rounded-lg bg-amber-500/15 text-amber-700 dark:text-amber-400 flex items-center justify-center shrink-0">
+            <div key={c.key} className="bg-surface border border-warning/40 rounded-2xl p-4 flex items-start gap-3 shadow-card">
+              <div className="w-9 h-9 rounded-lg bg-warning/15 text-warning flex items-center justify-center shrink-0">
                 <AlertTriangle className="w-4 h-4" />
               </div>
               <div className="flex-1 min-w-0">
                 <div className="font-medium">
-                  {c.tipo === "docente" ? "Docente" : "Espacio"}: <span className="text-amber-700 dark:text-amber-400">{c.recurso}</span>
+                  {c.tipo === "docente" ? "Docente" : "Espacio"}: <span className="text-warning">{c.recurso}</span>
                 </div>
                 <div className="text-xs text-muted-foreground mt-0.5">
                   {DIAS[c.dia]} · {c.bloqueNombre} · asignado en {c.cursos.length} cursos

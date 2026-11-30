@@ -19,6 +19,7 @@ import {
 } from "@/components/ui/dialog";
 import { handleDbError } from "@/lib/db-errors";
 
+import { Cargando, useConfirmacion } from "@/components/institucional";
 export const Route = createFileRoute("/calificaciones")({
   head: () => ({ meta: [{ title: "Calificaciones — HorarioES" }] }),
   component: CalificacionesPage,
@@ -47,6 +48,7 @@ const evalKeyOf = (descripcion: string, fecha: string, ponderacion: number) =>
   `${descripcion}__${fecha}__${ponderacion}`;
 
 function CalificacionesPage() {
+  const { confirmar, dialogo } = useConfirmacion();
   const { profile } = useAuth();
   const colegioId = profile?.colegio_id;
   const qc = useQueryClient();
@@ -217,6 +219,7 @@ function CalificacionesPage() {
 
   return (
     <div>
+      {dialogo}
       <div className="flex items-start justify-between gap-3">
         <PageHeader title="Notas" subtitle="Escala chilena 1.0 — 7.0 con ponderación" />
         <Button
@@ -228,7 +231,7 @@ function CalificacionesPage() {
         </Button>
       </div>
 
-      <div className="bg-surface border border-border rounded-xl p-4 mb-4 grid grid-cols-1 sm:grid-cols-2 gap-3">
+      <div className="bg-surface border border-border rounded-2xl p-4 mb-4 grid grid-cols-1 sm:grid-cols-2 gap-3 shadow-card">
         <div className="space-y-1.5">
           <Label>Curso</Label>
           <Select value={cursoId} onValueChange={setCursoId}>
@@ -252,16 +255,16 @@ function CalificacionesPage() {
       {!cursoId || !asigId ? (
         <EmptyState icon={NotebookPen} title="Elige curso y asignatura" description="Para ver y registrar notas." />
       ) : alumnosQ.isLoading ? (
-        <div className="text-sm text-muted-foreground">Cargando…</div>
+        <Cargando texto="Cargando…" />
       ) : (alumnosQ.data ?? []).length === 0 ? (
         <EmptyState icon={NotebookPen} title="Sin alumnos" description="Importa alumnos al curso primero." />
       ) : (
-        <div className="bg-surface border border-border rounded-xl overflow-auto">
+        <div className="overflow-auto rounded-2xl border border-border bg-surface shadow-card">
           <table className="w-full text-sm">
-            <thead className="bg-surface-2 text-muted-foreground text-xs uppercase">
+            <thead className="bg-surface-2 text-[11px] font-bold uppercase tracking-wide text-muted-foreground">
               <tr>
                 <th className="text-left px-3 py-2 w-12 sticky left-0 bg-surface-2">N°</th>
-                <th className="text-left px-3 py-2 min-w-[200px] sticky left-12 bg-surface-2">Alumno</th>
+                <th className="sticky left-12 min-w-[150px] bg-surface-2 px-3 py-3 text-left sm:min-w-[200px]">Estudiante</th>
                 {evaluaciones.map((ev) => (
                   <th key={ev.key} className="px-3 py-2 min-w-[140px] text-center align-top">
                     <div className="flex flex-col items-center gap-0.5">
@@ -278,15 +281,17 @@ function CalificacionesPage() {
                       <div className="flex gap-1">
                         <button
                           onClick={() => setDialog({ mode: "edit", evalKey: ev.key })}
-                          className="text-muted-foreground hover:text-foreground" title="Editar"
+                          aria-label={`Editar evaluación ${ev.descripcion}`}
+                          className="rounded p-1 text-muted-foreground hover:bg-surface-3 hover:text-primary" title="Editar"
                         >
                           <Pencil className="w-3 h-3" />
                         </button>
                         <button
-                          onClick={() => {
-                            if (confirm(`Eliminar evaluación "${ev.descripcion}"?`)) delEval.mutate(ev);
+                          onClick={async () => {
+                            if (await confirmar({ titulo: `¿Eliminar la evaluación «${ev.descripcion}»?`, descripcion: "Se eliminarán las notas registradas en esta evaluación.", accion: "Eliminar", peligro: true })) delEval.mutate(ev);
                           }}
-                          className="text-muted-foreground hover:text-destructive" title="Eliminar"
+                          aria-label={`Eliminar evaluación ${ev.descripcion}`}
+                          className="rounded p-1 text-muted-foreground hover:bg-destructive/10 hover:text-destructive" title="Eliminar"
                         >
                           <Trash2 className="w-3 h-3" />
                         </button>
@@ -301,14 +306,14 @@ function CalificacionesPage() {
               {alumnosQ.data!.map((al) => (
                 <tr key={al.id} className="border-t border-border">
                   <td className="px-3 py-2 text-muted-foreground sticky left-0 bg-surface">{al.numero_lista ?? "—"}</td>
-                  <td className="px-3 py-2 font-medium sticky left-12 bg-surface">{al.apellidos}, {al.nombres}</td>
+                  <td className="sticky left-12 bg-surface px-3 py-2.5 font-medium">{[al.apellidos, al.nombres].map((x) => x?.trim()).filter(Boolean).join(", ") || "—"}</td>
                   {evaluaciones.map((ev) => {
                     const n = ev.notas[al.id];
                     if (!n) return <td key={ev.key} className="px-3 py-2 text-center text-muted-foreground">—</td>;
                     const positive = Number(n.nota) >= 4;
                     return (
                       <td key={ev.key} className="px-3 py-2 text-center">
-                        <span className={`font-mono font-semibold ${positive ? "text-emerald-500" : "text-red-500"}`}>
+                        <span className={`font-mono font-semibold ${positive ? "text-success": "text-destructive"}`}>
                           {Number(n.nota).toFixed(1)}
                         </span>
                       </td>
@@ -437,7 +442,7 @@ function EvaluacionDialog({
           </div>
           <div className="space-y-1.5">
             <Label className="text-xs">Notas (1.0 a 7.0) — deja vacío para eliminar</Label>
-            <div className="max-h-[320px] overflow-y-auto border border-border rounded-md divide-y divide-border">
+            <div className="max-h-[320px] overflow-y-auto border border-border rounded-lg divide-y divide-border">
               {alumnos.map((a) => (
                 <div key={a.id} className="flex items-center gap-3 px-3 py-1.5">
                   <span className="text-xs text-muted-foreground w-6">{a.numero_lista ?? "—"}</span>

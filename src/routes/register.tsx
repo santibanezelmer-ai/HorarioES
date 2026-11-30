@@ -90,11 +90,11 @@ function RegisterPage() {
           <p className="text-sm text-muted-foreground">Tendrás tu propio espacio y URL de acceso.</p>
         </div>
 
-        <form onSubmit={submit} className="bg-surface border border-border rounded-xl p-6 shadow-elegant space-y-4">
+        <form onSubmit={submit} className="bg-surface border border-border rounded-2xl p-6 shadow-elegant space-y-4">
           <div>
             <label className="text-xs font-medium text-muted-foreground block mb-1.5">Nombre del colegio u organización</label>
             <input value={nombre} onChange={(e) => setNombre(e.target.value)} required
-              className="w-full px-3 py-2.5 bg-input border border-border rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-ring"
+              className="w-full px-3 py-2.5 bg-input border border-border rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-ring"
               placeholder="Colegio Porvenir" />
           </div>
 
@@ -118,27 +118,27 @@ function RegisterPage() {
             <div>
               <label className="text-xs font-medium text-muted-foreground block mb-1.5">Tu nombre (administrador)</label>
               <input value={adminName} onChange={(e) => setAdminName(e.target.value)} required minLength={2}
-                className="w-full px-3 py-2.5 bg-input border border-border rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-ring" />
+                className="w-full px-3 py-2.5 bg-input border border-border rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-ring" />
             </div>
             <div>
               <label className="text-xs font-medium text-muted-foreground block mb-1.5">Correo</label>
               <input type="email" value={adminEmail} onChange={(e) => setAdminEmail(e.target.value)} required
-                className="w-full px-3 py-2.5 bg-input border border-border rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-ring" />
+                className="w-full px-3 py-2.5 bg-input border border-border rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-ring" />
             </div>
             <div>
               <label className="text-xs font-medium text-muted-foreground block mb-1.5">Contraseña (mínimo 8)</label>
               <input type="password" value={adminPassword} onChange={(e) => setAdminPassword(e.target.value)} required minLength={8}
-                className="w-full px-3 py-2.5 bg-input border border-border rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-ring" />
+                className="w-full px-3 py-2.5 bg-input border border-border rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-ring" />
             </div>
             <div>
               <label className="text-xs font-medium text-muted-foreground block mb-1.5">Teléfono (opcional)</label>
               <input value={phone} onChange={(e) => setPhone(e.target.value)}
-                className="w-full px-3 py-2.5 bg-input border border-border rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-ring" />
+                className="w-full px-3 py-2.5 bg-input border border-border rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-ring" />
             </div>
           </div>
 
           <button type="submit" disabled={busy}
-            className="w-full bg-gradient-primary text-white font-semibold py-2.5 rounded-md hover:opacity-90 flex items-center justify-center gap-2 shadow-elegant disabled:opacity-60">
+            className="w-full bg-gradient-primary text-white font-semibold py-2.5 rounded-lg hover:opacity-90 flex items-center justify-center gap-2 shadow-elegant disabled:opacity-60">
             {busy ? <Loader2 className="w-4 h-4 animate-spin" /> : <>Crear y entrar <ArrowRight className="w-4 h-4" /></>}
           </button>
         </form>

@@ -8,6 +8,7 @@ import { useAuth } from "@/lib/auth-context";
 import { PageHeader } from "@/components/PageHeader";
 import { EmptyState } from "@/components/EmptyState";
 
+import { Cargando } from "@/components/institucional";
 export const Route = createFileRoute("/estadisticas")({
   head: () => ({ meta: [{ title: "Estadísticas UTP — HorarioES" }] }),
   component: EstadisticasPage,
@@ -53,7 +54,7 @@ function EstadisticasPage() {
     });
   }, [data]);
 
-  if (isLoading) return <div className="text-sm text-muted-foreground">Cargando estadísticas…</div>;
+  if (isLoading) return <Cargando texto="Cargando estadísticas…" />;
   if (!data || data.docentes.length === 0) {
     return (
       <div>
@@ -70,7 +71,7 @@ function EstadisticasPage() {
     <div>
       <PageHeader title="Estadísticas UTP" subtitle={`${rows.length} docentes · ${totalAsig} hrs asignadas / ${totalContr} contratadas`} />
 
-      <div className="bg-surface border border-border rounded-xl overflow-hidden">
+      <div className="bg-surface border border-border rounded-2xl overflow-hidden shadow-card">
         <table className="w-full text-sm">
           <thead className="bg-surface-2 text-xs text-muted-foreground">
             <tr>
@@ -92,7 +93,7 @@ function EstadisticasPage() {
                 </td>
                 <td className="px-4 py-2 text-right tabular-nums">{r.asignadas}</td>
                 <td className="px-4 py-2 text-right tabular-nums text-muted-foreground">{r.contratadas || "—"}</td>
-                <td className={`px-4 py-2 text-right tabular-nums ${r.diff === 0 ? "" : r.diff < 0 ? "text-amber-500" : "text-red-500"}`}>
+                <td className={`px-4 py-2 text-right tabular-nums ${r.diff === 0 ? "": r.diff < 0 ? "text-warning": "text-destructive"}`}>
                   {r.contratadas ? (r.diff > 0 ? `+${r.diff}` : r.diff) : "—"}
                 </td>
                 <td className="px-4 py-2">
@@ -109,10 +110,10 @@ function EstadisticasPage() {
 
 function EstadoBadge({ estado }: { estado: "ok" | "bajo" | "sobre" | "sin" }) {
   const map = {
-    ok: { label: "Completo", cls: "bg-emerald-500/15 text-emerald-500" },
-    bajo: { label: "Bajo carga", cls: "bg-amber-500/15 text-amber-500" },
-    sobre: { label: "Sobre carga", cls: "bg-red-500/15 text-red-500" },
+    ok: { label: "Completo", cls: "bg-success/15 text-success" },
+    bajo: { label: "Bajo carga", cls: "bg-warning/15 text-warning" },
+    sobre: { label: "Sobre carga", cls: "bg-destructive/15 text-destructive" },
     sin: { label: "Sin contrato", cls: "bg-muted text-muted-foreground" },
   }[estado];
-  return <span className={`inline-flex items-center px-2 py-0.5 rounded-md text-xs font-medium ${map.cls}`}>{map.label}</span>;
+  return <span className={`inline-flex items-center px-2 py-0.5 rounded-lg text-xs font-medium ${map.cls}`}>{map.label}</span>;
 }

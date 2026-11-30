@@ -485,12 +485,12 @@ export function GeneradorHorarioModal({
                   <span className="text-muted-foreground font-medium">Horas configuradas en la carga:</span>
                   <span
                     className={`font-bold ${
-                      totalHorasCarga > maxBloquesSemana
-                        ? "text-destructive"
-                        : totalHorasCarga === maxBloquesSemana
-                        ? "text-emerald-600"
-                        : "text-primary"
-                    }`}
+ totalHorasCarga > maxBloquesSemana
+ ? "text-destructive"
+ : totalHorasCarga === maxBloquesSemana
+ ? "text-success"
+ : "text-primary"
+ }`}
                   >
                     {totalHorasCarga} / {maxBloquesSemana} horas
                   </span>
@@ -538,7 +538,7 @@ export function GeneradorHorarioModal({
                 </Button>
               </div>
 
-              <div className="border border-border rounded-xl overflow-hidden bg-surface">
+              <div className="border border-border rounded-2xl overflow-hidden bg-surface shadow-card">
                 <table className="w-full text-xs">
                   <thead className="bg-surface-2 border-b border-border text-muted-foreground">
                     <tr>
@@ -573,7 +573,7 @@ export function GeneradorHorarioModal({
                                   e.target.value === NONE ? null : e.target.value
                                 )
                               }
-                              className="w-full max-w-xs px-2.5 py-1 bg-surface border border-border rounded-lg text-xs font-medium text-foreground focus:outline-none focus:ring-1 focus:ring-primary"
+                              className="w-full max-w-xs px-2.5 py-1 bg-surface border border-border rounded-xl text-xs font-medium text-foreground focus:outline-none focus:ring-1 focus:ring-primary"
                             >
                               <option value={NONE}>-- Sin docente asignado --</option>
                               {docentes.map((d) => (
@@ -599,7 +599,7 @@ export function GeneradorHorarioModal({
                                 onChange={(e) =>
                                   handleUpdateHoras(asig.id, parseInt(e.target.value, 10) || 0)
                                 }
-                                className="w-16 px-2 py-1 text-center bg-surface border border-border rounded-lg text-xs font-bold text-foreground focus:outline-none focus:ring-1 focus:ring-primary"
+                                className="w-16 px-2 py-1 text-center bg-surface border border-border rounded-xl text-xs font-bold text-foreground focus:outline-none focus:ring-1 focus:ring-primary"
                               />
                               <span className="text-muted-foreground text-[11px]">hrs</span>
                             </div>
@@ -619,9 +619,9 @@ export function GeneradorHorarioModal({
               <div className="space-y-4">
                 {/* Banner de Estado del Resultado */}
                 {resultadoActual.completado ? (
-                  <div className="p-3 bg-emerald-500/10 border border-emerald-500/30 rounded-xl flex items-center justify-between text-xs text-emerald-800 dark:text-emerald-200">
+                  <div className="p-3 bg-success/10 border border-success/30 rounded-xl flex items-center justify-between text-xs text-success">
                     <div className="flex items-center gap-2">
-                      <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+                      <CheckCircle2 className="w-4 h-4 text-success shrink-0" />
                       <span>
                         <strong>¡Horario 100% completado sin conflictos!</strong> Se asignaron los{" "}
                         {resultadoActual.horasAsignadas} bloques requeridos.
@@ -637,10 +637,10 @@ export function GeneradorHorarioModal({
                     </Button>
                   </div>
                 ) : (
-                  <div className="p-3 bg-amber-500/10 border border-amber-500/30 rounded-xl space-y-1.5 text-xs text-amber-900 dark:text-amber-200">
+                  <div className="p-3 bg-warning/10 border border-warning/30 rounded-xl space-y-1.5 text-xs text-warning">
                     <div className="flex items-center justify-between">
                       <div className="flex items-center gap-2 font-bold">
-                        <AlertTriangle className="w-4 h-4 text-amber-600" />
+                        <AlertTriangle className="w-4 h-4 text-warning" />
                         Asignación parcial: {resultadoActual.horasAsignadas} de{" "}
                         {resultadoActual.horasRequeridas} bloques ubicados
                       </div>
@@ -754,10 +754,10 @@ export function GeneradorHorarioModal({
                       <div
                         key={det.asignaturaId}
                         className={`p-2 rounded-lg border text-xs flex items-center justify-between ${
-                          det.cumplido
-                            ? "bg-surface border-border text-foreground"
-                            : "bg-amber-500/10 border-amber-500/30 text-amber-800 dark:text-amber-300"
-                        }`}
+ det.cumplido
+ ? "bg-surface border-border text-foreground"
+ : "bg-warning/10 border-warning/30 text-warning "
+ }`}
                       >
                         <div className="truncate mr-2">
                           <span
@@ -820,7 +820,7 @@ export function GeneradorHorarioModal({
                 size="sm"
                 onClick={() => applyMutation.mutate()}
                 disabled={applyMutation.isPending || !resultadoActual}
-                className="bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-xs shadow-sm flex items-center gap-1.5 cursor-pointer"
+                className="bg-success hover:bg-success text-success-foreground font-semibold text-xs shadow-sm flex items-center gap-1.5 cursor-pointer"
               >
                 <Check className="w-3.5 h-3.5" />
                 {applyMutation.isPending ? "Aplicando Horario…" : "✓ Aplicar y Guardar Horario"}

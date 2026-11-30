@@ -119,7 +119,7 @@ function MisClasesPage() {
         subtitle={`${docente?.nombre ?? "Docente"} · ${today}`}
       />
 
-      <div className="inline-flex rounded-md border border-border overflow-hidden mb-4 no-print">
+      <div className="inline-flex rounded-lg border border-border overflow-hidden mb-4 no-print">
         {(["hoy", "semana"] as const).map((t) => (
           <button
             key={t}
@@ -164,7 +164,7 @@ function MisClasesPage() {
           const curso = cursoMap[s.curso_id];
           const asig = s.asignatura_id ? asigMap[s.asignatura_id] : null;
           return (
-            <div key={s.id} className="bg-surface border border-border rounded-xl p-4">
+            <div key={s.id} className="bg-surface border border-border rounded-2xl p-4 shadow-card">
               <div className="flex items-start justify-between gap-4">
                 <div className="flex items-start gap-3 min-w-0">
                   <div
@@ -178,13 +178,13 @@ function MisClasesPage() {
                   </div>
                 </div>
                 <div className="flex flex-wrap gap-2 justify-end">
-                  <Link to="/asistencia" className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-medium bg-surface-2 hover:bg-sidebar-accent transition-colors">
+                  <Link to="/asistencia" className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium bg-surface-2 hover:bg-sidebar-accent transition-colors">
                     <ClipboardList className="w-3.5 h-3.5" /> Asistencia
                   </Link>
-                  <Link to="/calificaciones" className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-medium bg-surface-2 hover:bg-sidebar-accent transition-colors">
+                  <Link to="/calificaciones" className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium bg-surface-2 hover:bg-sidebar-accent transition-colors">
                     <NotebookPen className="w-3.5 h-3.5" /> Notas
                   </Link>
-                  <Link to="/libro-clases" className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-medium bg-surface-2 hover:bg-sidebar-accent transition-colors">
+                  <Link to="/libro-clases" className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium bg-surface-2 hover:bg-sidebar-accent transition-colors">
                     <BookOpen className="w-3.5 h-3.5" /> Libro
                   </Link>
                 </div>

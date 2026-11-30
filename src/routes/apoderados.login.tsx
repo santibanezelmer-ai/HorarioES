@@ -205,7 +205,7 @@ function ApoderadosLoginPage() {
       {/* Fondos decorativos sutiles */}
       <div className="absolute inset-0 -z-10 pointer-events-none">
         <div className="absolute top-1/4 left-1/4 w-96 h-96 rounded-full bg-primary/10 blur-3xl" />
-        <div className="absolute bottom-1/4 right-1/4 w-96 h-96 rounded-full bg-emerald-500/10 blur-3xl" />
+        <div className="absolute bottom-1/4 right-1/4 w-96 h-96 rounded-full bg-success/10 blur-3xl" />
       </div>
 
       <div className="w-full max-w-md">
@@ -225,7 +225,7 @@ function ApoderadosLoginPage() {
         {/* Vista: Cuenta Pendiente de Activación */}
         {view === "activation_pending" && (
           <div className="bg-surface border border-border rounded-2xl p-6 shadow-elegant space-y-5 animate-in fade-in-50">
-            <div className="w-12 h-12 rounded-full bg-amber-500/10 border border-amber-500/30 flex items-center justify-center mx-auto text-amber-500">
+            <div className="w-12 h-12 rounded-full bg-warning/10 border border-warning/30 flex items-center justify-center mx-auto text-warning">
               <Mail className="w-6 h-6" />
             </div>
 
@@ -285,7 +285,7 @@ function ApoderadosLoginPage() {
 
             {resetSent ? (
               <div className="text-center py-4 space-y-3">
-                <CheckCircle2 className="w-10 h-10 text-emerald-500 mx-auto" />
+                <CheckCircle2 className="w-10 h-10 text-success mx-auto" />
                 <p className="text-xs text-muted-foreground">
                   Si el correo <span className="font-semibold text-foreground">{resetEmail}</span> está registrado, recibirás un enlace para crear tu nueva contraseña.
                 </p>
@@ -318,7 +318,7 @@ function ApoderadosLoginPage() {
                       onChange={(e) => setResetEmail(e.target.value)}
                       placeholder="apoderado@ejemplo.cl"
                       required
-                      className="w-full bg-input border border-border rounded-lg pl-9 pr-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary"
+                      className="w-full bg-input border border-border rounded-xl pl-9 pr-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary"
                     />
                   </div>
                 </div>

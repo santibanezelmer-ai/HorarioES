@@ -14,6 +14,7 @@ import {
 import { useAuth } from "@/lib/auth-context";
 import heroImage from "@/assets/landing-hero.jpg";
 
+import { TONO_ICONO, type Tono } from "@/components/institucional";
 export const Route = createFileRoute("/")({
   head: () => ({
     meta: [
@@ -69,7 +70,7 @@ function LandingPage() {
             </Link>
             <Link
               to="/register"
-              className="inline-flex items-center gap-1.5 rounded-md bg-primary px-3.5 py-2 text-sm font-medium text-primary-foreground hover:opacity-90 transition-opacity"
+              className="inline-flex items-center gap-1.5 rounded-lg bg-primary px-3.5 py-2 text-sm font-medium text-primary-foreground hover:opacity-90 transition-opacity"
             >
               Crea uno gratis <ArrowRight className="w-3.5 h-3.5" />
             </Link>
@@ -106,13 +107,13 @@ function LandingPage() {
             <div className="mt-7 flex flex-wrap gap-3">
               <Link
                 to="/register"
-                className="inline-flex items-center gap-2 rounded-md bg-primary px-5 py-2.5 text-sm font-medium text-primary-foreground hover:opacity-90 transition-opacity"
+                className="inline-flex items-center gap-2 rounded-lg bg-primary px-5 py-2.5 text-sm font-medium text-primary-foreground hover:opacity-90 transition-opacity"
               >
                 Crea uno gratis <ArrowRight className="w-4 h-4" />
               </Link>
               <a
                 href="#features"
-                className="inline-flex items-center gap-2 rounded-md border border-border px-5 py-2.5 text-sm font-medium hover:bg-surface transition-colors"
+                className="inline-flex items-center gap-2 rounded-xl border border-border px-5 py-2.5 text-sm font-medium hover:bg-surface transition-colors"
               >
                 Ver características
               </a>
@@ -171,47 +172,44 @@ function LandingPage() {
               icon: CalendarRange,
               title: "Horarios inteligentes",
               text: "Crea y publica horarios por curso, docente o sala. Detecta conflictos automáticamente.",
-              color: "#4f8ef7",
+              tono: "primario",
             },
             {
               icon: ClipboardCheck,
               title: "Asistencia por bloque",
               text: "Registro diario oficial + eventos por bloque: retiros, atrasos y salidas tempranas.",
-              color: "#34d399",
+              tono: "exito",
             },
             {
               icon: BookOpen,
               title: "Planificaciones y libro de clases",
               text: "Carga objetivos, marca clases ejecutadas y mide cobertura curricular real.",
-              color: "#fbbf24",
+              tono: "advertencia",
             },
             {
               icon: GraduationCap,
               title: "Calificaciones",
               text: "Notas por asignatura y curso, accesibles para docentes y dirección.",
-              color: "#7c6af7",
+              tono: "info",
             },
             {
               icon: Users,
               title: "Roles y permisos",
               text: "Admin, UTP, docentes y profesores jefes. Cada uno ve y edita lo que corresponde.",
-              color: "#f87171",
+              tono: "peligro",
             },
             {
               icon: ShieldCheck,
               title: "Multi-colegio seguro",
               text: "Cada colegio con sus datos aislados, branding propio y enlace público de acceso.",
-              color: "#818cf8",
+              tono: "primario",
             },
           ].map((f) => (
             <div
               key={f.title}
-              className="group rounded-xl border border-border bg-surface p-6 hover:border-primary/50 transition-colors"
+              className="group rounded-2xl border border-border bg-surface p-6 hover:border-primary/50 transition-colors shadow-card"
             >
-              <div
-                className="w-10 h-10 rounded-lg flex items-center justify-center mb-4"
-                style={{ background: `${f.color}20`, color: f.color }}
-              >
+              <div className={`mb-4 flex h-10 w-10 items-center justify-center rounded-xl ${TONO_ICONO[f.tono as Tono]}`}>
                 <f.icon className="w-5 h-5" />
               </div>
               <h3 className="font-semibold">{f.title}</h3>
@@ -264,7 +262,7 @@ function LandingPage() {
         <div className="mt-7 flex justify-center gap-3">
           <Link
             to="/register"
-            className="inline-flex items-center gap-2 rounded-md bg-primary px-6 py-3 text-sm font-medium text-primary-foreground hover:opacity-90 transition-opacity"
+            className="inline-flex items-center gap-2 rounded-lg bg-primary px-6 py-3 text-sm font-medium text-primary-foreground hover:opacity-90 transition-opacity"
           >
             Crea uno gratis <ArrowRight className="w-4 h-4" />
           </Link>
@@ -275,7 +273,7 @@ function LandingPage() {
       <footer className="border-t border-border/60">
         <div className="max-w-6xl mx-auto px-4 sm:px-6 py-8 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-muted-foreground">
           <div className="flex items-center gap-2">
-            <span className="w-6 h-6 rounded-md bg-gradient-to-br from-primary to-accent flex items-center justify-center text-primary-foreground">
+            <span className="w-6 h-6 rounded-lg bg-gradient-to-br from-primary to-accent flex items-center justify-center text-primary-foreground">
               <CalendarRange className="w-3 h-3" />
             </span>
             <span>© {new Date().getFullYear()} HorarioES</span>

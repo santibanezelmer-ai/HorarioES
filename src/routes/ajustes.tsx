@@ -77,7 +77,7 @@ function AjustesPage() {
       <PageHeader title="Ajustes" subtitle="Información del colegio y de tu perfil" />
 
       <div className="grid gap-6 max-w-2xl">
-        <section className="bg-surface border border-border rounded-xl p-5">
+        <section className="bg-surface border border-border rounded-2xl p-5 shadow-card">
           <h2 className="text-sm font-semibold mb-4">Colegio</h2>
           <div className="space-y-4">
             <div className="space-y-2">
@@ -98,7 +98,7 @@ function AjustesPage() {
           </div>
         </section>
 
-        <section className="bg-surface border border-border rounded-xl p-5">
+        <section className="bg-surface border border-border rounded-2xl p-5 shadow-card">
           <h2 className="text-sm font-semibold mb-4">Mi perfil</h2>
           <div className="space-y-4">
             <div className="space-y-2">
@@ -154,11 +154,11 @@ function InvitacionesSection({ colegioId, accessToken }: { colegioId: string; ac
   const linkFor = (token: string) => `${window.location.origin}/invitacion/${token}`;
 
   return (
-    <section className="bg-surface border border-border rounded-xl p-5">
+    <section className="bg-surface border border-border rounded-2xl p-5 shadow-card">
       <h2 className="text-sm font-semibold mb-4 flex items-center gap-2"><Mail className="w-4 h-4" /> Invitaciones</h2>
       <div className="grid sm:grid-cols-[1fr_140px_auto] gap-2 mb-4">
         <Input type="email" placeholder="email@colegio.cl" value={email} onChange={(e) => setEmail(e.target.value)} />
-        <select className="bg-input border border-border rounded-md px-3 text-sm" value={role} onChange={(e) => setRole(e.target.value as typeof role)}>
+        <select className="bg-input border border-border rounded-xl px-3 text-sm focus:outline-none focus:border-primary/50 focus:ring-2 focus:ring-ring/30" value={role} onChange={(e) => setRole(e.target.value as typeof role)}>
           <option value="docente">Docente</option>
           <option value="utp">UTP</option>
           <option value="editor">Editor</option>

@@ -21,6 +21,7 @@ import {
 } from "@/components/ui/alert-dialog";
 import { handleDbError } from "@/lib/db-errors";
 
+import { Cargando } from "@/components/institucional";
 export const Route = createFileRoute("/mis-cursos")({
   head: () => ({ meta: [{ title: "Mis cursos — HorarioES" }] }),
   component: MisCursosPage,
@@ -213,7 +214,7 @@ function AlumnosManager({ cursoId, colegioId }: { cursoId: string; colegioId: st
       </div>
 
       {isLoading ? (
-        <div className="text-sm text-muted-foreground">Cargando…</div>
+        <Cargando texto="Cargando…" />
       ) : alumnos.length === 0 ? (
         <div className="text-sm text-muted-foreground">Sin alumnos. Agrega uno o impórtalos desde Excel.</div>
       ) : (
@@ -227,10 +228,10 @@ function AlumnosManager({ cursoId, colegioId }: { cursoId: string; colegioId: st
                   {a.rut ?? "sin RUT"}{a.apoderado ? ` · ${a.apoderado}` : ""}{a.telefono ? ` · ${a.telefono}` : ""}
                 </div>
               </div>
-              <Button size="icon" variant="ghost" onClick={() => { setEditing(a); setOpen(true); }}>
+              <Button aria-label="Editar" size="icon" variant="ghost" onClick={() => { setEditing(a); setOpen(true); }}>
                 <Pencil className="w-4 h-4" />
               </Button>
-              <Button size="icon" variant="ghost" onClick={() => setToDelete(a)}>
+              <Button aria-label="Eliminar" size="icon" variant="ghost" onClick={() => setToDelete(a)}>
                 <Trash2 className="w-4 h-4" />
               </Button>
             </div>

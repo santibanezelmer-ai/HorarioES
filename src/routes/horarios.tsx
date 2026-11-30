@@ -306,7 +306,7 @@ function HorariosPage() {
         actions={
           <div className="flex w-full flex-wrap items-center gap-2 no-print sm:w-auto sm:justify-end">
             {conflictCount > 0 && (
-              <span className="flex items-center gap-1 text-xs text-amber-700 dark:text-amber-400 px-2 py-1 rounded-md bg-amber-500/10">
+              <span className="flex items-center gap-1 text-xs text-warning px-2 py-1 rounded-lg bg-warning/10">
                 <AlertTriangle className="w-3.5 h-3.5" /> {conflictCount} conflicto{conflictCount === 1 ? "" : "s"}
               </span>
             )}
@@ -331,7 +331,7 @@ function HorariosPage() {
             >
               <Wand2 className="w-4 h-4" /> Generar Horario
             </Button>
-            <div className="inline-flex rounded-md border border-border overflow-hidden">
+            <div className="inline-flex rounded-lg border border-border overflow-hidden">
               <button
                 type="button"
                 onClick={() => setViewMode("curso")}
@@ -406,7 +406,7 @@ function HorariosPage() {
                       if (!isClase) {
                         return (
                           <td key={dia} className="p-1 align-top">
-                            <div className="rounded-md bg-muted/30 h-16 flex items-center justify-center text-[10px] text-muted-foreground capitalize">
+                            <div className="rounded-lg bg-muted/30 h-16 flex items-center justify-center text-[10px] text-muted-foreground capitalize">
                               {b.tipo}
                             </div>
                           </td>
@@ -422,19 +422,19 @@ function HorariosPage() {
                           <button
                             type="button"
                             onClick={() => setEditing({ dia, slot: slotIdx, current: cell })}
-                            className={`w-full text-left rounded-md h-16 px-2 py-1.5 transition-all border text-xs ${
-                              cell
-                                ? hasConflict
-                                  ? "border-amber-500/60 bg-amber-500/10"
-                                  : "border-border bg-background hover:border-primary"
-                                : "border-dashed border-border/50 hover:border-primary hover:bg-surface"
-                            }`}
+                            className={`w-full text-left rounded-lg h-16 px-2 py-1.5 transition-all border text-xs ${
+ cell
+ ? hasConflict
+ ? "border-warning/60 bg-warning/10"
+ : "border-border bg-background hover:border-primary"
+ : "border-dashed border-border/50 hover:border-primary hover:bg-surface"
+ }`}
                             style={cell && asg && !hasConflict ? { borderLeft: `3px solid ${asg.color}` } : undefined}
                           >
                             {cell ? (
                               <div className="space-y-0.5">
                                 {hasConflict && (
-                                  <div className="flex items-center gap-1 text-[9px] text-amber-700 dark:text-amber-400 font-medium">
+                                  <div className="flex items-center gap-1 text-[9px] text-warning font-medium">
                                     <AlertTriangle className="w-2.5 h-2.5" /> Conflicto
                                   </div>
                                 )}
@@ -484,7 +484,7 @@ function HorariosPage() {
                       if (!isClase) {
                         return (
                           <td key={dia} className="p-1 align-top">
-                            <div className="rounded-md bg-muted/30 h-16 flex items-center justify-center text-[10px] text-muted-foreground capitalize">
+                            <div className="rounded-lg bg-muted/30 h-16 flex items-center justify-center text-[10px] text-muted-foreground capitalize">
                               {b.tipo}
                             </div>
                           </td>
@@ -495,17 +495,17 @@ function HorariosPage() {
                       return (
                         <td key={dia} className="p-1 align-top">
                           {cellsHere.length === 0 ? (
-                            <div className="w-full rounded-md h-16 px-2 py-1.5 border border-dashed border-border/50 text-xs text-muted-foreground/60 flex items-center justify-center">
+                            <div className="w-full rounded-lg h-16 px-2 py-1.5 border border-dashed border-border/50 text-xs text-muted-foreground/60 flex items-center justify-center">
                               libre
                             </div>
                           ) : (
-                            <div className={`w-full rounded-md h-16 px-2 py-1.5 border text-xs space-y-0.5 overflow-hidden ${
-                              isMulti ? "border-amber-500/60 bg-amber-500/10" : "border-border bg-background"
-                            }`}
+                            <div className={`w-full rounded-lg h-16 px-2 py-1.5 border text-xs space-y-0.5 overflow-hidden ${
+ isMulti ? "border-warning/60 bg-warning/10": "border-border bg-background"
+ }`}
                               style={!isMulti && cellsHere[0].asignatura_id ? { borderLeft: `3px solid ${asgMap[cellsHere[0].asignatura_id]?.color ?? "transparent"}` } : undefined}
                             >
                               {isMulti && (
-                                <div className="flex items-center gap-1 text-[9px] text-amber-700 dark:text-amber-400 font-medium">
+                                <div className="flex items-center gap-1 text-[9px] text-warning font-medium">
                                   <AlertTriangle className="w-2.5 h-2.5" /> Conflicto
                                 </div>
                               )}

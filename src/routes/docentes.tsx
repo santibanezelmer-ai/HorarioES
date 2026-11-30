@@ -17,6 +17,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Switch } from "@/components/ui/switch";
+import { Cargando } from "@/components/institucional";
 import {
   Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter,
 } from "@/components/ui/dialog";
@@ -190,15 +191,15 @@ function DocentesPage() {
 
       {/* Barra de estado de cuentas docentes */}
       {items.length > 0 && (
-        <div className="bg-surface border border-border rounded-xl p-3 flex flex-wrap items-center justify-between gap-3 text-xs">
+        <div className="bg-surface border border-border rounded-2xl p-3 flex flex-wrap items-center justify-between gap-3 text-xs shadow-card">
           <div className="flex items-center gap-4 flex-wrap">
             <div className="flex items-center gap-1.5">
-              <span className="w-2.5 h-2.5 rounded-full bg-emerald-500" />
+              <span className="w-2.5 h-2.5 rounded-full bg-success" />
               <span className="font-medium text-foreground">{docentesVinculados.length}</span>
               <span className="text-muted-foreground">con cuenta activa</span>
             </div>
             <div className="flex items-center gap-1.5">
-              <span className="w-2.5 h-2.5 rounded-full bg-amber-500" />
+              <span className="w-2.5 h-2.5 rounded-full bg-warning" />
               <span className="font-medium text-foreground">{docentesInvitados.length}</span>
               <span className="text-muted-foreground">invitación pendiente</span>
             </div>
@@ -224,7 +225,7 @@ function DocentesPage() {
       )}
 
       {isLoading ? (
-        <div className="text-sm text-muted-foreground">Cargando…</div>
+        <Cargando texto="Cargando…" />
       ) : items.length === 0 ? (
         <EmptyState
           icon={Users}
@@ -235,7 +236,7 @@ function DocentesPage() {
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
           {items.map((d) => (
-            <div key={d.id} className="bg-surface border border-border rounded-xl p-4 flex items-center gap-3">
+            <div key={d.id} className="bg-surface border border-border rounded-2xl p-4 flex items-center gap-3 shadow-card">
               <div className="w-10 h-10 rounded-full shrink-0 flex items-center justify-center text-sm font-semibold text-white"
                    style={{ background: d.color }}>
                 {d.nombre.split(" ").map((p) => p[0]).slice(0, 2).join("")}
@@ -244,9 +245,9 @@ function DocentesPage() {
                 <div className="font-medium truncate flex items-center gap-2">
                   {d.nombre}
                   {d.es_pie && <span className="text-[10px] px-1.5 py-0.5 rounded bg-primary/20 text-primary">PIE</span>}
-                  {d.user_id && <span className="text-[10px] px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-700 dark:text-emerald-400">Acceso</span>}
+                  {d.user_id && <span className="text-[10px] px-1.5 py-0.5 rounded bg-success/20 text-success">Acceso</span>}
                   {!d.user_id && d.invited_email && (
-                    <span className="text-[10px] px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-700 dark:text-amber-400 flex items-center gap-1">
+                    <span className="text-[10px] px-1.5 py-0.5 rounded bg-warning/20 text-warning flex items-center gap-1">
                       <MailQuestion className="w-3 h-3" /> Invitado
                     </span>
                   )}
@@ -262,14 +263,14 @@ function DocentesPage() {
                   <Unlink className="w-4 h-4" />
                 </Button>
               ) : (
-                <Button size="icon" variant="ghost" title="Invitar / vincular cuenta" onClick={() => { setLinking(d); setLinkEmail(""); }}>
+                <Button aria-label="Copiar enlace" size="icon" variant="ghost" title="Invitar / vincular cuenta" onClick={() => { setLinking(d); setLinkEmail(""); }}>
                   <Link2 className="w-4 h-4" />
                 </Button>
               )}
-              <Button size="icon" variant="ghost" onClick={() => { setEditing(d); setOpen(true); }}>
+              <Button aria-label="Editar" size="icon" variant="ghost" onClick={() => { setEditing(d); setOpen(true); }}>
                 <Pencil className="w-4 h-4" />
               </Button>
-              <Button size="icon" variant="ghost" onClick={() => setToDelete(d)}>
+              <Button aria-label="Eliminar" size="icon" variant="ghost" onClick={() => setToDelete(d)}>
                 <Trash2 className="w-4 h-4" />
               </Button>
             </div>
@@ -411,7 +412,7 @@ function DocenteDialog({
                   key={d}
                   type="button"
                   onClick={() => toggleDia(i)}
-                  className={`px-3 py-1.5 rounded-md text-sm border transition-colors ${
+                  className={`px-3 py-1.5 rounded-lg text-sm border transition-colors ${
                     dias.includes(i)
                       ? "bg-primary text-primary-foreground border-primary"
                       : "bg-transparent border-border hover:bg-surface"
@@ -420,7 +421,7 @@ function DocenteDialog({
               ))}
             </div>
           </div>
-          <div className="flex items-center justify-between rounded-md border border-border p-3">
+          <div className="flex items-center justify-between rounded-lg border border-border p-3">
             <div>
               <Label className="cursor-pointer">Docente PIE</Label>
               <p className="text-xs text-muted-foreground">Programa de Integración Escolar</p>

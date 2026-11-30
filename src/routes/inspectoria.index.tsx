@@ -2,7 +2,7 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { ClipboardList, Clock, ShieldCheck, AlertTriangle, TrendingDown, LogOut, CalendarCheck, CalendarRange, CheckCircle2, DoorOpen, FileWarning } from "lucide-react";
-import { StatCard, TONO_ICONO, type Tono } from "@/components/institucional";
+import { Cargando, StatCard, TONO_ICONO, type Tono } from "@/components/institucional";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/lib/auth-context";
 import { PageHeader } from "@/components/PageHeader";
@@ -120,8 +120,8 @@ function InspectoriaPanel() {
           <div className="flex items-center gap-2">
             <label className="text-xs text-muted-foreground">% mínimo</label>
             <input type="number" min={50} max={100} value={minPct} onChange={(e) => setMinPct(Number(e.target.value))}
-              className="w-16 bg-surface border border-border rounded-md px-2 py-1 text-sm" />
-            <select value={days} onChange={(e) => setDays(Number(e.target.value))} className="bg-surface border border-border rounded-md px-3 py-1.5 text-sm">
+              className="w-16 bg-surface border border-border rounded-xl px-2 py-1 text-sm focus:outline-none focus:border-primary/50 focus:ring-2 focus:ring-ring/30" />
+            <select value={days} onChange={(e) => setDays(Number(e.target.value))} className="bg-surface border border-border rounded-xl px-3 py-1.5 text-sm focus:outline-none focus:border-primary/50 focus:ring-2 focus:ring-ring/30">
               <option value={7}>7 días</option><option value={30}>30 días</option>
               <option value={90}>90 días</option><option value={180}>6 meses</option>
             </select>
@@ -138,10 +138,10 @@ function InspectoriaPanel() {
       </div>
 
       {isLoading || !m ? (
-        <div className="text-sm text-muted-foreground">Cargando indicadores…</div>
+        <Cargando texto="Cargando indicadores…" />
       ) : (
         <>
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3 mb-6">
+          <div className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-3 mb-6">
             <StatCard icon={CalendarCheck} label="Asistencia hoy" value={m.pctToday === null ? null : `${m.pctToday} %`}
               vacio="Sin registros hoy" description="Presentes sobre el total registrado hoy" {...lecturaAsis(m.pctToday)} />
             <StatCard icon={CalendarRange} label="Asistencia 7 días" value={m.pctWeek === null ? null : `${m.pctWeek} %`}
@@ -210,7 +210,7 @@ function QuickLink({ to, icon: Icon, label, tono }: { to: string; icon: typeof C
 
 function Card({ title, icon: Icon, children }: { title: string; icon?: typeof Clock; children: React.ReactNode }) {
   return (
-    <div className="bg-surface border border-border rounded-xl p-4">
+    <div className="bg-surface border border-border rounded-2xl p-4 shadow-card">
       <div className="flex items-center gap-2 mb-3">
         {Icon && <Icon className="w-4 h-4 text-primary" />}
         <h3 className="font-semibold text-sm">{title}</h3>

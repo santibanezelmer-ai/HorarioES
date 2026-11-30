@@ -1,6 +1,8 @@
 // Cabecera de página institucional. Mantiene la API anterior (title, subtitle, actions) y
-// agrega opcionales: icon y eyebrow (antetítulo).
+// agrega opcionales: icon y eyebrow (antetítulo). Sin icon, usa el del módulo actual.
 import type { ReactNode } from "react";
+import { useLocation } from "@tanstack/react-router";
+import { ubicacionActual } from "@/lib/navegacion";
 import type { LucideIcon } from "lucide-react";
 
 interface Props {
@@ -11,7 +13,10 @@ interface Props {
   eyebrow?: string;
 }
 
-export function PageHeader({ title, subtitle, actions, icon: Icon, eyebrow }: Props) {
+export function PageHeader({ title, subtitle, actions, icon, eyebrow }: Props) {
+  // Sin icono explícito: el del módulo según la navegación (misma identidad en todas las páginas)
+  const { pathname } = useLocation();
+  const Icon = icon ?? ubicacionActual(pathname)?.icon;
   return (
     <div className="mb-6 flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
       <div className="flex min-w-0 items-start gap-3">
