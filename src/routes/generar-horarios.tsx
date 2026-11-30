@@ -511,7 +511,7 @@ function GenerarHorariosPage() {
               size="sm"
               onClick={ejecutarGenerador}
               disabled={isGenerating}
-              className="bg-indigo-600 hover:bg-indigo-700 text-white gap-1.5 shadow-sm font-medium"
+              className="bg-primary hover:bg-primary-glow text-primary-foreground gap-1.5 shadow-sm font-medium"
             >
               {isGenerating ? (
                 <>
@@ -738,7 +738,7 @@ function GenerarHorariosPage() {
                                 {docente.dias && docente.dias.length > 0 ? `${docente.dias.length} días` : "5 días"}
                               </span>
                               {docente.horas_utp ? (
-                                <span className="px-1.5 py-0.5 rounded bg-indigo-500/10 text-indigo-500 font-mono">
+                                <span className="px-1.5 py-0.5 rounded bg-primary-soft text-primary font-mono">
                                   {docente.horas_utp}h UTP
                                 </span>
                               ) : null}
@@ -759,7 +759,7 @@ function GenerarHorariosPage() {
             <Button
               onClick={ejecutarGenerador}
               disabled={isGenerating}
-              className="bg-indigo-600 hover:bg-indigo-700 text-white gap-2 font-medium"
+              className="bg-primary hover:bg-primary-glow text-primary-foreground gap-2 font-medium"
             >
               <Wand2 className="w-4 h-4" /> Generar Horario Automático Ahora
             </Button>
@@ -770,12 +770,12 @@ function GenerarHorariosPage() {
         <TabsContent value="preview" className="space-y-4 pt-2">
           {!resultado ? (
             <div className="border border-dashed border-border rounded-xl p-12 text-center bg-muted/20">
-              <Sparkles className="w-10 h-10 mx-auto text-indigo-700 dark:text-indigo-400 mb-3 opacity-60" />
+              <Sparkles className="w-10 h-10 mx-auto text-primary mb-3 opacity-60" />
               <h4 className="text-base font-semibold mb-1">Aún no se ha calculado un horario</h4>
               <p className="text-xs text-muted-foreground max-w-md mx-auto mb-5">
                 Haz clic en el botón a continuación para ejecutar el motor de restricciones y generar la distribución óptima.
               </p>
-              <Button onClick={ejecutarGenerador} disabled={isGenerating} className="bg-indigo-600 hover:bg-indigo-700 text-white">
+              <Button onClick={ejecutarGenerador} disabled={isGenerating} className="bg-primary hover:bg-primary-glow text-primary-foreground">
                 <Wand2 className="w-4 h-4 mr-2" /> Generar Horario para {cursoActual?.nombre}
               </Button>
             </div>

@@ -563,7 +563,7 @@ function IntranetPage() {
           onClick={() => setTab("mis-pupilos")}
           className={`flex items-center justify-center sm:justify-start gap-2.5 px-4 py-2.5 rounded-xl text-sm font-semibold transition-all cursor-pointer ${
             tab === "mis-pupilos"
-              ? "bg-emerald-600 text-white shadow-sm"
+              ? "bg-primary text-primary-foreground shadow-sm"
               : "bg-surface text-muted-foreground hover:text-foreground hover:bg-surface-2 border border-border/60"
           }`}
         >
@@ -588,7 +588,7 @@ function IntranetPage() {
           }}
           className={`flex items-center justify-center sm:justify-start gap-2.5 px-4 py-2.5 rounded-xl text-sm font-semibold transition-all cursor-pointer ${
             tab === "apoderados"
-              ? "bg-amber-600 text-white shadow-sm"
+              ? "bg-primary text-primary-foreground shadow-sm"
               : "bg-surface text-muted-foreground hover:text-foreground hover:bg-surface-2 border border-border/60"
           }`}
         >
@@ -616,7 +616,7 @@ function IntranetPage() {
           onClick={() => setTab("documentos")}
           className={`flex items-center justify-center sm:justify-start gap-2.5 px-4 py-2.5 rounded-xl text-sm font-semibold transition-all cursor-pointer ${
             tab === "documentos"
-              ? "bg-teal-700 text-white shadow-sm"
+              ? "bg-primary text-primary-foreground shadow-sm"
               : "bg-surface text-muted-foreground hover:text-foreground hover:bg-surface-2 border border-border/60"
           }`}
         >
@@ -1093,7 +1093,7 @@ function IntranetPage() {
                 ) : (
                   <button
                     onClick={() => markReadMutation.mutate(selectedPub.id)}
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-emerald-600 text-white rounded-lg text-xs font-semibold shadow-sm hover:bg-emerald-700 cursor-pointer"
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-primary text-primary-foreground rounded-lg text-xs font-semibold shadow-sm hover:bg-primary-glow cursor-pointer"
                   >
                     <Check className="w-4 h-4" /> Confirmar Lectura como Apoderado/Docente
                   </button>

@@ -287,12 +287,34 @@ export interface GrupoVisible {
   entradas: EntradaVisible[];
 }
 
-/** Navegación filtrada por los permisos reales del usuario. */
+const ROLES_PERSONAL: AppRole[] = [
+  "superadmin",
+  "admin",
+  "direccion",
+  "utp",
+  "inspectoria",
+  "docente",
+  "editor",
+  "viewer",
+];
+
+/** Familia: solo rol apoderado, sin ningún rol de personal. */
+export function esFamilia(roles: AppRole[]): boolean {
+  return roles.includes("apoderado") && !roles.some((r) => ROLES_PERSONAL.includes(r));
+}
+
+/**
+ * Navegación filtrada por los permisos reales del usuario.
+ * Única diferencia con el menú anterior: las familias no ven «Dashboard», porque /dashboard
+ * las redirige a /intranet (el permiso y la redirección no cambian).
+ */
 export function navegacionVisible(roles: AppRole[]): GrupoVisible[] {
+  const familia = esFamilia(roles);
   return NAVEGACION.map((g) => ({
     id: g.id,
     label: g.label,
     entradas: g.entradas
+      .filter((e) => !(familia && e.id === "dashboard"))
       .map((e): EntradaVisible | null => {
         if (e.hijos) {
           const hijos = e.hijos.filter((h) => puedeVerRuta(roles, e.modulo, h.to));
@@ -360,4 +382,33 @@ export function ubicacionActual(
   if (!mejor) return null;
   const { largo: _l, ...resto } = mejor;
   return resto;
+}
+
+/** Normaliza para búsqueda: minúsculas y sin tildes. */
+const normalizar = (t: string) =>
+  t
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .trim();
+
+/**
+ * Relevancia de una ruta para el buscador global (0 = se descarta). Prioriza coincidencia
+ * exacta del nombre, luego prefijo, inicio de palabra, contenido y por último la sección o
+ * el grupo. No hay coincidencias difusas por letras sueltas.
+ */
+export function puntuarBusqueda(
+  ruta: { label: string; seccion?: string; grupo: string },
+  consulta: string,
+): number {
+  const q = normalizar(consulta);
+  if (!q) return 1;
+  const label = normalizar(ruta.label);
+  const contexto = normalizar(`${ruta.seccion ?? ""} ${ruta.grupo}`);
+  if (label === q) return 100;
+  if (label.startsWith(q)) return 80;
+  if (label.split(/\s+/).some((w) => w.startsWith(q))) return 60;
+  if (label.includes(q)) return 40;
+  if (contexto.split(/\s+/).some((w) => w.startsWith(q))) return 20;
+  return 0;
 }

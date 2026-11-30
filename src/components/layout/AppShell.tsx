@@ -6,7 +6,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import { useAuth } from "@/lib/auth-context";
 import { useUserRoles } from "@/lib/use-role";
 import { primaryRole, ROLE_LABEL, type AppRole } from "@/lib/roles";
-import { ubicacionActual } from "@/lib/navegacion";
+import { esFamilia, ubicacionActual } from "@/lib/navegacion";
 import { useColegioActual } from "@/lib/use-colegio-actual";
 import { cn } from "@/lib/utils";
 import { AppSidebar, NavegacionLateral, type DatosSidebar } from "@/components/AppSidebar";
@@ -17,16 +17,6 @@ import { NotificationBell } from "@/components/institucional/NotificationBell";
 import { UserMenu } from "@/components/institucional/UserMenu";
 import { BuscadorGlobal } from "./BuscadorGlobal";
 
-const PERSONAL: AppRole[] = [
-  "superadmin",
-  "admin",
-  "direccion",
-  "utp",
-  "inspectoria",
-  "docente",
-  "editor",
-  "viewer",
-];
 /** Roles que ya veían las notificaciones operativas en el dashboard anterior. */
 const CON_NOTIFICACIONES: AppRole[] = [
   "admin",
@@ -37,10 +27,6 @@ const CON_NOTIFICACIONES: AppRole[] = [
   "viewer",
 ];
 
-/** Familia: solo rol apoderado (portal con tema claro y barra inferior móvil). */
-export function esFamilia(roles: AppRole[]) {
-  return roles.includes("apoderado") && !roles.some((r) => PERSONAL.includes(r));
-}
 
 export function AppShell({ children }: { children: ReactNode }) {
   const { pathname } = useLocation();
@@ -101,7 +87,7 @@ export function AppShell({ children }: { children: ReactNode }) {
             <Menu className="h-5 w-5" />
           </button>
 
-          <div className="flex min-w-0 flex-1 items-center gap-3">
+          <div className="@container flex min-w-0 flex-1 items-center gap-3">
             {IconoModulo && (
               <span className="hidden h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-primary-soft text-primary sm:flex">
                 <IconoModulo className="h-[18px] w-[18px]" />
@@ -111,8 +97,9 @@ export function AppShell({ children }: { children: ReactNode }) {
               <div className="truncate text-sm font-extrabold text-foreground sm:text-[15px]">
                 {titulo}
               </div>
-              <div className="hidden sm:block">
-                <Breadcrumbs colegio={colegio?.nombre} />
+              {/* Solo cuando el bloque del título tiene ancho suficiente (consulta de contenedor) */}
+              <div className="hidden @[20rem]:block">
+                <Breadcrumbs />
               </div>
             </div>
           </div>
