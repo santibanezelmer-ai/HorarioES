@@ -29,6 +29,8 @@ import type { Matricula, MatriculaEstado } from "@/lib/matricula.types";
 import { Button } from "@/components/ui/button";
 import { Cargando, DataTable, StatCard } from "@/components/institucional";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
+import { useColegioActual } from "@/lib/use-colegio-actual";
+import { slugPortalPublico } from "@/lib/portal-publico";
 export const Route = createFileRoute("/matricula")({
   head: () => ({ meta: [{ title: "Matrícula — HorarioES" }] }),
   component: MatriculaAdminRuta,
@@ -93,6 +95,9 @@ const ESTADO_BADGE: Record<
 
 function MatriculaAdminPage() {
   const { profile, user } = useAuth();
+  // Portal público del colegio de la sesión; sin slug válido el botón no se muestra.
+  const { data: colegioActual } = useColegioActual();
+  const slugPortal = slugPortalPublico(colegioActual, profile?.colegio_id);
   const colegioId = profile?.colegio_id;
   const navigate = useNavigate();
   const queryClient = useQueryClient();
@@ -428,15 +433,18 @@ function MatriculaAdminPage() {
               <FileSpreadsheet className="w-4 h-4 text-success" />
               Exportar libro (Excel)
             </Button>
+            {slugPortal && (
             <Link
               to="/c/$slug/matricula"
-              params={{ slug: "porvenir" }}
+              params={{ slug: slugPortal }}
               target="_blank"
+              rel="noopener noreferrer"
               className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-border bg-surface px-3 text-xs font-semibold text-muted-foreground shadow-sm transition-colors hover:bg-surface-2 hover:text-primary"
             >
               <ExternalLink className="w-3.5 h-3.5" />
               Portal público
             </Link>
+            )}
           </div>
         }
       />
