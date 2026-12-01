@@ -73,17 +73,20 @@ function LoginPickerPage() {
             </span>
           </div>
           <form onSubmit={go} className="space-y-3">
-            <label className="text-xs font-medium text-muted-foreground block mb-1.5">Identificador del colegio</label>
-            <div className="flex items-stretch gap-2">
-              <div className="flex items-center bg-surface-2 border border-border border-r-0 rounded-l-md px-3 text-sm text-muted-foreground">/c/</div>
-              <input
-                value={slug}
-                onChange={(e) => setSlug(e.target.value)}
-                className="flex-1 px-3 py-2.5 bg-input border border-border rounded-r-md text-sm focus:outline-none focus:ring-2 focus:ring-ring"
-                placeholder="porvenir"
-                autoFocus
-              />
-            </div>
+            <label htmlFor="identificador-colegio" className="text-xs font-medium text-muted-foreground block mb-1.5">
+              Identificador del colegio
+            </label>
+            <input
+              id="identificador-colegio"
+              value={slug}
+              onChange={(e) => setSlug(e.target.value)}
+              className="w-full px-3 py-2.5 bg-input border border-border rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-ring"
+              placeholder="Ej. porvenir"
+              autoComplete="organization"
+              autoCapitalize="none"
+              spellCheck={false}
+              autoFocus
+            />
             <button type="submit" disabled={!slug}
               className="w-full bg-gradient-primary text-white font-semibold py-2.5 rounded-lg hover:opacity-90 flex items-center justify-center gap-2 shadow-elegant disabled:opacity-60">
               Continuar <ArrowRight className="w-4 h-4" />
