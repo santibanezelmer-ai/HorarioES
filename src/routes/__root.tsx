@@ -1,6 +1,6 @@
 import { Outlet, Link, createRootRoute, HeadContent, Scripts, useLocation } from "@tanstack/react-router";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { useState } from "react";
+import { QueryClient, QueryClientProvider, useQueryClient } from "@tanstack/react-query";
+import { useEffect, useRef, useState } from "react";
 import { Toaster } from "sonner";
 import { AuthProvider, useAuth } from "@/lib/auth-context";
 import { AppShell } from "@/components/layout/AppShell";
@@ -89,6 +89,7 @@ function RootComponent() {
   return (
     <QueryClientProvider client={queryClient}>
       <AuthProvider>
+        <CachePorUsuario />
         <TemaSegunUsuario>
           <AuthGate />
           <ToasterConTema />
@@ -96,6 +97,25 @@ function RootComponent() {
       </AuthProvider>
     </QueryClientProvider>
   );
+}
+
+/**
+ * La caché de React Query pertenece a un solo usuario: al cerrar sesión o al entrar otra persona
+ * en la misma pestaña se vacía, para que ninguna pantalla muestre datos del usuario anterior
+ * (varias claves no incluyen el usuario y RLS filtra por quien consulta).
+ */
+function CachePorUsuario() {
+  const { user } = useAuth();
+  const queryClient = useQueryClient();
+  const anterior = useRef<string | null | undefined>(undefined);
+  const actual = user?.id ?? null;
+  useEffect(() => {
+    if (anterior.current !== undefined && anterior.current !== null && anterior.current !== actual) {
+      queryClient.clear();
+    }
+    anterior.current = actual;
+  }, [actual, queryClient]);
+  return null;
 }
 
 /** Familias y portales públicos: siempre tema claro. Personal: su preferencia. */
