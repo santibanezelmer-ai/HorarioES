@@ -4,6 +4,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/lib/auth-context";
 import { useColegioConfig } from "@/lib/use-colegio-config";
 import { asistenciaHoyCursos, docentesNombres } from "@/lib/consultas-compartidas";
+import { obtenerResumenAlertas } from "@/lib/alertas-convivencia";
 
 export type NotifSeverity = "info" | "warning" | "critical";
 export interface Notif {
@@ -34,16 +35,15 @@ export function useNotificaciones() {
       const sinceISO = since30.toISOString().slice(0, 10);
       const today = new Date().toISOString().slice(0, 10);
 
-      const [docentes, libroReciente, ultimoRegistroLibro, asisToday, asisAll, atr, ret] = await Promise.all([
+      const [docentes, libroReciente, ultimoRegistroLibro, asisToday, resumen] = await Promise.all([
         docentesNombres(qc, colegioId!),
         supabase.from("libro_clases").select("docente_id,fecha").eq("colegio_id", colegioId!)
           .gte("fecha", sinceLibro.toISOString().slice(0, 10)),
         supabase.from("libro_clases").select("fecha").eq("colegio_id", colegioId!)
           .order("fecha", { ascending: false }).limit(1).maybeSingle(),
         asistenciaHoyCursos(qc, colegioId!, today),
-        supabase.from("asistencias").select("alumno_id,estado").eq("colegio_id", colegioId!).gte("fecha", sinceISO),
-        supabase.from("atrasos").select("alumno_id").eq("colegio_id", colegioId!).gte("fecha", sinceISO),
-        supabase.from("retiros").select("alumno_id").eq("colegio_id", colegioId!).gte("fecha", sinceISO),
+        // Riesgo de asistencia, atrasos y retiros: agregados en la base (sin límite de filas)
+        obtenerResumenAlertas(colegioId!, sinceISO, cfg!),
       ]);
 
       const out: Notif[] = [];
@@ -100,29 +100,19 @@ export function useNotificaciones() {
         });
       }
 
-      // riesgo de inasistencia
-      const byAlum = new Map<string, { t: number; p: number }>();
-      for (const r of asisAll.data ?? []) {
-        const cur = byAlum.get(r.alumno_id) ?? { t: 0, p: 0 };
-        cur.t++; if (r.estado === "presente") cur.p++;
-        byAlum.set(r.alumno_id, cur);
-      }
-      const riesgo = Array.from(byAlum.values()).filter((v) => v.t >= 5 && (v.p / v.t) * 100 < cfg!.asistencia_min_pct).length;
-      const critico = Array.from(byAlum.values()).filter((v) => v.t >= 5 && (v.p / v.t) * 100 < cfg!.riesgo_critico_pct).length;
+      // riesgo de inasistencia (mismos umbrales y criterio: solo «presente» cuenta como asistencia)
+      const riesgo = resumen.estudiantesEnRiesgo;
+      const critico = resumen.estudiantesCriticos;
       if (critico > 0) {
         out.push({ id: "riesgo-critico", title: `${critico} estudiante(s) en riesgo crítico`, detail: `Asistencia < ${cfg!.riesgo_critico_pct}%`, severity: "critical", to: "/inspectoria", count: critico });
       } else if (riesgo > 0) {
         out.push({ id: "riesgo", title: `${riesgo} estudiante(s) con riesgo de inasistencia`, detail: `Asistencia < ${cfg!.asistencia_min_pct}%`, severity: "warning", to: "/inspectoria", count: riesgo });
       }
 
-      const byAtr = new Map<string, number>();
-      for (const r of atr.data ?? []) byAtr.set(r.alumno_id, (byAtr.get(r.alumno_id) ?? 0) + 1);
-      const atrReit = Array.from(byAtr.values()).filter((n) => n >= cfg!.atrasos_alerta).length;
+      const atrReit = resumen.atrasosReiterados;
       if (atrReit > 0) out.push({ id: "atrasos", title: `${atrReit} estudiante(s) con atrasos reiterados`, severity: "info", to: "/inspectoria/atrasos", count: atrReit });
 
-      const byRet = new Map<string, number>();
-      for (const r of ret.data ?? []) byRet.set(r.alumno_id, (byRet.get(r.alumno_id) ?? 0) + 1);
-      const retFreq = Array.from(byRet.values()).filter((n) => n >= cfg!.retiros_alerta).length;
+      const retFreq = resumen.retirosFrecuentes;
       if (retFreq > 0) out.push({ id: "retiros", title: `${retFreq} estudiante(s) con retiros frecuentes`, severity: "info", to: "/inspectoria/atrasos", count: retFreq });
 
       return out;
