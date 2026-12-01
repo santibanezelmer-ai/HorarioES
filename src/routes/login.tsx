@@ -90,6 +90,12 @@ function LoginPickerPage() {
             </button>
           </form>
 
+          <div className="mt-4 text-center">
+            <Link to="/recuperar-clave" className="text-xs font-semibold text-primary hover:underline">
+              ¿Olvidaste tu contraseña?
+            </Link>
+          </div>
+
           <p className="text-xs text-muted-foreground text-center mt-5">
             Esta plataforma es de acceso institucional. Solicita acceso al administrador de tu colegio.
           </p>

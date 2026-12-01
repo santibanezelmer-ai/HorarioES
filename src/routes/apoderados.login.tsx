@@ -17,6 +17,7 @@ import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { lovable } from "@/integrations/lovable";
 import { useAuth } from "@/lib/auth-context";
+import { urlRetornoRecuperacion } from "@/lib/recuperacion";
 import {
   loginOrActivateApoderado,
   resendApoderadoActivation,
@@ -188,7 +189,7 @@ function ApoderadosLoginPage() {
     setBusy(true);
     try {
       const { error } = await supabase.auth.resetPasswordForEmail(resetEmail.trim(), {
-        redirectTo: `${window.location.origin}/restablecer-clave`,
+        redirectTo: urlRetornoRecuperacion(window.location.origin, "apoderados"),
       });
       if (error) throw error;
       setResetSent(true);

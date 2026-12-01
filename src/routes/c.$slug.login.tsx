@@ -153,7 +153,12 @@ function ContextualLoginPage() {
                   </div>
                 </div>
                 <div>
-                  <label className="text-xs font-medium text-muted-foreground block mb-1.5">Contraseña</label>
+                  <div className="mb-1.5 flex items-center justify-between gap-2">
+                    <label className="text-xs font-medium text-muted-foreground">Contraseña</label>
+                    <Link to="/recuperar-clave" className="text-xs font-semibold text-primary hover:underline">
+                      ¿Olvidaste tu contraseña?
+                    </Link>
+                  </div>
                   <div className="relative">
                     <Lock className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
                     <input type="password" required value={password} onChange={(e) => setPassword(e.target.value)}

@@ -1,140 +1,220 @@
-import { createFileRoute, useNavigate, Link } from "@tanstack/react-router";
+// Callback del enlace de recuperación de contraseña (Supabase Auth).
+// supabase-js procesa el enlace (detectSessionInUrl) y emite PASSWORD_RECOVERY; esta pantalla solo
+// muestra el formulario si la sesión viene de ese enlace. updateUser cambia únicamente la contraseña
+// de la cuenta de la sesión. Al terminar se cierra la sesión y se vuelve al inicio de sesión.
+import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useEffect, useState, type FormEvent } from "react";
-import { Lock, CheckCircle2, ArrowRight, Loader2, KeyRound } from "lucide-react";
-import { toast } from "sonner";
+import { AlertTriangle, ArrowLeft, CheckCircle2, KeyRound, Loader2, Lock } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/lib/auth-context";
+import {
+  destinoTrasRecuperacion,
+  errorDelEnlace,
+  esSesionDeRecuperacion,
+  LARGO_MINIMO_CLAVE,
+  portalDesdeBusqueda,
+  validarNuevaClave,
+} from "@/lib/recuperacion";
 
 export const Route = createFileRoute("/restablecer-clave")({
-  head: () => ({
-    meta: [{ title: "Restablecer Contraseña — HorarioES" }],
-  }),
+  head: () => ({ meta: [{ title: "Restablecer contraseña — HorarioES" }] }),
   component: RestablecerClavePage,
 });
 
 function RestablecerClavePage() {
   const navigate = useNavigate();
-  const { session, refreshProfile } = useAuth();
-  const [password, setPassword] = useState("");
-  const [confirmPassword, setConfirmPassword] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [success, setSuccess] = useState(false);
+  const { session, loading, enRecuperacion } = useAuth();
+  const [portal] = useState(() =>
+    portalDesdeBusqueda(typeof window === "undefined" ? "" : window.location.search),
+  );
+  // El error del enlace se lee una vez al montar (supabase-js limpia la URL después)
+  const [errorEnlace] = useState(() =>
+    typeof window === "undefined"
+      ? null
+      : errorDelEnlace(window.location.hash, window.location.search),
+  );
+  const [clave, setClave] = useState("");
+  const [confirmacion, setConfirmacion] = useState("");
+  const [enviando, setEnviando] = useState(false);
+  const [aviso, setAviso] = useState<string | null>(null);
+  const [listo, setListo] = useState(false);
+  const volver = destinoTrasRecuperacion(portal);
+  const habilitado =
+    !errorEnlace && !!session && esSesionDeRecuperacion(enRecuperacion, session.access_token);
 
-  const handleSubmit = async (e: FormEvent) => {
+  useEffect(() => {
+    if (!listo) return;
+    const t = window.setTimeout(() => navigate({ to: volver }), 2500);
+    return () => window.clearTimeout(t);
+  }, [listo, navigate, volver]);
+
+  const guardar = async (e: FormEvent) => {
     e.preventDefault();
-    if (password.length < 6) {
-      toast.error("La contraseña debe tener al menos 6 caracteres");
+    setAviso(null);
+    const problema = validarNuevaClave(clave, confirmacion);
+    if (problema) {
+      setAviso(problema);
       return;
     }
-    if (password !== confirmPassword) {
-      toast.error("Las contraseñas no coinciden");
-      return;
-    }
-
-    setBusy(true);
+    setEnviando(true);
     try {
-      const { error } = await supabase.auth.updateUser({ password });
-      if (error) throw error;
-      setSuccess(true);
-      await refreshProfile();
-      toast.success("Contraseña actualizada con éxito");
-      setTimeout(() => {
-        navigate({ to: "/intranet" });
-      }, 1500);
-    } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Error al actualizar la contraseña");
+      const { error } = await supabase.auth.updateUser({ password: clave });
+      if (error) {
+        setAviso(
+          /should be different|same/i.test(error.message)
+            ? "La nueva contraseña debe ser distinta de la anterior."
+            : /weak|short|characters/i.test(error.message)
+              ? "La contraseña no cumple los requisitos de seguridad. Usa una más larga y variada."
+              : "No fue posible guardar la contraseña. Solicita un nuevo enlace e inténtalo otra vez.",
+        );
+        return;
+      }
+      // Se cierra la sesión de recuperación: el ingreso se hace con la nueva contraseña
+      await supabase.auth.signOut();
+      setListo(true);
+    } catch {
+      setAviso("No fue posible guardar la contraseña. Revisa tu conexión e inténtalo nuevamente.");
     } finally {
-      setBusy(false);
+      setEnviando(false);
     }
   };
 
   return (
-    <div className="min-h-screen flex items-center justify-center bg-background p-4 relative overflow-hidden">
+    <div className="flex min-h-screen items-center justify-center bg-background p-4">
       <div className="w-full max-w-md">
-        <div className="bg-surface border border-border rounded-2xl p-6 sm:p-8 shadow-elegant space-y-5">
-          <div className="text-center space-y-1">
-            <div className="w-12 h-12 rounded-2xl bg-gradient-primary flex items-center justify-center text-white mx-auto shadow-sm mb-3">
-              <KeyRound className="w-6 h-6" />
+        <div className="space-y-5 rounded-2xl border border-border bg-surface p-6 shadow-elegant sm:p-8">
+          <div className="space-y-1 text-center">
+            <div className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-2xl bg-gradient-primary text-white shadow-sm">
+              <KeyRound className="h-6 w-6" />
             </div>
-            <h2 className="text-xl font-extrabold text-foreground tracking-tight">
+            <h1 className="text-xl font-extrabold tracking-tight text-foreground">
               Crea tu nueva contraseña
-            </h2>
+            </h1>
             <p className="text-xs text-muted-foreground">
-              Define una clave personal y segura para ingresar a tu cuenta.
+              Define una contraseña personal y segura para tu cuenta.
             </p>
           </div>
 
-          {success ? (
-            <div className="text-center py-6 space-y-3 animate-in fade-in-50">
-              <CheckCircle2 className="w-12 h-12 text-success mx-auto" />
-              <h3 className="font-bold text-sm text-foreground">¡Contraseña guardada!</h3>
+          {listo ? (
+            <div role="status" className="space-y-3 py-6 text-center">
+              <CheckCircle2 className="mx-auto h-12 w-12 text-success" />
+              <h2 className="text-sm font-bold text-foreground">Contraseña actualizada</h2>
               <p className="text-xs text-muted-foreground">
-                Te estamos redirigiendo a la Intranet…
+                Te llevamos al inicio de sesión para ingresar con tu nueva contraseña…
               </p>
             </div>
+          ) : loading ? (
+            <div
+              role="status"
+              className="flex items-center justify-center gap-2 py-8 text-sm text-muted-foreground"
+            >
+              <Loader2 className="h-4 w-4 animate-spin" /> Verificando el enlace…
+            </div>
+          ) : !habilitado ? (
+            <div
+              role="alert"
+              className="space-y-3 rounded-xl border border-warning/30 bg-warning/10 p-4 text-sm text-foreground"
+            >
+              <div className="flex items-center gap-2 font-bold text-warning">
+                <AlertTriangle className="h-4 w-4" />
+                {errorEnlace === "expirado"
+                  ? "El enlace expiró o ya fue usado"
+                  : "Enlace de recuperación no válido"}
+              </div>
+              <p className="text-xs text-muted-foreground">
+                Para cambiar tu contraseña abre el enlace más reciente que te enviamos por correo.
+                Si no lo tienes, solicita uno nuevo.
+              </p>
+              <Link
+                to="/recuperar-clave"
+                search={portal === "apoderados" ? ({ portal: "apoderados" } as never) : undefined}
+                className="inline-block text-xs font-semibold text-primary hover:underline"
+              >
+                Solicitar un nuevo enlace
+              </Link>
+            </div>
           ) : (
-            <form onSubmit={handleSubmit} className="space-y-4">
-              <div>
-                <label className="text-xs font-semibold text-foreground block mb-1.5">
-                  Nueva contraseña
-                </label>
-                <div className="relative">
-                  <Lock className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
-                  <input
-                    type="password"
-                    value={password}
-                    onChange={(e) => setPassword(e.target.value)}
-                    placeholder="Mínimo 6 caracteres"
-                    required
-                    minLength={6}
-                    className="w-full bg-input border border-border rounded-xl pl-9 pr-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary"
-                  />
-                </div>
-              </div>
-
-              <div>
-                <label className="text-xs font-semibold text-foreground block mb-1.5">
-                  Confirmar nueva contraseña
-                </label>
-                <div className="relative">
-                  <Lock className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
-                  <input
-                    type="password"
-                    value={confirmPassword}
-                    onChange={(e) => setConfirmPassword(e.target.value)}
-                    placeholder="Repite la contraseña"
-                    required
-                    minLength={6}
-                    className="w-full bg-input border border-border rounded-xl pl-9 pr-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary"
-                  />
-                </div>
-              </div>
-
+            <form onSubmit={guardar} className="space-y-4" noValidate>
+              <Campo
+                id="clave-nueva"
+                etiqueta="Nueva contraseña"
+                valor={clave}
+                onCambio={setClave}
+                placeholder={`Mínimo ${LARGO_MINIMO_CLAVE} caracteres`}
+              />
+              <Campo
+                id="clave-confirmacion"
+                etiqueta="Confirmar nueva contraseña"
+                valor={confirmacion}
+                onCambio={setConfirmacion}
+                placeholder="Repite la contraseña"
+              />
+              {aviso && (
+                <p
+                  role="alert"
+                  className="rounded-xl border border-destructive/30 bg-destructive/10 p-3 text-xs font-medium text-destructive"
+                >
+                  {aviso}
+                </p>
+              )}
               <button
                 type="submit"
-                disabled={busy}
-                className="w-full bg-gradient-primary text-white font-semibold py-2.5 rounded-xl hover:opacity-90 flex items-center justify-center gap-2 shadow-elegant disabled:opacity-60 transition-all cursor-pointer text-sm"
+                disabled={enviando}
+                className="flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-primary py-2.5 text-sm font-semibold text-white shadow-elegant transition hover:opacity-90 disabled:opacity-60"
               >
-                {busy ? (
-                  <Loader2 className="w-4 h-4 animate-spin" />
-                ) : (
-                  <>
-                    Guardar e ingresar <ArrowRight className="w-4 h-4" />
-                  </>
-                )}
+                {enviando ? <Loader2 className="h-4 w-4 animate-spin" /> : "Guardar contraseña"}
               </button>
             </form>
           )}
 
-          <div className="text-center pt-2 border-t border-border">
+          <div className="border-t border-border pt-2 text-center">
             <Link
-              to="/apoderados/login"
-              className="text-xs text-muted-foreground hover:text-foreground"
+              to={volver}
+              className="inline-flex items-center gap-1.5 text-xs text-muted-foreground hover:text-primary"
             >
-              ← Volver al portal de apoderados
+              <ArrowLeft className="h-3.5 w-3.5" /> Volver al inicio de sesión
             </Link>
           </div>
         </div>
+      </div>
+    </div>
+  );
+}
+
+function Campo({
+  id,
+  etiqueta,
+  valor,
+  onCambio,
+  placeholder,
+}: {
+  id: string;
+  etiqueta: string;
+  valor: string;
+  onCambio: (v: string) => void;
+  placeholder: string;
+}) {
+  return (
+    <div>
+      <label htmlFor={id} className="mb-1.5 block text-xs font-semibold text-foreground">
+        {etiqueta}
+      </label>
+      <div className="relative">
+        <Lock
+          className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground"
+          aria-hidden
+        />
+        <input
+          id={id}
+          type="password"
+          autoComplete="new-password"
+          required
+          minLength={LARGO_MINIMO_CLAVE}
+          value={valor}
+          onChange={(e) => onCambio(e.target.value)}
+          placeholder={placeholder}
+          className="w-full rounded-xl border border-input bg-surface py-2.5 pl-9 pr-3 text-sm focus:border-primary/50 focus:outline-none focus:ring-2 focus:ring-ring/30"
+        />
       </div>
     </div>
   );

@@ -156,6 +156,7 @@ function AuthGate() {
     path === "/admin/login" ||
     path === "/apoderados/login" ||
     path === "/restablecer-clave" ||
+    path === "/recuperar-clave" ||
     path.startsWith("/c/") ||
     path.startsWith("/invitacion/");
 

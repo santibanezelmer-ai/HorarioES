@@ -40,6 +40,7 @@ import { Route as MisResumenAcademicoRouteImport } from './routes/mis-resumen-ac
 import { Route as MisResumenesRouteImport } from './routes/mis-resumenes'
 import { Route as PieRouteImport } from './routes/pie'
 import { Route as PlanificacionesRouteImport } from './routes/planificaciones'
+import { Route as RecuperarClaveRouteImport } from './routes/recuperar-clave'
 import { Route as RecursosRouteImport } from './routes/recursos'
 import { Route as ReemplazosRouteImport } from './routes/reemplazos'
 import { Route as RegisterRouteImport } from './routes/register'
@@ -216,6 +217,11 @@ const PlanificacionesRoute = PlanificacionesRouteImport.update({
   path: '/planificaciones',
   getParentRoute: () => rootRouteImport,
 } as any)
+const RecuperarClaveRoute = RecuperarClaveRouteImport.update({
+  id: '/recuperar-clave',
+  path: '/recuperar-clave',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const RecursosRoute = RecursosRouteImport.update({
   id: '/recursos',
   path: '/recursos',
@@ -349,6 +355,7 @@ export interface FileRoutesByFullPath {
   '/mis-resumenes': typeof MisResumenesRoute
   '/pie': typeof PieRoute
   '/planificaciones': typeof PlanificacionesRoute
+  '/recuperar-clave': typeof RecuperarClaveRoute
   '/recursos': typeof RecursosRoute
   '/reemplazos': typeof ReemplazosRoute
   '/register': typeof RegisterRoute
@@ -402,6 +409,7 @@ export interface FileRoutesByTo {
   '/mis-resumenes': typeof MisResumenesRoute
   '/pie': typeof PieRoute
   '/planificaciones': typeof PlanificacionesRoute
+  '/recuperar-clave': typeof RecuperarClaveRoute
   '/recursos': typeof RecursosRoute
   '/reemplazos': typeof ReemplazosRoute
   '/register': typeof RegisterRoute
@@ -456,6 +464,7 @@ export interface FileRoutesById {
   '/mis-resumenes': typeof MisResumenesRoute
   '/pie': typeof PieRoute
   '/planificaciones': typeof PlanificacionesRoute
+  '/recuperar-clave': typeof RecuperarClaveRoute
   '/recursos': typeof RecursosRoute
   '/reemplazos': typeof ReemplazosRoute
   '/register': typeof RegisterRoute
@@ -511,6 +520,7 @@ export interface FileRouteTypes {
     | '/mis-resumenes'
     | '/pie'
     | '/planificaciones'
+    | '/recuperar-clave'
     | '/recursos'
     | '/reemplazos'
     | '/register'
@@ -564,6 +574,7 @@ export interface FileRouteTypes {
     | '/mis-resumenes'
     | '/pie'
     | '/planificaciones'
+    | '/recuperar-clave'
     | '/recursos'
     | '/reemplazos'
     | '/register'
@@ -617,6 +628,7 @@ export interface FileRouteTypes {
     | '/mis-resumenes'
     | '/pie'
     | '/planificaciones'
+    | '/recuperar-clave'
     | '/recursos'
     | '/reemplazos'
     | '/register'
@@ -671,6 +683,7 @@ export interface RootRouteChildren {
   MisResumenesRoute: typeof MisResumenesRoute
   PieRoute: typeof PieRoute
   PlanificacionesRoute: typeof PlanificacionesRoute
+  RecuperarClaveRoute: typeof RecuperarClaveRoute
   RecursosRoute: typeof RecursosRoute
   ReemplazosRoute: typeof ReemplazosRoute
   RegisterRoute: typeof RegisterRoute
@@ -909,6 +922,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof PlanificacionesRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/recuperar-clave': {
+      id: '/recuperar-clave'
+      path: '/recuperar-clave'
+      fullPath: '/recuperar-clave'
+      preLoaderRoute: typeof RecuperarClaveRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/recursos': {
       id: '/recursos'
       path: '/recursos'
@@ -1120,6 +1140,7 @@ const rootRouteChildren: RootRouteChildren = {
   MisResumenesRoute: MisResumenesRoute,
   PieRoute: PieRoute,
   PlanificacionesRoute: PlanificacionesRoute,
+  RecuperarClaveRoute: RecuperarClaveRoute,
   RecursosRoute: RecursosRoute,
   ReemplazosRoute: ReemplazosRoute,
   RegisterRoute: RegisterRoute,

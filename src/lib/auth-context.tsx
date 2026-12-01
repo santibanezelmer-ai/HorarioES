@@ -18,6 +18,8 @@ interface AuthContextValue {
   session: Session | null;
   profile: Profile | null;
   loading: boolean;
+  /** true si la sesión actual proviene de un enlace de recuperación de contraseña (solo en memoria). */
+  enRecuperacion: boolean;
   signOut: () => Promise<void>;
   refreshProfile: () => Promise<void>;
 }
@@ -102,6 +104,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
   const [profile, setProfile] = useState<Profile | null>(null);
   const [loading, setLoading] = useState(true);
+  const [enRecuperacion, setEnRecuperacion] = useState(false);
 
   // Un solo perfil por usuario: las solicitudes simultáneas o repetidas del mismo usuario
   // (INITIAL_SESSION, SIGNED_IN de restauración, getSession, TOKEN_REFRESHED) comparten la misma
@@ -158,6 +161,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const { data: { subscription } } = supabase.auth.onAuthStateChange((event, newSession) => {
       setSession(newSession);
       setUser(newSession?.user ?? null);
+      // Supabase emite PASSWORD_RECOVERY al abrir el enlace de recuperación del correo
+      if (event === "PASSWORD_RECOVERY") setEnRecuperacion(true);
+      if (!newSession) setEnRecuperacion(false);
       if (newSession?.user) {
         setLoading(false);
         const usuario = newSession.user;
@@ -215,7 +221,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   };
 
   return (
-    <AuthContext.Provider value={{ user, session, profile, loading, signOut, refreshProfile }}>
+    <AuthContext.Provider value={{ user, session, profile, loading, enRecuperacion, signOut, refreshProfile }}>
       {children}
     </AuthContext.Provider>
   );
