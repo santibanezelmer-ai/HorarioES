@@ -1,8 +1,9 @@
 // Calcula notificaciones automáticas a partir de los datos existentes.
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/lib/auth-context";
 import { useColegioConfig } from "@/lib/use-colegio-config";
+import { asistenciaHoyCursos, docentesNombres } from "@/lib/consultas-compartidas";
 
 export type NotifSeverity = "info" | "warning" | "critical";
 export interface Notif {
@@ -21,6 +22,7 @@ export function useNotificaciones() {
   const { profile } = useAuth();
   const colegioId = profile?.colegio_id;
   const { data: cfg } = useColegioConfig();
+  const qc = useQueryClient();
 
   return useQuery({
     queryKey: ["notificaciones", colegioId, cfg],
@@ -33,12 +35,12 @@ export function useNotificaciones() {
       const today = new Date().toISOString().slice(0, 10);
 
       const [docentes, libroReciente, ultimoRegistroLibro, asisToday, asisAll, atr, ret] = await Promise.all([
-        supabase.from("docentes").select("id,nombre").eq("colegio_id", colegioId!),
+        docentesNombres(qc, colegioId!),
         supabase.from("libro_clases").select("docente_id,fecha").eq("colegio_id", colegioId!)
           .gte("fecha", sinceLibro.toISOString().slice(0, 10)),
         supabase.from("libro_clases").select("fecha").eq("colegio_id", colegioId!)
           .order("fecha", { ascending: false }).limit(1).maybeSingle(),
-        supabase.from("asistencias").select("curso_id").eq("colegio_id", colegioId!).eq("fecha", today),
+        asistenciaHoyCursos(qc, colegioId!, today),
         supabase.from("asistencias").select("alumno_id,estado").eq("colegio_id", colegioId!).gte("fecha", sinceISO),
         supabase.from("atrasos").select("alumno_id").eq("colegio_id", colegioId!).gte("fecha", sinceISO),
         supabase.from("retiros").select("alumno_id").eq("colegio_id", colegioId!).gte("fecha", sinceISO),

@@ -4,6 +4,7 @@ import { supabase } from "@/integrations/supabase/client";
 const PING_INTERVAL_MS = 10 * 60 * 1000; // cada 10 minutos
 const STORAGE_KEY = "horarioes_last_supabase_keepalive";
 const MIN_ELAPSED_MS = 5 * 60 * 1000; // evitar pings redundantes en recargas rápidas (< 5 min)
+const PRIMER_PING_MS = 20 * 1000; // tras la carga inicial
 
 async function sendKeepAlivePing() {
   try {
@@ -36,8 +37,8 @@ export function useSupabaseKeepAlive() {
   useEffect(() => {
     if (typeof window === "undefined") return;
 
-    // Ejecutar al montar (respetando umbral mínimo de 5 minutos)
-    void sendKeepAlivePing();
+    // Primer ping diferido: no compite con las consultas de la carga inicial (respeta el umbral de 5 min)
+    const inicial = window.setTimeout(() => void sendKeepAlivePing(), PRIMER_PING_MS);
 
     // Ejecutar periódicamente cada 10 minutos mientras la pestaña permanezca activa
     const timer = setInterval(() => {
@@ -54,6 +55,7 @@ export function useSupabaseKeepAlive() {
     document.addEventListener("visibilitychange", handleVisibilityChange);
 
     return () => {
+      window.clearTimeout(inicial);
       clearInterval(timer);
       document.removeEventListener("visibilitychange", handleVisibilityChange);
     };

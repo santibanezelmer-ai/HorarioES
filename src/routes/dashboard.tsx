@@ -2,7 +2,7 @@
 // Todas las cifras provienen de consultas reales bajo RLS y filtradas por colegio_id.
 // Sin datos → estado vacío. No se muestran tendencias porque no hay series históricas.
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo } from "react";
 import type { LucideIcon } from "lucide-react";
 import {
@@ -28,6 +28,7 @@ import {
 } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { withRetry } from "@/lib/db-retry";
+import { asistenciaHoyCursos, docentesNombres } from "@/lib/consultas-compartidas";
 import { useAuth } from "@/lib/auth-context";
 import { useUserRoles } from "@/lib/use-role";
 import { primaryRole, ROLE_LABEL, type AppRole } from "@/lib/roles";
@@ -102,6 +103,7 @@ async function contar(
 function useMetricasColegio(habilitado: boolean) {
   const { profile } = useAuth();
   const colegioId = profile?.colegio_id;
+  const qc = useQueryClient();
   return useQuery({
     queryKey: ["dashboard-institucional", colegioId],
     enabled: habilitado && !!colegioId,
@@ -194,9 +196,7 @@ function useMetricasColegio(habilitado: boolean) {
         withRetry(() =>
           supabase.from("calificaciones").select("nota").eq("colegio_id", c).limit(1000),
         ),
-        withRetry(() =>
-          supabase.from("asistencias").select("curso_id").eq("colegio_id", c).eq("fecha", hoy),
-        ),
+        asistenciaHoyCursos(qc, c, hoy),
         withRetry(() =>
           supabase
             .from("libro_clases")
@@ -205,7 +205,7 @@ function useMetricasColegio(habilitado: boolean) {
             .order("fecha", { ascending: false })
             .limit(4),
         ),
-        withRetry(() => supabase.from("docentes").select("id, nombre").eq("colegio_id", c)),
+        docentesNombres(qc, c),
       ]);
 
       const notas = (califs.data ?? [])
