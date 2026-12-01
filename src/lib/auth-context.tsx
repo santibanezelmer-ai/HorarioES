@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import type { Session, User } from "@supabase/supabase-js";
 import { supabase } from "@/integrations/supabase/client";
 import { getMyProfile } from "@/lib/profile.functions";
@@ -23,6 +23,34 @@ interface AuthContextValue {
 }
 
 const AuthContext = createContext<AuthContextValue | undefined>(undefined);
+
+/**
+ * Las invitaciones pendientes se vinculan una vez por inicio de sesión real. Supabase emite
+ * SIGNED_IN también al restaurar una sesión guardada; para no tratar cada recarga como un ingreso
+ * nuevo se compara `last_sign_in_at` (cambia solo cuando la persona vuelve a autenticarse) con el
+ * último ingreso ya procesado en este navegador. Se guarda únicamente esa fecha, nunca un token.
+ * Si la vinculación falla no se marca, y se reintenta en la próxima carga.
+ */
+const CLAVE_INGRESO_VINCULADO = "horarioes-ingreso-vinculado:";
+
+function ingresoPendienteDeVincular(user: User): boolean {
+  const ingreso = user.last_sign_in_at ?? null;
+  if (!ingreso) return true; // sin dato: comportamiento anterior (vincular)
+  try {
+    return localStorage.getItem(CLAVE_INGRESO_VINCULADO + user.id) !== ingreso;
+  } catch {
+    return true;
+  }
+}
+
+function marcarIngresoVinculado(user: User) {
+  if (!user.last_sign_in_at) return;
+  try {
+    localStorage.setItem(CLAVE_INGRESO_VINCULADO + user.id, user.last_sign_in_at);
+  } catch {
+    /* sin almacenamiento: se volverá a vincular en la próxima carga, como antes */
+  }
+}
 
 const wait = (ms: number) => new Promise((resolve) => window.setTimeout(resolve, ms));
 const withTimeout = <T,>(promise: Promise<T>, ms = 4000): Promise<T | null> =>
@@ -75,10 +103,49 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [profile, setProfile] = useState<Profile | null>(null);
   const [loading, setLoading] = useState(true);
 
-  const loadProfile = async (uid: string, fallbackUser?: User, accessToken?: string) => {
-    const nextProfile = await fetchProfile(uid, fallbackUser, accessToken);
-    setProfile(nextProfile);
-    return nextProfile;
+  // Un solo perfil por usuario: las solicitudes simultáneas o repetidas del mismo usuario
+  // (INITIAL_SESSION, SIGNED_IN de restauración, getSession, TOKEN_REFRESHED) comparten la misma
+  // promesa. `forzar` se usa cuando el perfil pudo cambiar (invitación vinculada, refreshProfile).
+  const perfilEnCurso = useRef<{ uid: string; promesa: Promise<Profile | null> } | null>(null);
+
+  const loadProfile = useCallback(
+    (uid: string, fallbackUser?: User, accessToken?: string, forzar = false) => {
+      const actual = perfilEnCurso.current;
+      if (!forzar && actual && actual.uid === uid) return actual.promesa;
+      const promesa = fetchProfile(uid, fallbackUser, accessToken).then((p) => {
+        // Solo la solicitud vigente actualiza el estado (evita carreras entre usuarios)
+        if (perfilEnCurso.current?.promesa === promesa) setProfile(p);
+        return p;
+      });
+      perfilEnCurso.current = { uid, promesa };
+      return promesa;
+    },
+    [],
+  );
+
+  const olvidarPerfil = () => {
+    perfilEnCurso.current = null;
+    setProfile(null);
+  };
+
+  // Vinculación de invitaciones: una sola ejecución en curso a la vez
+  const vinculacionEnCurso = useRef<Promise<boolean> | null>(null);
+  const vincularInvitaciones = (user: User, accessToken: string): Promise<boolean> => {
+    if (vinculacionEnCurso.current) return vinculacionEnCurso.current;
+    const p = (async () => {
+      try {
+        const vinculadas = await linkPendingInvitations({ data: { accessToken } });
+        marcarIngresoVinculado(user);
+        return Array.isArray(vinculadas) && vinculadas.length > 0;
+      } catch (err) {
+        console.error("link_pending_invitations failed", err);
+        return false;
+      } finally {
+        vinculacionEnCurso.current = null;
+      }
+    })();
+    vinculacionEnCurso.current = p;
+    return p;
   };
 
   useEffect(() => {
@@ -93,23 +160,27 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setUser(newSession?.user ?? null);
       if (newSession?.user) {
         setLoading(false);
+        const usuario = newSession.user;
+        // Otro usuario en la misma pestaña: el perfil anterior no se reutiliza
+        if (perfilEnCurso.current && perfilEnCurso.current.uid !== usuario.id) olvidarPerfil();
         // Defer fetch para no bloquear el acceso a la app si el backend responde lento
         window.setTimeout(async () => {
           if (!active) return;
-          // Cuando un usuario inicia sesión (o se registra) reclamamos cualquier
-          // invitación pendiente vinculada a su correo antes de cargar el perfil,
-          // de modo que el colegio_id ya esté seteado al refrescar.
-          if (event === "SIGNED_IN" || event === "USER_UPDATED") {
-            try {
-              await linkPendingInvitations({ data: { accessToken: newSession.access_token } });
-            } catch (err) {
-              console.error("link_pending_invitations failed", err);
-            }
+          // Inicio de sesión real (o cambio de datos de la cuenta): se reclaman las invitaciones
+          // pendientes antes de cargar el perfil, para que colegio_id ya esté asignado.
+          const debeVincular =
+            event === "USER_UPDATED" || (event === "SIGNED_IN" && ingresoPendienteDeVincular(usuario));
+          if (debeVincular) {
+            const huboCambios = await vincularInvitaciones(usuario, newSession.access_token);
+            if (!active) return;
+            // Si se vinculó algo, el perfil pudo cambiar (colegio_id): se vuelve a leer una vez
+            await loadProfile(usuario.id, usuario, newSession.access_token, huboCambios);
+            return;
           }
-          await loadProfile(newSession.user.id, newSession.user, newSession.access_token);
+          await loadProfile(usuario.id, usuario, newSession.access_token);
         }, 0);
       } else {
-        setProfile(null);
+        olvidarPerfil();
         setLoading(false);
       }
     });
@@ -135,11 +206,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const signOut = async () => {
     await supabase.auth.signOut();
-    setProfile(null);
+    olvidarPerfil();
   };
 
   const refreshProfile = async () => {
-    if (user) await loadProfile(user.id, user, session?.access_token);
+    // Explícito: siempre vuelve a leer el perfil (p. ej. tras validar el colegio activo)
+    if (user) await loadProfile(user.id, user, session?.access_token, true);
   };
 
   return (
