@@ -8,6 +8,14 @@ import { lovable } from "@/integrations/lovable";
 import { useAuth } from "@/lib/auth-context";
 import { getColegioBySlug, validateAndSetActiveColegio } from "@/lib/tenant.functions";
 
+/**
+ * La validación de pertenencia (validateAndSetActiveColegio + refreshProfile) se ejecuta una sola
+ * vez por usuario y colegio mientras la página esté abierta. Al navegar a /dashboard, AuthGate cambia
+ * de árbol antes de que el router muestre la nueva ruta y esta pantalla se monta un instante otra
+ * vez; una guardia de componente se perdía y la validación se repetía. Si falla, se libera.
+ */
+const validacionesHechas = new Set<string>();
+
 export const Route = createFileRoute("/c/$slug/login")({
   head: () => ({ meta: [{ title: "Ingresar — HorarioES" }] }),
   component: ContextualLoginPage,
@@ -31,6 +39,13 @@ function ContextualLoginPage() {
   // Cuando entra usuario, validar pertenencia
   useEffect(() => {
     if (loading || !user || !session?.access_token || validating) return;
+    const clave = `${user.id}:${slug}`;
+    if (validacionesHechas.has(clave)) {
+      // Ya validado en esta página para este colegio: sin repetir la llamada al servidor
+      navigate({ to: "/dashboard" });
+      return;
+    }
+    validacionesHechas.add(clave);
     setValidating(true);
     (async () => {
       try {
@@ -41,6 +56,7 @@ function ContextualLoginPage() {
       } catch (e) {
         toast.error(e instanceof Error ? e.message : "No tienes acceso a este colegio");
         await supabase.auth.signOut();
+        validacionesHechas.delete(clave);
         setValidating(false);
       }
     })();
