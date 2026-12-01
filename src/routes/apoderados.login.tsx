@@ -189,7 +189,7 @@ function ApoderadosLoginPage() {
     setBusy(true);
     try {
       const { error } = await supabase.auth.resetPasswordForEmail(resetEmail.trim(), {
-        redirectTo: urlRetornoRecuperacion(window.location.origin, "apoderados"),
+        redirectTo: urlRetornoRecuperacion(window.location.origin),
       });
       if (error) throw error;
       setResetSent(true);

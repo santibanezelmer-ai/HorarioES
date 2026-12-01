@@ -65,14 +65,9 @@ caso("Clave válida", validarNuevaClave("Segura2026!", "Segura2026!"), null);
 
 // Portales y retorno
 caso(
-  "Retorno funcionarios",
-  urlRetornoRecuperacion("https://app.cl", "funcionarios"),
+  "Retorno único para todos los portales (sin parámetros)",
+  urlRetornoRecuperacion("https://app.cl"),
   "https://app.cl/restablecer-clave",
-);
-caso(
-  "Retorno apoderados",
-  urlRetornoRecuperacion("https://app.cl", "apoderados"),
-  "https://app.cl/restablecer-clave?portal=apoderados",
 );
 caso("Portal por defecto", portalDesdeBusqueda(""), "funcionarios");
 caso("Portal apoderados", portalDesdeBusqueda("?portal=apoderados"), "apoderados");

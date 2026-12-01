@@ -7,6 +7,8 @@ import { useEffect, useState, type FormEvent } from "react";
 import { AlertTriangle, ArrowLeft, CheckCircle2, KeyRound, Loader2, Lock } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/lib/auth-context";
+import { useUserRoles } from "@/lib/use-role";
+import { esFamilia } from "@/lib/navegacion";
 import {
   destinoTrasRecuperacion,
   errorDelEnlace,
@@ -38,15 +40,19 @@ function RestablecerClavePage() {
   const [enviando, setEnviando] = useState(false);
   const [aviso, setAviso] = useState<string | null>(null);
   const [listo, setListo] = useState(false);
-  const volver = destinoTrasRecuperacion(portal);
+  // Destino fijado al guardar (antes de cerrar la sesión, que borra los roles)
+  const [destinoFinal, setDestinoFinal] = useState<string | null>(null);
+  // Destino: cuentas de familia (solo apoderado) vuelven a su portal; el resto, al acceso institucional
+  const { data: roles = [] } = useUserRoles();
+  const volver = destinoTrasRecuperacion(portal === "apoderados" || esFamilia(roles) ? "apoderados" : "funcionarios");
   const habilitado =
     !errorEnlace && !!session && esSesionDeRecuperacion(enRecuperacion, session.access_token);
 
   useEffect(() => {
-    if (!listo) return;
-    const t = window.setTimeout(() => navigate({ to: volver }), 2500);
+    if (!listo || !destinoFinal) return;
+    const t = window.setTimeout(() => navigate({ to: destinoFinal }), 2500);
     return () => window.clearTimeout(t);
-  }, [listo, navigate, volver]);
+  }, [listo, destinoFinal, navigate]);
 
   const guardar = async (e: FormEvent) => {
     e.preventDefault();
@@ -70,6 +76,7 @@ function RestablecerClavePage() {
         return;
       }
       // Se cierra la sesión de recuperación: el ingreso se hace con la nueva contraseña
+      setDestinoFinal(volver);
       await supabase.auth.signOut();
       setListo(true);
     } catch {

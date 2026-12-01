@@ -35,7 +35,7 @@ function RecuperarClavePage() {
     setEnviando(true);
     try {
       const { error } = await supabase.auth.resetPasswordForEmail(correo.trim().toLowerCase(), {
-        redirectTo: urlRetornoRecuperacion(window.location.origin, portal),
+        redirectTo: urlRetornoRecuperacion(window.location.origin),
       });
       // Límite de envíos: se informa sin revelar si la cuenta existe
       if (error && (error.status === 429 || /rate limit/i.test(error.message))) {

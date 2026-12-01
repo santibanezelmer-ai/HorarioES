@@ -11,9 +11,13 @@ export function destinoTrasRecuperacion(portal: PortalAcceso): "/login" | "/apod
   return portal === "apoderados" ? "/apoderados/login" : "/login";
 }
 
-/** URL de retorno que se envía a Supabase (debe estar permitida en Auth → URL Configuration). */
-export function urlRetornoRecuperacion(origen: string, portal: PortalAcceso): string {
-  return `${origen}/restablecer-clave${portal === "apoderados" ? "?portal=apoderados" : ""}`;
+/**
+ * URL de retorno que se envía a Supabase. Es la misma para funcionarios y apoderados (la que el
+ * portal de apoderados ya usaba), para no depender de que la lista de Redirect URLs de Supabase
+ * acepte variantes con parámetros. El portal de destino se decide en el callback según los roles.
+ */
+export function urlRetornoRecuperacion(origen: string): string {
+  return `${origen}/restablecer-clave`;
 }
 
 /** Lee el portal desde la URL del enlace (?portal=apoderados); por defecto, funcionarios. */
