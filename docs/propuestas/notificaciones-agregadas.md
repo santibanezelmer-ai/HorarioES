@@ -1,9 +1,15 @@
 # Propuesta: alertas de asistencia agregadas en la base de datos
 
-> **Estado: propuesta pendiente de autorización. No ejecutar.**
-> Este documento no es una migración: no está en `supabase/migrations` y no se aplicó en ningún
-> entorno. Requiere autorización expresa antes de crear la función, y pruebas en un entorno de
-> desarrollo antes de producción.
+> **Estado: implementada en la rama `ccr-d6671ce5-wn24nf-alertas`; migración PENDIENTE DE
+> AUTORIZACIÓN DE EJECUCIÓN.** La migración definitiva es
+> `supabase/migrations/20261202120000_resumen_alertas_convivencia.sql` y no se ha aplicado en
+> Supabase ni en ningún entorno compartido. Mientras no se aplique, la aplicación usa el cálculo
+> anterior en el navegador como respaldo (mismo resultado que hoy).
+>
+> Diferencias de la implementación respecto del borrador de la sección 3: los umbrales se reciben
+> como `double precision` (no `numeric`) y los cocientes se calculan en `double precision`, la misma
+> aritmética IEEE 754 de JavaScript, para que los casos límite den exactamente el mismo resultado.
+> Las pruebas están en `pruebas/alertas-convivencia.test.ts` (PostgreSQL local desechable).
 
 ## 1. Cómo se calculan hoy las alertas (`src/lib/use-notificaciones.ts`)
 
@@ -130,6 +136,17 @@ conservando exactamente las mismas reglas, umbrales y textos de las alertas.
 3. Comparar, en un colegio de prueba con menos de 1.000 filas, que los conteos de la función
    coincidan con el cálculo actual (debe dar lo mismo cuando no hay truncamiento).
 4. Probar con un usuario de otro colegio que los conteos son 0 (aislamiento).
+
+Los puntos 3 y 4 ya se comprobaron en un PostgreSQL local con más de 1.000 filas por tabla
+(`pruebas/alertas-convivencia.test.ts`). Los puntos 1 y 2 dependen del esquema real y deben
+verificarse en Supabase con consultas de solo lectura antes de autorizar la ejecución.
+
+### Diferencia con el dashboard (se mantiene a propósito)
+
+Estas alertas cuentan como asistencia **solo** `estado = 'presente'`. El dashboard calcula el
+porcentaje de asistencia con `presente + atrasado`. Por eso un estudiante con muchos atrasos puede
+aparecer «en riesgo» en la campana aunque el dashboard le muestre un porcentaje mayor. La regla no
+se cambió en esta implementación; unificarla sería una decisión de negocio aparte.
 
 ## 4. Alternativa sin cambios en la base (paliativo)
 
