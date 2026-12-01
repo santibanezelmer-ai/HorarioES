@@ -1,5 +1,5 @@
 // Utilidades de exportación: CSV, XLSX y PDF (vía print).
-import * as XLSX from "xlsx";
+// xlsx (~160 KB gzip) se carga solo al exportar a Excel, no al abrir las pantallas que lo ofrecen.
 
 export type Row = Record<string, string | number | null | undefined>;
 
@@ -23,7 +23,8 @@ export function exportCSV(rows: Row[], filename: string) {
   download(new Blob(["\ufeff" + csv], { type: "text/csv;charset=utf-8;" }), `${filename}.csv`);
 }
 
-export function exportXLSX(rows: Row[], filename: string, sheet = "Datos") {
+export async function exportXLSX(rows: Row[], filename: string, sheet = "Datos") {
+  const XLSX = await import("xlsx");
   const ws = XLSX.utils.json_to_sheet(rows);
   const wb = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(wb, ws, sheet);

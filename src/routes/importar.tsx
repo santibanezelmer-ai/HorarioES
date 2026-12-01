@@ -3,7 +3,6 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useState, useRef } from "react";
 import { toast } from "sonner";
 import { Upload, FileJson, FileSpreadsheet, CheckCircle2, AlertCircle, Loader2 } from "lucide-react";
-import * as XLSX from "xlsx";
 import { useAuth } from "@/lib/auth-context";
 import { importSchoolData } from "@/lib/school.functions";
 import { PageHeader } from "@/components/PageHeader";
@@ -172,6 +171,8 @@ function ImportarPage() {
           payload = normalizePayload(raw);
         } else if (ext === "xlsx" || ext === "xls" || ext === "csv") {
           const buf = await file.arrayBuffer();
+          // xlsx se carga solo cuando se importa una planilla
+          const XLSX = await import("xlsx");
           const wb = XLSX.read(buf, { type: "array" });
           for (const sheetName of wb.SheetNames) {
             const rows = XLSX.utils.sheet_to_json<AnyRow>(wb.Sheets[sheetName]);
