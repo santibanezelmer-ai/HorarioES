@@ -17,12 +17,24 @@ import {
   Check,
   X,
   UserPlus,
+  Calendar,
+  Settings2,
+  Power,
 } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/lib/auth-context";
 import { PageHeader } from "@/components/PageHeader";
 import { EmptyState } from "@/components/EmptyState";
+import {
+  PeriodosMatriculaDialog,
+  evaluarEstadoPeriodo,
+  formatearFechaCL,
+} from "@/components/PeriodosMatriculaDialog";
+import {
+  getPeriodosMatricula,
+  togglePeriodoMatricula,
+} from "@/lib/periodos-matricula.functions";
 import { validateRut, formatRut } from "@/lib/rut";
 import type { Matricula, MatriculaEstado } from "@/lib/matricula.types";
 
@@ -94,11 +106,12 @@ const ESTADO_BADGE: Record<
 };
 
 function MatriculaAdminPage() {
-  const { profile, user } = useAuth();
+  const { profile, user, session } = useAuth();
   // Portal público del colegio de la sesión; sin slug válido el botón no se muestra.
   const { data: colegioActual } = useColegioActual();
   const slugPortal = slugPortalPublico(colegioActual, profile?.colegio_id);
   const colegioId = profile?.colegio_id;
+  const accessToken = session?.access_token;
   const navigate = useNavigate();
   const queryClient = useQueryClient();
 
@@ -107,9 +120,26 @@ function MatriculaAdminPage() {
   const [estadoFilter, setEstadoFilter] = useState<string>("todas");
   const [approvingMatricula, setApprovingMatricula] = useState<Matricula | null>(null);
   const [selectedCursoId, setSelectedCursoId] = useState("");
+  const [isPeriodosModalOpen, setIsPeriodosModalOpen] = useState(false);
 
-  // Periodo activo
-  const { data: periodoActivo } = useQuery({
+  // Períodos de matrícula del establecimiento (con validación de permisos en servidor)
+  const { data: periodosInfo } = useQuery({
+    queryKey: ["periodos-matricula-admin", colegioId, accessToken],
+    enabled: !!colegioId && !!accessToken,
+    queryFn: () => getPeriodosMatricula({ data: { accessToken: accessToken! } }),
+  });
+
+  const canManagePeriodos = Boolean(periodosInfo?.canManage);
+  const periodosList = periodosInfo?.periodos ?? [];
+  const colegioSlug = periodosInfo?.colegioSlug ?? null;
+  const hoyChile = periodosInfo?.hoyChile;
+  const modoPortal = periodosInfo?.modoPortal ?? null;
+  const mensajePortal = periodosInfo?.mensajePortal ?? null;
+  const colegioActivo = periodosInfo?.colegioActivo ?? true;
+  const hayMultiplesActivos = Boolean(periodosInfo?.hayMultiplesActivos);
+
+  // Periodo activo (toma primero la lista del servidor y mantiene respaldo por consulta directa)
+  const { data: periodoActivoDirecto } = useQuery({
     queryKey: ["periodo-activo", colegioId],
     enabled: !!colegioId,
     queryFn: async () => {
@@ -118,9 +148,39 @@ function MatriculaAdminPage() {
         .select("*")
         .eq("colegio_id", colegioId!)
         .eq("activo", true)
+        .order("anio", { ascending: false })
+        .order("created_at", { ascending: false })
+        .limit(1)
         .maybeSingle();
       if (error) throw error;
       return data;
+    },
+  });
+
+  const periodoActivo =
+    periodosList.find((p) => p.activo) ?? periodoActivoDirecto ?? null;
+  const vigenciaPeriodo = evaluarEstadoPeriodo(periodoActivo, hoyChile);
+  const estadoEfectivoPortal =
+    periodosInfo?.estadoRealPortal ?? vigenciaPeriodo;
+
+  const togglePeriodoQuickMutation = useMutation({
+    mutationFn: async ({ periodoId, activo }: { periodoId: string; activo: boolean }) => {
+      if (!accessToken) throw new Error("Sesión no disponible");
+      return await togglePeriodoMatricula({
+        data: { accessToken, periodoId, activo },
+      });
+    },
+    onSuccess: (_, vars) => {
+      toast.success(
+        vars.activo
+          ? "Período de matrículas habilitado"
+          : "Período de matrículas cerrado"
+      );
+      queryClient.invalidateQueries({ queryKey: ["periodos-matricula-admin"] });
+      queryClient.invalidateQueries({ queryKey: ["periodo-activo"] });
+    },
+    onError: (err: unknown) => {
+      toast.error(err instanceof Error ? err.message : "No se pudo cambiar el estado del período");
     },
   });
 
@@ -448,6 +508,135 @@ function MatriculaAdminPage() {
           </div>
         }
       />
+
+      {/* Banner de Estado Real del Período y Portal Público */}
+      <div
+        className={`rounded-xl border p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${
+          estadoEfectivoPortal === "abierto"
+            ? "bg-emerald-500/5 border-emerald-500/30"
+            : estadoEfectivoPortal === "programado"
+            ? "bg-blue-500/5 border-blue-500/30"
+            : estadoEfectivoPortal === "mantenimiento" ||
+              estadoEfectivoPortal === "colegio_inactivo"
+            ? "bg-destructive/5 border-destructive/30"
+            : estadoEfectivoPortal === "vencido"
+            ? "bg-amber-500/10 border-amber-500/30"
+            : "bg-surface border-border"
+        }`}
+      >
+        <div className="flex items-start gap-3">
+          <div
+            className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${
+              estadoEfectivoPortal === "abierto"
+                ? "bg-emerald-500/15 text-emerald-600 dark:text-emerald-400"
+                : estadoEfectivoPortal === "programado"
+                ? "bg-blue-500/15 text-blue-600 dark:text-blue-400"
+                : estadoEfectivoPortal === "mantenimiento" ||
+                  estadoEfectivoPortal === "colegio_inactivo"
+                ? "bg-destructive/15 text-destructive"
+                : estadoEfectivoPortal === "vencido"
+                ? "bg-amber-500/15 text-amber-600 dark:text-amber-400"
+                : "bg-muted text-muted-foreground"
+            }`}
+          >
+            {estadoEfectivoPortal === "mantenimiento" ||
+            estadoEfectivoPortal === "colegio_inactivo" ? (
+              <AlertTriangle className="w-4 h-4" />
+            ) : (
+              <Calendar className="w-4 h-4" />
+            )}
+          </div>
+          <div className="space-y-0.5">
+            <div className="flex items-center gap-2 flex-wrap">
+              <span className="text-xs font-bold text-foreground">
+                {periodoActivo ? periodoActivo.nombre : "Sin período de matrícula habilitado"}
+              </span>
+              <span
+                className={`text-[11px] font-semibold px-2 py-0.5 rounded-full border ${
+                  estadoEfectivoPortal === "abierto"
+                    ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 border-emerald-500/30"
+                    : estadoEfectivoPortal === "programado"
+                    ? "bg-blue-500/15 text-blue-700 dark:text-blue-400 border-blue-500/30"
+                    : estadoEfectivoPortal === "mantenimiento" ||
+                      estadoEfectivoPortal === "colegio_inactivo"
+                    ? "bg-destructive/15 text-destructive border-destructive/30"
+                    : estadoEfectivoPortal === "vencido"
+                    ? "bg-amber-500/15 text-amber-700 dark:text-amber-400 border-amber-500/30"
+                    : "bg-muted text-muted-foreground border-border"
+                }`}
+              >
+                {estadoEfectivoPortal === "abierto"
+                  ? "Portal público abierto"
+                  : estadoEfectivoPortal === "programado"
+                  ? "Programado"
+                  : estadoEfectivoPortal === "vencido"
+                  ? "Plazo vencido"
+                  : estadoEfectivoPortal === "mantenimiento"
+                  ? "Portal en mantenimiento"
+                  : estadoEfectivoPortal === "colegio_inactivo"
+                  ? "Establecimiento inactivo"
+                  : "Cerrado"}
+              </span>
+            </div>
+            <p className="text-xs text-muted-foreground">
+              {estadoEfectivoPortal === "mantenimiento" ? (
+                <>
+                  El portal público global está en <strong>modo mantenimiento</strong>
+                  {mensajePortal ? `: ${mensajePortal}` : "."} Las familias no pueden enviar
+                  postulaciones hasta que se reactive el portal.
+                </>
+              ) : !colegioActivo ? (
+                "El establecimiento figura inactivo; el portal público no acepta postulaciones."
+              ) : periodoActivo ? (
+                <>
+                  Desde <strong>{formatearFechaCL(periodoActivo.fecha_inicio)}</strong> hasta{" "}
+                  <strong>{formatearFechaCL(periodoActivo.fecha_fin)}</strong> (hora Chile)
+                  {vigenciaPeriodo === "vencido" &&
+                    " · La fecha de cierre ya pasó; el portal público bloquea nuevas postulaciones."}
+                  {vigenciaPeriodo === "programado" &&
+                    " · El portal público se abrirá automáticamente en la fecha de inicio."}
+                </>
+              ) : (
+                "El portal público de matrículas está cerrado para las familias hasta que habilites un período."
+              )}
+              {hayMultiplesActivos && (
+                <span className="block text-amber-600 dark:text-amber-400 font-semibold mt-0.5">
+                  Atención: hay más de un período marcado como activo. Edita o reactiva el período deseado para unificar.
+                </span>
+              )}
+            </p>
+          </div>
+        </div>
+
+        {canManagePeriodos && (
+          <div className="flex items-center gap-2 shrink-0">
+            {periodoActivo && (
+              <button
+                type="button"
+                disabled={togglePeriodoQuickMutation.isPending}
+                onClick={() =>
+                  togglePeriodoQuickMutation.mutate({
+                    periodoId: periodoActivo.id,
+                    activo: false,
+                  })
+                }
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold border border-amber-500/40 bg-amber-500/10 text-amber-700 dark:text-amber-400 hover:bg-amber-500/20 transition-colors"
+              >
+                <Power className="w-3.5 h-3.5" />
+                Cerrar Matrículas
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => setIsPeriodosModalOpen(true)}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-surface border border-border hover:bg-surface-2 text-foreground shadow-sm transition-colors"
+            >
+              <Settings2 className="w-3.5 h-3.5 text-primary" />
+              {periodoActivo ? "Configurar Períodos" : "Habilitar Matrículas"}
+            </button>
+          </div>
+        )}
+      </div>
 
       {/* Indicadores del período */}
       <div className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
@@ -1105,6 +1294,15 @@ function MatriculaAdminPage() {
           </DialogContent>
       </Dialog>
     )}
+      {accessToken && (
+        <PeriodosMatriculaDialog
+          open={isPeriodosModalOpen}
+          onClose={() => setIsPeriodosModalOpen(false)}
+          accessToken={accessToken}
+          periodos={periodosList}
+          hoyChile={hoyChile}
+        />
+      )}
     </div>
   );
 }
