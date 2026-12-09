@@ -1,6 +1,11 @@
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/lib/auth-context";
+import {
+  CONFIG_INFORMES_VACIA,
+  leerConfigInformes,
+  type ConfigInformes,
+} from "@/lib/informes-config";
 
 export interface ColegioConfig {
   asistencia_min_pct: number;
@@ -11,6 +16,8 @@ export interface ColegioConfig {
   categorias_convivencia: string[];
   tipos_anotacion: string[];
   periodos: { nombre: string; inicio: string; fin: string }[];
+  /** Datos institucionales de los informes de notas (encabezado oficial). */
+  informes: ConfigInformes;
 }
 
 export const DEFAULT_CONFIG: ColegioConfig = {
@@ -22,6 +29,7 @@ export const DEFAULT_CONFIG: ColegioConfig = {
   categorias_convivencia: ["Respeto", "Responsabilidad", "Puntualidad", "Colaboración"],
   tipos_anotacion: ["positiva", "neutra", "negativa"],
   periodos: [],
+  informes: CONFIG_INFORMES_VACIA,
 };
 
 export function useColegioConfig() {
@@ -36,7 +44,7 @@ export function useColegioConfig() {
         .from("colegios").select("config").eq("id", colegioId!).maybeSingle();
       if (error) throw error;
       const cfg = (data?.config ?? {}) as Partial<ColegioConfig>;
-      return { ...DEFAULT_CONFIG, ...cfg };
+      return { ...DEFAULT_CONFIG, ...cfg, informes: leerConfigInformes(data?.config) };
     },
   });
 }

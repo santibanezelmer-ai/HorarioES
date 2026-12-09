@@ -2,10 +2,11 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { Save, Settings, Plus, Trash2 } from "lucide-react";
+import { Save, Settings, Plus, Trash2, FileText } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/lib/auth-context";
 import { useColegioConfig, DEFAULT_CONFIG, type ColegioConfig } from "@/lib/use-colegio-config";
+import type { ConfigInformes } from "@/lib/informes-config";
 import { PageHeader } from "@/components/PageHeader";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -37,6 +38,8 @@ function ConfiguracionPage() {
   };
 
   const upd = <K extends keyof ColegioConfig>(k: K, v: ColegioConfig[K]) => setCfg((p) => ({ ...p, [k]: v }));
+  const updInforme = (k: keyof ConfigInformes, v: string) =>
+    setCfg((p) => ({ ...p, informes: { ...p.informes, [k]: v } }));
 
   return (
     <div>
@@ -99,7 +102,53 @@ function ConfiguracionPage() {
             <Button variant="outline" size="sm" onClick={() =>
               upd("periodos", [...cfg.periodos, { nombre: "", inicio: "", fin: "" }])
             }><Plus className="w-4 h-4 mr-1.5" />Agregar período</Button>
+            <p className="text-xs text-muted-foreground">
+              Los informes de notas usan los dos períodos de cada año como primer y segundo
+              semestre.
+            </p>
           </div>
+        </Section>
+
+        <Section icon={FileText} title="Datos para informes de notas">
+          <Field label="Nombre oficial del establecimiento">
+            <Input
+              value={cfg.informes.nombre_oficial}
+              placeholder="Ej. ESCUELA RURAL ESTACIÓN NUEVO PORVENIR"
+              onChange={(e) => updInforme("nombre_oficial", e.target.value)}
+            />
+          </Field>
+          <div className="grid grid-cols-2 gap-3">
+            <Field label="Provincia">
+              <Input
+                value={cfg.informes.provincia}
+                onChange={(e) => updInforme("provincia", e.target.value)}
+              />
+            </Field>
+            <Field label="Comuna">
+              <Input
+                value={cfg.informes.comuna}
+                onChange={(e) => updInforme("comuna", e.target.value)}
+              />
+            </Field>
+            <Field label="Rol base de datos (RBD)">
+              <Input
+                value={cfg.informes.rbd}
+                placeholder="Ej. 07459-4"
+                onChange={(e) => updInforme("rbd", e.target.value)}
+              />
+            </Field>
+            <Field label="Decreto de reconocimiento oficial">
+              <Input
+                value={cfg.informes.decreto}
+                placeholder="Ej. N° 9542 DE 1981"
+                onChange={(e) => updInforme("decreto", e.target.value)}
+              />
+            </Field>
+          </div>
+          <p className="text-xs text-muted-foreground">
+            Aparecen en el encabezado y en el texto oficial de cada ficha. El logotipo es el del
+            colegio.
+          </p>
         </Section>
       </div>
     </div>
