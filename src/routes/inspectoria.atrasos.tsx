@@ -13,6 +13,7 @@ import {
   AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent,
   AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
+import { ordenarPorCursoYLista } from "@/lib/orden-alumnos";
 
 /** «Apellidos, Nombres» sin mostrar undefined/null. */
 const nombreAlumno = (al?: { apellidos?: string | null; nombres?: string | null } | null) =>
@@ -23,7 +24,7 @@ export const Route = createFileRoute("/inspectoria/atrasos")({
   component: AtrasosPage,
 });
 
-interface Alumno { id: string; nombres: string; apellidos: string; curso_id: string | null }
+interface Alumno { id: string; nombres: string; apellidos: string; curso_id: string | null; numero_lista: number | null }
 interface Curso { id: string; nombre: string }
 interface Atraso {
   id: string; alumno_id: string; curso_id: string | null; fecha: string;
@@ -57,7 +58,7 @@ function AtrasosPage() {
     queryKey: ["alumnos-all", colegioId], enabled: !!colegioId,
     queryFn: async () => {
       const { data, error } = await supabase.from("alumnos")
-        .select("id, nombres, apellidos, curso_id")
+        .select("id, nombres, apellidos, curso_id, numero_lista")
         .eq("colegio_id", colegioId!)
         .is("retirado_en", null)
         // Mismo orden que el resto de la aplicación: número de lista y luego apellido.
@@ -70,6 +71,8 @@ function AtrasosPage() {
 
   const cursoMap = useMemo(() => Object.fromEntries(cursos.map((c) => [c.id, c])), [cursos]);
   const alumnoMap = useMemo(() => Object.fromEntries(alumnos.map((a) => [a.id, a])), [alumnos]);
+  // Selector: agrupado por curso y, dentro de cada curso, por número de lista.
+  const alumnosSelector = useMemo(() => ordenarPorCursoYLista(alumnos, cursos), [alumnos, cursos]);
 
   const { data: atrasos = [] } = useQuery({
     queryKey: ["atrasos", colegioId, fechaFiltro], enabled: !!colegioId && tab === "atrasos",
@@ -168,7 +171,7 @@ function AtrasosPage() {
 
       {showForm && (
         <RegistroForm
-          tipo={tab} alumnos={alumnos} cursoMap={cursoMap}
+          tipo={tab} alumnos={alumnosSelector} cursoMap={cursoMap}
           onCancel={() => setShowForm(false)}
           onSubmit={(p) => tab === "atrasos" ? createAtraso.mutate(p as never) : createRetiro.mutate(p as never)}
         />
