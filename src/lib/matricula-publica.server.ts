@@ -14,6 +14,7 @@ import {
 import { ServicioNoDisponible, conConfiguracion } from "@/lib/errores-servidor.server";
 import { claveEnvio, claveIp, claveRut, exigirSalt } from "@/lib/limite-intentos.server";
 import { estadoPortalMatriculaImpl } from "@/lib/portal-matricula.server";
+import { evaluarEstadoPeriodo, fechaHoyChileISO } from "@/lib/periodos-matricula.shared";
 import { moverValidarRegistrar, sha256Hex, type FilaReserva } from "@/lib/subidas-matricula.server";
 import {
   normalizarCodigo,
@@ -119,6 +120,41 @@ export async function enviarPostulacionImpl(
     return { resultado: "mantenimiento", mensaje: null };
   }
   if (estado.modo !== "activo") return { resultado: "mantenimiento", mensaje: estado.mensaje };
+
+  // Validación server-side de vigencia por fecha (America/Santiago) del período activo.
+  // Evita que un envío directo o con reloj manipulado eluda fecha_inicio / fecha_fin.
+  const { data: colegiosActivos } = await a
+    .from("colegios")
+    .select("id, slug, activo")
+    .eq("activo", true);
+  const slugNorm = e.slug.trim().toLowerCase();
+  const colegioMatch = ((colegiosActivos ?? []) as { id: string; slug: string }[]).find(
+    (c) => String(c.slug ?? "").trim().toLowerCase() === slugNorm
+  );
+  if (colegioMatch) {
+    const { data: periodosActivos } = await a
+      .from("periodos_matricula")
+      .select("id, activo, anio, fecha_inicio, fecha_fin, created_at")
+      .eq("colegio_id", colegioMatch.id)
+      .eq("activo", true);
+    const ordenados = (
+      (periodosActivos ?? []) as {
+        id: string;
+        activo: boolean;
+        anio: number;
+        fecha_inicio: string;
+        fecha_fin: string | null;
+        created_at?: string;
+      }[]
+    ).sort((x, y) => {
+      if (y.anio !== x.anio) return y.anio - x.anio;
+      return String(y.created_at ?? "").localeCompare(String(x.created_at ?? ""));
+    });
+    const vigente = ordenados[0] ?? null;
+    if (evaluarEstadoPeriodo(vigente, fechaHoyChileISO()) !== "abierto") {
+      return { resultado: "sin_periodo" };
+    }
+  }
 
   const hayDocumentos = e.documentos.length > 0;
   const ticket = randomBytes(32).toString("base64url");

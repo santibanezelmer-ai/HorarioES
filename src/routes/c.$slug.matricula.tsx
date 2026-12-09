@@ -30,6 +30,11 @@ import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { getColegioBySlug } from "@/lib/tenant.functions";
 import { estadoPortalMatricula } from "@/lib/portal-matricula.functions";
+import {
+  evaluarEstadoPeriodo,
+  fechaHoyChileISO,
+  formatearFechaCL,
+} from "@/lib/periodos-matricula.shared";
 import { validateRut, formatRut } from "@/lib/rut";
 import type { MatriculaEstado } from "@/lib/matricula.types";
 import {
@@ -252,7 +257,7 @@ function PublicMatriculaPortal() {
   });
 
   // 2. Cargar período de matrícula activo del colegio
-  const { data: periodoActivo } = useQuery({
+  const { data: periodoActivo, isFetched: periodoCargado } = useQuery({
     queryKey: ["periodo-activo", colegioId],
     enabled: !!colegioId,
     queryFn: async () => {
@@ -262,11 +267,18 @@ function PublicMatriculaPortal() {
         .eq("colegio_id", colegioId!)
         .eq("activo", true)
         .order("anio", { ascending: false })
+        .order("created_at", { ascending: false })
         .limit(1)
         .maybeSingle();
       return data;
     },
   });
+
+  const fmtFechaCL = (iso: string | null | undefined) => formatearFechaCL(iso);
+  const estadoVigenciaPortal: "cargando" | "cerrado" | "programado" | "vencido" | "abierto" =
+    !periodoCargado
+      ? "cargando"
+      : evaluarEstadoPeriodo(periodoActivo, fechaHoyChileISO());
 
   // 3. Cursos del colegio
   const { data: cursos = [] } = useQuery({
@@ -633,8 +645,81 @@ function PublicMatriculaPortal() {
                   </button>
                 </div>
               </div>
+            ) : estadoVigenciaPortal === "cerrado" ||
+              estadoVigenciaPortal === "programado" ||
+              estadoVigenciaPortal === "vencido" ? (
+              <div className="bg-surface border border-border rounded-2xl p-8 max-w-xl mx-auto text-center space-y-5 shadow-sm">
+                <div
+                  className={`w-14 h-14 rounded-2xl flex items-center justify-center mx-auto ${
+                    estadoVigenciaPortal === "programado"
+                      ? "bg-blue-500/10 text-blue-600 dark:text-blue-400"
+                      : "bg-amber-500/10 text-amber-600 dark:text-amber-400"
+                  }`}
+                >
+                  {estadoVigenciaPortal === "programado" ? (
+                    <Clock className="w-7 h-7" />
+                  ) : (
+                    <Calendar className="w-7 h-7" />
+                  )}
+                </div>
+                <div className="space-y-2">
+                  <h2 className="text-xl font-bold text-foreground">
+                    {estadoVigenciaPortal === "programado"
+                      ? `El proceso de matrícula abre el ${fmtFechaCL(periodoActivo?.fecha_inicio)}`
+                      : estadoVigenciaPortal === "vencido"
+                      ? `El plazo de matrícula cerró el ${fmtFechaCL(periodoActivo?.fecha_fin)}`
+                      : "Proceso de Matrícula Cerrado"}
+                  </h2>
+                  <p className="text-xs text-muted-foreground max-w-md mx-auto">
+                    {estadoVigenciaPortal === "programado"
+                      ? `El período "${periodoActivo?.nombre}" está programado para iniciar el ${fmtFechaCL(periodoActivo?.fecha_inicio)}${
+                          periodoActivo?.fecha_fin
+                            ? ` y finalizar el ${fmtFechaCL(periodoActivo.fecha_fin)}`
+                            : ""
+                        }.`
+                      : estadoVigenciaPortal === "vencido"
+                      ? `El período "${periodoActivo?.nombre}" finalizó su recepción de postulaciones en línea. Para casos especiales, comunícate directamente con Secretaría.`
+                      : `${colegio.nombre} no tiene un período de matrículas abierto en este momento. Si ya enviaste una solicitud, puedes consultar su estado en la pestaña "Consultar Estado".`}
+                  </p>
+                  {periodoActivo?.instrucciones && estadoVigenciaPortal === "programado" && (
+                    <div className="mt-3 p-3 rounded-xl bg-surface-2 border border-border text-xs text-left text-muted-foreground">
+                      <strong className="text-foreground block mb-1">Instrucciones:</strong>
+                      {periodoActivo.instrucciones}
+                    </div>
+                  )}
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setActiveTab("seguimiento")}
+                  className="inline-flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-semibold bg-surface-2 hover:bg-surface-3 border border-border text-foreground transition-colors"
+                >
+                  <Search className="w-3.5 h-3.5" />
+                  Consultar una postulación existente
+                </button>
+              </div>
             ) : (
               <div className="max-w-3xl mx-auto space-y-8">
+                {periodoActivo && (periodoActivo.fecha_fin || periodoActivo.instrucciones) && (
+                  <div className="bg-primary/5 border border-primary/20 rounded-xl p-4 flex items-start gap-3 text-xs">
+                    <Info className="w-4 h-4 text-primary shrink-0 mt-0.5" />
+                    <div className="space-y-1">
+                      <div className="font-semibold text-foreground">
+                        {periodoActivo.nombre}
+                        {periodoActivo.fecha_fin && (
+                          <span className="font-normal text-muted-foreground">
+                            {" "}· Postulaciones abiertas hasta el{" "}
+                            <strong className="text-foreground">
+                              {fmtFechaCL(periodoActivo.fecha_fin)}
+                            </strong>
+                          </span>
+                        )}
+                      </div>
+                      {periodoActivo.instrucciones && (
+                        <p className="text-muted-foreground">{periodoActivo.instrucciones}</p>
+                      )}
+                    </div>
+                  </div>
+                )}
                 {/* Stepper Header */}
                 <div className="grid grid-cols-4 gap-2">
                   {[
