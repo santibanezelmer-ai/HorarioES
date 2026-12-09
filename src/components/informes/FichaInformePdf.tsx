@@ -3,7 +3,10 @@
 // concentración de notas, asistencia, observaciones y firmas.
 // Este mismo documento se usa para la vista previa, la descarga y la impresión.
 // Se carga solo en el navegador y bajo demanda (import dinámico desde la pantalla).
-import { Document, Image, Page, StyleSheet, Text, View } from "@react-pdf/renderer";
+import { Document, Font, Image, Page, StyleSheet, Text, View } from "@react-pdf/renderer";
+
+// Documento oficial: sin cortar palabras con guion al final de línea («OFICIAL-MENTE»).
+Font.registerHyphenationCallback((palabra) => [palabra]);
 import { fechaCorta, type FichaInforme } from "@/lib/informes-fichas";
 import { formatoNota, formatoPorcentaje } from "@/lib/informes-notas";
 
