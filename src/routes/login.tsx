@@ -81,7 +81,7 @@ function LoginPickerPage() {
               value={slug}
               onChange={(e) => setSlug(e.target.value)}
               className="w-full px-3 py-2.5 bg-input border border-border rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-ring"
-              placeholder="Ej. porvenir"
+              placeholder="Ej. colegio-ejemplo"
               autoComplete="organization"
               autoCapitalize="none"
               spellCheck={false}

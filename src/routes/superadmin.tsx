@@ -86,11 +86,11 @@ function SuperadminPage() {
           <div className="grid sm:grid-cols-2 gap-3">
             <div>
               <Label>Nombre</Label>
-              <Input value={nombre} onChange={(e) => setNombre(e.target.value)} placeholder="Colegio Porvenir" />
+              <Input value={nombre} onChange={(e) => setNombre(e.target.value)} placeholder="Colegio Ejemplo" />
             </div>
             <div>
               <Label>Slug</Label>
-              <Input value={slug} onChange={(e) => setSlug(e.target.value.toLowerCase().replace(/[^a-z0-9-]/g, ""))} placeholder="porvenir" />
+              <Input value={slug} onChange={(e) => setSlug(e.target.value.toLowerCase().replace(/[^a-z0-9-]/g, ""))} placeholder="colegio-ejemplo" />
             </div>
             <div className="sm:col-span-2">
               <Label>Email del admin (opcional, se invita)</Label>

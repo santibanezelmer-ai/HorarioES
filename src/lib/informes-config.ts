@@ -10,9 +10,9 @@ export interface ConfigInformes {
   nombre_oficial: string;
   provincia: string;
   comuna: string;
-  /** Rol base de datos (RBD), p. ej. 07459-4. */
+  /** Rol base de datos (RBD), p. ej. 12345-6. */
   rbd: string;
-  /** Decreto de reconocimiento oficial, p. ej. «N° 9542 DE 1981». */
+  /** Decreto de reconocimiento oficial, p. ej. «N° 1234 DE 1990». */
   decreto: string;
 }
 

@@ -95,7 +95,7 @@ function RegisterPage() {
             <label className="text-xs font-medium text-muted-foreground block mb-1.5">Nombre del colegio u organización</label>
             <input value={nombre} onChange={(e) => setNombre(e.target.value)} required
               className="w-full px-3 py-2.5 bg-input border border-border rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-ring"
-              placeholder="Colegio Porvenir" />
+              placeholder="Colegio Ejemplo" />
           </div>
 
           <div>
@@ -108,7 +108,7 @@ function RegisterPage() {
                 required
                 pattern="[a-z0-9-]{2,64}"
                 className="flex-1 px-3 py-2.5 bg-input border border-border rounded-r-md text-sm focus:outline-none focus:ring-2 focus:ring-ring"
-                placeholder="porvenir"
+                placeholder="colegio-ejemplo"
               />
             </div>
             <p className="text-[11px] text-muted-foreground mt-1">Tus usuarios entrarán por <code>/c/{slug || "tu-slug"}/login</code></p>

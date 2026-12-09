@@ -113,7 +113,7 @@ function ConfiguracionPage() {
           <Field label="Nombre oficial del establecimiento">
             <Input
               value={cfg.informes.nombre_oficial}
-              placeholder="Ej. ESCUELA RURAL ESTACIÓN NUEVO PORVENIR"
+              placeholder="Ej. ESCUELA BÁSICA (nombre según el decreto)"
               onChange={(e) => updInforme("nombre_oficial", e.target.value)}
             />
           </Field>
@@ -133,14 +133,14 @@ function ConfiguracionPage() {
             <Field label="Rol base de datos (RBD)">
               <Input
                 value={cfg.informes.rbd}
-                placeholder="Ej. 07459-4"
+                placeholder="Ej. 12345-6"
                 onChange={(e) => updInforme("rbd", e.target.value)}
               />
             </Field>
             <Field label="Decreto de reconocimiento oficial">
               <Input
                 value={cfg.informes.decreto}
-                placeholder="Ej. N° 9542 DE 1981"
+                placeholder="Ej. N° 1234 DE 1990"
                 onChange={(e) => updInforme("decreto", e.target.value)}
               />
             </Field>
