@@ -29,6 +29,7 @@ import { Route as EstudiantesRouteImport } from './routes/estudiantes'
 import { Route as GenerarHorariosRouteImport } from './routes/generar-horarios'
 import { Route as HorariosRouteImport } from './routes/horarios'
 import { Route as ImportarRouteImport } from './routes/importar'
+import { Route as InformesNotasRouteImport } from './routes/informes-notas'
 import { Route as IntranetRouteImport } from './routes/intranet'
 import { Route as LibroClasesRouteImport } from './routes/libro-clases'
 import { Route as LoginRouteImport } from './routes/login'
@@ -160,6 +161,11 @@ const HorariosRoute = HorariosRouteImport.update({
 const ImportarRoute = ImportarRouteImport.update({
   id: '/importar',
   path: '/importar',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const InformesNotasRoute = InformesNotasRouteImport.update({
+  id: '/informes-notas',
+  path: '/informes-notas',
   getParentRoute: () => rootRouteImport,
 } as any)
 const IntranetRoute = IntranetRouteImport.update({
@@ -344,6 +350,7 @@ export interface FileRoutesByFullPath {
   '/generar-horarios': typeof GenerarHorariosRoute
   '/horarios': typeof HorariosRoute
   '/importar': typeof ImportarRoute
+  '/informes-notas': typeof InformesNotasRoute
   '/intranet': typeof IntranetRoute
   '/libro-clases': typeof LibroClasesRoute
   '/login': typeof LoginRoute
@@ -398,6 +405,7 @@ export interface FileRoutesByTo {
   '/generar-horarios': typeof GenerarHorariosRoute
   '/horarios': typeof HorariosRoute
   '/importar': typeof ImportarRoute
+  '/informes-notas': typeof InformesNotasRoute
   '/intranet': typeof IntranetRoute
   '/libro-clases': typeof LibroClasesRoute
   '/login': typeof LoginRoute
@@ -453,6 +461,7 @@ export interface FileRoutesById {
   '/generar-horarios': typeof GenerarHorariosRoute
   '/horarios': typeof HorariosRoute
   '/importar': typeof ImportarRoute
+  '/informes-notas': typeof InformesNotasRoute
   '/intranet': typeof IntranetRoute
   '/libro-clases': typeof LibroClasesRoute
   '/login': typeof LoginRoute
@@ -509,6 +518,7 @@ export interface FileRouteTypes {
     | '/generar-horarios'
     | '/horarios'
     | '/importar'
+    | '/informes-notas'
     | '/intranet'
     | '/libro-clases'
     | '/login'
@@ -563,6 +573,7 @@ export interface FileRouteTypes {
     | '/generar-horarios'
     | '/horarios'
     | '/importar'
+    | '/informes-notas'
     | '/intranet'
     | '/libro-clases'
     | '/login'
@@ -617,6 +628,7 @@ export interface FileRouteTypes {
     | '/generar-horarios'
     | '/horarios'
     | '/importar'
+    | '/informes-notas'
     | '/intranet'
     | '/libro-clases'
     | '/login'
@@ -672,6 +684,7 @@ export interface RootRouteChildren {
   GenerarHorariosRoute: typeof GenerarHorariosRoute
   HorariosRoute: typeof HorariosRoute
   ImportarRoute: typeof ImportarRoute
+  InformesNotasRoute: typeof InformesNotasRoute
   IntranetRoute: typeof IntranetRoute
   LibroClasesRoute: typeof LibroClasesRoute
   LoginRoute: typeof LoginRoute
@@ -843,6 +856,13 @@ declare module '@tanstack/react-router' {
       path: '/importar'
       fullPath: '/importar'
       preLoaderRoute: typeof ImportarRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/informes-notas': {
+      id: '/informes-notas'
+      path: '/informes-notas'
+      fullPath: '/informes-notas'
+      preLoaderRoute: typeof InformesNotasRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/intranet': {
@@ -1129,6 +1149,7 @@ const rootRouteChildren: RootRouteChildren = {
   GenerarHorariosRoute: GenerarHorariosRoute,
   HorariosRoute: HorariosRoute,
   ImportarRoute: ImportarRoute,
+  InformesNotasRoute: InformesNotasRoute,
   IntranetRoute: IntranetRoute,
   LibroClasesRoute: LibroClasesRoute,
   LoginRoute: LoginRoute,

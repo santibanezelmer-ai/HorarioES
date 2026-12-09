@@ -170,6 +170,7 @@ export const MODULES: ModuleDef[] = [
       { to: "/asistencia", label: "Asistencia" },
       { to: "/libro-clases", label: "Libro de clases" },
       { to: "/calificaciones", label: "Calificaciones" },
+      { to: "/informes-notas", label: "Informes de notas" },
       { to: "/mis-resumenes", label: "Mis resúmenes", roles: ["docente"] },
     ],
   },

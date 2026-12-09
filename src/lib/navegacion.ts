@@ -124,6 +124,13 @@ export const NAVEGACION: GrupoNav[] = [
         to: "/calificaciones",
       },
       {
+        id: "informes-notas",
+        label: "Informes de notas",
+        icon: FileText,
+        modulo: "mi-trabajo",
+        to: "/informes-notas",
+      },
+      {
         id: "mis-resumenes",
         label: "Mis resúmenes",
         icon: FileText,
