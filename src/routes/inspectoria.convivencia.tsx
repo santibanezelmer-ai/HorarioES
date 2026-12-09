@@ -54,8 +54,12 @@ function ConvivenciaPage() {
     queryKey: ["alumnos-all", colegioId], enabled: !!colegioId,
     queryFn: async () => {
       const { data, error } = await supabase.from("alumnos")
-        .select("id, nombres, apellidos, curso_id").eq("colegio_id", colegioId!)
-        .is("retirado_en", null).order("apellidos");
+        .select("id, nombres, apellidos, curso_id")
+        .eq("colegio_id", colegioId!)
+        .is("retirado_en", null)
+        // Mismo orden que el resto de la aplicación: número de lista y luego apellido.
+        .order("numero_lista", { nullsFirst: false })
+        .order("apellidos");
       if (error) throw error;
       return data as Alumno[];
     },
