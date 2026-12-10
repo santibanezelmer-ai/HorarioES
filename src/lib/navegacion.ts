@@ -197,7 +197,7 @@ export const NAVEGACION: GrupoNav[] = [
       },
       {
         id: "convivencia",
-        label: "Convivencia",
+        label: "Anotaciones y convivencia",
         icon: HeartHandshake,
         modulo: "inspectoria",
         to: "/inspectoria/convivencia",
