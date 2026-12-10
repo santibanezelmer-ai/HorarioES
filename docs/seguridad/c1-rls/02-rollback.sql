@@ -2,6 +2,11 @@
 -- HorarioES · C1-RLS · 02 · ROLLBACK COMPLETO de 01-migracion-correctiva.sql
 -- ⚠ MODIFICA FUNCIONES Y POLÍTICAS RLS. Ejecutar solo para deshacer la migración 01.
 --
+-- Antes de cambiar nada comprueba la integridad: las 108 políticas c1_* deben coincidir
+-- exactamente con la huella que guardó 01 al crearlas (esquema, tabla, nombre, comando,
+-- RESTRICTIVE, roles, USING y WITH CHECK). Si alguna se modificó, eliminó o agregó, se detiene
+-- sin realizar ningún cambio.
+--
 -- Qué hace (exactamente lo inverso de 01):
 --   1. Elimina las 108 políticas RESTRICTIVE c1_* que creó 01 (ninguna otra).
 --   2. Devuelve a cada política modificada su referencia original:
@@ -43,8 +48,22 @@ begin
   -- Huella del estado previo a 01, guardada por 01 en el comentario de c1_rls.c1_user_colegio_id
   perform set_config('c1rls.comentario',
     coalesce(obj_description(to_regprocedure('c1_rls.c1_user_colegio_id(uuid)'), 'pg_proc'), ''), true);
-  if current_setting('c1rls.comentario') !~ '^c1rls huella=[0-9a-f]{32} politicas=[0-9]+$' then
-    raise exception 'C1-RLS rollback: no se encontró la huella guardada por 01; no se puede verificar la restauración exacta';
+  if current_setting('c1rls.comentario') !~ '^c1rls huella=[0-9a-f]{32} politicas=[0-9]+ c1=[0-9a-f]{32}$' then
+    raise exception 'C1-RLS rollback: no se encontró la huella guardada por 01; no se puede verificar la integridad ni la restauración exacta';
+  end if;
+
+  -- Integridad de las 108 políticas c1_*: deben ser exactamente las que creó 01 (esquema, tabla,
+  -- nombre, comando, RESTRICTIVE, roles, USING y WITH CHECK). Mismo formato y search_path que 01.
+  -- Si alguna se modificó, eliminó o agregó después de 01, se detiene ANTES de cualquier cambio.
+  if 'c1=' || coalesce((
+       select md5(string_agg(format('%s.%s|%s|%s|%s|%s|%s|%s', ns.nspname, c.relname, p.polname, p.polcmd, p.polpermissive,
+                                    p.polroles::regrole[]::text, coalesce(pg_get_expr(p.polqual, p.polrelid), '∅'),
+                                    coalesce(pg_get_expr(p.polwithcheck, p.polrelid), '∅')),
+                             E'\n' order by ns.nspname, c.relname, p.polname))
+       from pg_policy p join pg_class c on c.oid = p.polrelid join pg_namespace ns on ns.oid = c.relnamespace
+       where p.polname like 'c1\_%'), '∅')
+     <> substring(current_setting('c1rls.comentario') from 'c1=[0-9a-f]{32}$') then
+    raise exception 'C1-RLS rollback: las políticas c1_* no coinciden con las que creó 01 (alguna fue modificada, eliminada o agregada). No se hizo ningún cambio.';
   end if;
 end
 $previo$;
@@ -131,7 +150,7 @@ begin
     into huella
   from pg_policy p join pg_class c on c.oid = p.polrelid join pg_namespace n on n.oid = c.relnamespace;
   if 'c1rls huella=' || md5(coalesce(huella, '')) || ' politicas=' || (select count(*) from pg_policy)
-     <> current_setting('c1rls.comentario') then
+     <> regexp_replace(current_setting('c1rls.comentario'), ' c1=[0-9a-f]{32}$', '') then
     raise exception 'C1-RLS rollback: las políticas no quedaron idénticas a las previas a 01';
   end if;
   if exists (select 1 from pg_policy where polname like 'c1\_%') then

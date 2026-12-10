@@ -98,6 +98,11 @@ Al final verifica:
   otros objetos, y
   una llamada de prueba a cada envoltorio.
 
+Al terminar guarda también una huella de integridad de las 108 políticas c1_* (esquema, tabla,
+nombre, comando, RESTRICTIVE, roles, USING y WITH CHECK). Antes de cambiar nada, el rollback
+la compara y se detiene sin cambios si alguna política c1_* se modificó, eliminó, agregó o
+renombró después de 01.
+
 Además guarda la huella (md5) y el número de políticas previas en el comentario de
 `c1_rls.c1_user_colegio_id`. El rollback compara contra ese valor y aborta si el resultado no es
 idéntico. Si avisa (NOTICE) de otras funciones sin EXECUTE usadas por políticas, esas
@@ -121,6 +126,8 @@ dependencias no son de las cuatro funciones y seguirán fallando: hay que revisa
 | `anon` con EXECUTE sobre una función original | El envoltorio replica ese EXECUTE; los demás quedan sin él |
 | Esquema `c1_rls` ya existente | La migración se detiene sin cambios |
 | Objeto ajeno dentro de `c1_rls` | El rollback se detiene sin cambios |
+| Política c1_* alterada tras 01 (USING, WITH CHECK, roles, comando, PERMISSIVE, renombrada, eliminada, eliminada + otra agregada) | El rollback se detiene antes de cambiar nada; el estado queda idéntico |
+| Política original reescrita por 01 y alterada después | El rollback se detiene en la verificación final y deshace todo; el estado queda idéntico |
 | Rollback sin migración aplicada | Se detiene sin cambios |
 | Llamar `c1_rls.c1_*` por nombre como authenticated | `permission denied for schema c1_rls` (no expuestas) |
 | Rollback | Huella de políticas idéntica a la previa (verificada por el propio script contra la guardada) y validación 03 idéntica a la línea base |
