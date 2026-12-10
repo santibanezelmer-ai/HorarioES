@@ -37,7 +37,7 @@ import {
   togglePeriodoMatricula,
 } from "@/lib/periodos-matricula.functions";
 import { validateRut, formatRut } from "@/lib/rut";
-import { exportPDF } from "@/lib/export";
+import { exportarFichaMatriculaPDF } from "@/lib/ficha-matricula-pdf";
 import type { Matricula, MatriculaEstado } from "@/lib/matricula.types";
 import {
   calcularEdadDesdeFecha,
@@ -695,48 +695,57 @@ function MatriculaAdminPage() {
     toast.success("Libro de matrícula exportado exitosamente");
   };
 
-  // Exportar a PDF (vista imprimible A4 ajustada automáticamente)
-  const exportarPDF = () => {
-    if (filtered.length === 0) {
-      toast.error("No hay registros para exportar");
-      return;
-    }
-
-    const esc = (v: string | number | null | undefined) =>
-      String(v ?? "")
-        .replace(/&/g, "&amp;")
-        .replace(/</g, "&lt;")
-        .replace(/>/g, "&gt;")
-        .replace(/"/g, "&quot;");
-
-    const filasPdf = filtered.map((m) => {
-      const { ficha } = extraerFichaExtendida(m);
-      const est = ESTADO_BADGE[m.estado]?.label ?? m.estado;
-      return {
-        "N° Mat.": m.numero_matricula ? `#${m.numero_matricula}` : "—",
-        Estado: esc(est),
-        "RUT / IPE": esc(m.estudiante_rut || "Sin RUT"),
-        Estudiante: esc(`${m.estudiante_apellidos}, ${m.estudiante_nombres}`),
-        Curso: esc(m.cursos_asignado?.nombre || m.cursos_postula?.nombre || "Sin asignar"),
-        "Apoderado Titular": esc(
-          `${m.apoderado_titular_nombres} ${m.apoderado_titular_apellidos}`.trim()
-        ),
-        Teléfono: esc(m.apoderado_titular_telefono || ficha.estudiante_telefono || "—"),
-        Comuna: esc(m.estudiante_comuna || "—"),
-        PIE: m.es_pie ? "SÍ" : "NO",
-        "Mov. Rural": ficha.requiere_movilizacion_rural
-          ? esc(ficha.sector_movilizacion_rural || "SÍ")
-          : "NO",
-        Almuerzo: esc(ficha.modalidad_almuerzo || "—"),
-        "Fecha Aprob.": m.fecha_aprobacion ? m.fecha_aprobacion.split("T")[0] : "—",
-      };
+  // Exportar la ficha actual del formulario presencial a PDF
+  const exportarFormularioPDF = () => {
+    const cursoSel = cursos.find((c) => c.id === nuevaForm.curso_id);
+    const ok = exportarFichaMatriculaPDF({
+      colegioNombre: colegioActual?.nombre,
+      anio: periodoActivo?.anio || 2026,
+      cursoNombre: cursoSel ? `${cursoSel.nombre}${cursoSel.nivel ? ` (${cursoSel.nivel})` : ""}` : undefined,
+      estudiante: {
+        nombres: nuevaForm.estudiante_nombres,
+        apellidos: nuevaForm.estudiante_apellidos,
+        rut: nuevaForm.estudiante_rut,
+        fecha_nacimiento: nuevaForm.estudiante_fecha_nacimiento,
+        genero: nuevaForm.estudiante_genero,
+        nacionalidad: nuevaForm.estudiante_nacionalidad,
+        direccion: nuevaForm.estudiante_direccion,
+        comuna: nuevaForm.estudiante_comuna,
+      },
+      academico: {
+        colegio_procedencia: nuevaForm.colegio_procedencia,
+        repite_grado: nuevaForm.repite_grado,
+        es_pie: nuevaForm.es_pie,
+        diagnostico_pie: nuevaForm.diagnostico_pie,
+        prioritario_preferente: nuevaForm.prioritario_preferente,
+      },
+      salud: {
+        prevision_salud: nuevaForm.prevision_salud,
+      },
+      apoderadoTitular: {
+        nombres: nuevaForm.apoderado_titular_nombres,
+        apellidos: nuevaForm.apoderado_titular_apellidos,
+        rut: nuevaForm.apoderado_titular_rut,
+        parentesco: nuevaForm.apoderado_titular_parentesco,
+        telefono: nuevaForm.apoderado_titular_telefono,
+        email: nuevaForm.apoderado_titular_email,
+        direccion: nuevaForm.apoderado_titular_direccion,
+        nivel_estudios: nuevaForm.apoderado_titular_nivel_estudios,
+        ocupacion: nuevaForm.apoderado_titular_ocupacion,
+      },
+      apoderadoSuplente: {
+        nombres: nuevaForm.apoderado_suplente_nombres,
+        rut: nuevaForm.apoderado_suplente_rut,
+        telefono: nuevaForm.apoderado_suplente_telefono,
+      },
+      observaciones: nuevaForm.observaciones_apoderado,
+      ficha: nuevaFicha,
     });
-
-    const titulo = `Libro Oficial de Matrícula ${periodoActivo?.anio || "2026"}${
-      colegioActual?.nombre ? ` — ${esc(colegioActual.nombre)}` : ""
-    }`;
-    exportPDF(titulo, filasPdf);
-    toast.success("Vista PDF del libro de matrícula generada");
+    if (!ok) {
+      toast.error("Habilita las ventanas emergentes en tu navegador para exportar a PDF");
+    } else {
+      toast.success("Ficha de matrícula generada en PDF");
+    }
   };
 
   return (
@@ -764,10 +773,6 @@ function MatriculaAdminPage() {
             <Button size="sm" variant="outline" onClick={exportarCSV}>
               <FileSpreadsheet className="w-4 h-4 text-success" />
               Exportar libro (Excel)
-            </Button>
-            <Button size="sm" variant="outline" onClick={exportarPDF}>
-              <FileText className="w-4 h-4 text-destructive" />
-              Exportar libro (PDF)
             </Button>
             {slugPortal && (
             <Link
@@ -1753,30 +1758,40 @@ function MatriculaAdminPage() {
               </div>
 
               {/* Botones de Acción */}
-              <div className="sticky bottom-0 z-10 bg-surface/95 backdrop-blur-sm pt-3 pb-1 border-t border-border flex items-center justify-end gap-2.5">
+              <div className="sticky bottom-0 z-10 bg-surface/95 backdrop-blur-sm pt-3 pb-1 border-t border-border flex flex-wrap items-center justify-between gap-2.5">
                 <button
                   type="button"
-                  onClick={() => setIsNuevaModalOpen(false)}
-                  className="px-4 py-2 bg-surface-2 hover:bg-surface-3 rounded-lg text-xs font-semibold"
+                  onClick={exportarFormularioPDF}
+                  className="px-4 py-2 bg-surface border border-border hover:bg-surface-2 text-foreground rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 transition-colors cursor-pointer"
                 >
-                  Cancelar
+                  <FileText className="w-4 h-4 text-destructive" />
+                  Exportar PDF
                 </button>
-                <button
-                  type="submit"
-                  disabled={nuevaMatriculaMutation.isPending}
-                  className="px-5 py-2.5 bg-primary hover:bg-primary/90 text-primary-foreground font-bold rounded-lg text-xs shadow-md transition-all disabled:opacity-50 flex items-center gap-2"
-                >
-                  {nuevaMatriculaMutation.isPending ? (
-                    "Guardando matrícula…"
-                  ) : (
-                    <>
-                      <CheckCircle2 className="w-4 h-4" />
-                      {nuevaForm.aprobar_inmediato
-                        ? "Matricular y Oficializar"
-                        : "Guardar Solicitud"}
-                    </>
-                  )}
-                </button>
+                <div className="flex items-center gap-2.5">
+                  <button
+                    type="button"
+                    onClick={() => setIsNuevaModalOpen(false)}
+                    className="px-4 py-2 bg-surface-2 hover:bg-surface-3 rounded-lg text-xs font-semibold"
+                  >
+                    Cancelar
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={nuevaMatriculaMutation.isPending}
+                    className="px-5 py-2.5 bg-primary hover:bg-primary/90 text-primary-foreground font-bold rounded-lg text-xs shadow-md transition-all disabled:opacity-50 flex items-center gap-2"
+                  >
+                    {nuevaMatriculaMutation.isPending ? (
+                      "Guardando matrícula…"
+                    ) : (
+                      <>
+                        <CheckCircle2 className="w-4 h-4" />
+                        {nuevaForm.aprobar_inmediato
+                          ? "Matricular y Oficializar"
+                          : "Guardar Solicitud"}
+                      </>
+                    )}
+                  </button>
+                </div>
               </div>
             </form>
           </DialogContent>

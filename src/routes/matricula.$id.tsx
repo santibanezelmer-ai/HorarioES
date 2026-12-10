@@ -37,6 +37,7 @@ import {
 import { MIMES_PERMITIDOS, TAMANO_MAXIMO_DOCUMENTO } from "@/lib/matricula-documentos.shared";
 import { PageHeader } from "@/components/PageHeader";
 import { printFit } from "@/lib/print";
+import { exportarFichaMatriculaPDF } from "@/lib/ficha-matricula-pdf";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import type {
   Matricula,
@@ -1667,22 +1668,86 @@ function FichaMatriculaAdminPage() {
               </div>
             </div>
 
-            <div className="sticky bottom-0 z-10 bg-surface/95 backdrop-blur-sm flex items-center justify-end gap-2.5 pt-3 pb-1 border-t border-border">
+            <div className="sticky bottom-0 z-10 bg-surface/95 backdrop-blur-sm flex flex-wrap items-center justify-between gap-2.5 pt-3 pb-1 border-t border-border">
               <button
                 type="button"
-                onClick={() => setIsEditFichaOpen(false)}
-                className="px-4 py-2 bg-surface-2 hover:bg-surface-3 text-foreground rounded-lg text-xs font-semibold"
+                onClick={() => {
+                  const ok = exportarFichaMatriculaPDF({
+                    colegioNombre: colegioData?.nombre,
+                    anio: matricula.periodos_matricula?.anio || 2026,
+                    numeroMatricula: matricula.numero_matricula,
+                    codigoSeguimiento: matricula.codigo_seguimiento,
+                    cursoNombre:
+                      matricula.cursos_asignado?.nombre || matricula.cursos_postula?.nombre,
+                    estudiante: {
+                      nombres: matricula.estudiante_nombres,
+                      apellidos: matricula.estudiante_apellidos,
+                      rut: matricula.estudiante_rut,
+                      fecha_nacimiento: matricula.estudiante_fecha_nacimiento,
+                      genero: matricula.estudiante_genero,
+                      nacionalidad: matricula.estudiante_nacionalidad,
+                      direccion: matricula.estudiante_direccion,
+                      comuna: matricula.estudiante_comuna,
+                    },
+                    academico: {
+                      colegio_procedencia: editBase.colegio_procedencia,
+                      repite_grado: editBase.repite_grado,
+                      es_pie: editBase.es_pie,
+                      diagnostico_pie: editBase.diagnostico_pie,
+                      prioritario_preferente: editBase.prioritario_preferente,
+                    },
+                    salud: {
+                      prevision_salud: editBase.prevision_salud,
+                    },
+                    apoderadoTitular: {
+                      nombres: matricula.apoderado_titular_nombres,
+                      apellidos: matricula.apoderado_titular_apellidos,
+                      rut: matricula.apoderado_titular_rut,
+                      parentesco: matricula.apoderado_titular_parentesco,
+                      telefono: matricula.apoderado_titular_telefono,
+                      email: matricula.apoderado_titular_email,
+                      direccion: matricula.apoderado_titular_direccion,
+                      nivel_estudios: matricula.apoderado_titular_nivel_estudios,
+                      ocupacion: matricula.apoderado_titular_ocupacion,
+                    },
+                    apoderadoSuplente: {
+                      nombres: matricula.apoderado_suplente_nombres,
+                      rut: matricula.apoderado_suplente_rut,
+                      telefono: matricula.apoderado_suplente_telefono,
+                    },
+                    observaciones: comentarioApoderado,
+                    ficha: editFicha,
+                  });
+                  if (!ok) {
+                    toast.error(
+                      "Habilita las ventanas emergentes en tu navegador para exportar a PDF"
+                    );
+                  } else {
+                    toast.success("Ficha de matrícula generada en PDF");
+                  }
+                }}
+                className="px-4 py-2 bg-surface border border-border hover:bg-surface-2 text-foreground rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 transition-colors cursor-pointer"
               >
-                Cancelar
+                <FileText className="w-4 h-4 text-destructive" />
+                Exportar PDF
               </button>
-              <button
-                type="button"
-                disabled={mutationGuardarFicha.isPending}
-                onClick={() => mutationGuardarFicha.mutate()}
-                className="px-5 py-2 bg-primary hover:bg-primary/90 text-primary-foreground rounded-lg text-xs font-bold shadow-sm disabled:opacity-50"
-              >
-                {mutationGuardarFicha.isPending ? "Guardando cambios…" : "Guardar Ficha Completa"}
-              </button>
+              <div className="flex items-center gap-2.5">
+                <button
+                  type="button"
+                  onClick={() => setIsEditFichaOpen(false)}
+                  className="px-4 py-2 bg-surface-2 hover:bg-surface-3 text-foreground rounded-lg text-xs font-semibold"
+                >
+                  Cancelar
+                </button>
+                <button
+                  type="button"
+                  disabled={mutationGuardarFicha.isPending}
+                  onClick={() => mutationGuardarFicha.mutate()}
+                  className="px-5 py-2 bg-primary hover:bg-primary/90 text-primary-foreground rounded-lg text-xs font-bold shadow-sm disabled:opacity-50"
+                >
+                  {mutationGuardarFicha.isPending ? "Guardando cambios…" : "Guardar Ficha Completa"}
+                </button>
+              </div>
             </div>
           </DialogContent>
         </Dialog>

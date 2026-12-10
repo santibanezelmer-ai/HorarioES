@@ -52,6 +52,7 @@ import {
   resumirViveCon,
   type FichaMatriculaExtendida,
 } from "@/lib/ficha-matricula-datos";
+import { exportarFichaMatriculaPDF } from "@/lib/ficha-matricula-pdf";
 import {
   BloqueProgenitor,
   SeccionAcademica,
@@ -1744,7 +1745,7 @@ function PublicMatriculaPortal() {
                         />
                       </div>
 
-                      <div className="flex justify-between pt-4">
+                      <div className="flex flex-wrap items-center justify-between gap-2.5 pt-4">
                         <button
                           type="button"
                           onClick={() => setPaso(6)}
@@ -1752,20 +1753,86 @@ function PublicMatriculaPortal() {
                         >
                           <ArrowLeft className="w-4 h-4" /> Volver
                         </button>
-                        <button
-                          type="button"
-                          disabled={mutationSubmit.isPending}
-                          onClick={() => mutationSubmit.mutate()}
-                          className="px-8 py-3 bg-primary hover:bg-primary/90 text-primary-foreground font-bold rounded-xl text-xs shadow-lg shadow-primary/20 transition-all flex items-center gap-2 disabled:opacity-50"
-                        >
-                          {mutationSubmit.isPending ? (
-                            "Procesando matrícula…"
-                          ) : (
-                            <>
-                              <CheckCircle2 className="w-4 h-4" /> Enviar Solicitud de Matrícula
-                            </>
-                          )}
-                        </button>
+                        <div className="flex flex-wrap items-center gap-2.5">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const cursoSel = cursos.find(
+                                (c) => c.id === formData.curso_postula_id
+                              );
+                              const ok = exportarFichaMatriculaPDF({
+                                colegioNombre: colegio.nombre,
+                                anio: periodoActivo?.anio || 2026,
+                                cursoNombre: cursoSel
+                                  ? `${cursoSel.nombre}${cursoSel.nivel ? ` (${cursoSel.nivel})` : ""}`
+                                  : undefined,
+                                estudiante: {
+                                  nombres: formData.estudiante_nombres,
+                                  apellidos: formData.estudiante_apellidos,
+                                  rut: formData.estudiante_rut,
+                                  fecha_nacimiento: formData.estudiante_fecha_nacimiento,
+                                  genero: formData.estudiante_genero,
+                                  nacionalidad: formData.estudiante_nacionalidad,
+                                  direccion: formData.estudiante_direccion,
+                                  comuna: formData.estudiante_comuna,
+                                },
+                                academico: {
+                                  colegio_procedencia: formData.colegio_procedencia,
+                                  repite_grado: formData.repite_grado,
+                                  es_pie: formData.es_pie,
+                                  diagnostico_pie: formData.diagnostico_pie,
+                                  prioritario_preferente: formData.prioritario_preferente,
+                                },
+                                salud: {
+                                  prevision_salud: formData.prevision_salud,
+                                },
+                                apoderadoTitular: {
+                                  nombres: formData.apoderado_titular_nombres,
+                                  apellidos: formData.apoderado_titular_apellidos,
+                                  rut: formData.apoderado_titular_rut,
+                                  parentesco: formData.apoderado_titular_parentesco,
+                                  telefono: formData.apoderado_titular_telefono,
+                                  email: formData.apoderado_titular_email,
+                                  direccion: formData.apoderado_titular_direccion,
+                                  nivel_estudios: formData.apoderado_titular_nivel_estudios,
+                                  ocupacion: formData.apoderado_titular_ocupacion,
+                                },
+                                apoderadoSuplente: {
+                                  nombres: formData.apoderado_suplente_nombres,
+                                  rut: formData.apoderado_suplente_rut,
+                                  telefono: formData.apoderado_suplente_telefono,
+                                },
+                                observaciones: formData.observaciones_apoderado,
+                                ficha: fichaExtendida,
+                              });
+                              if (!ok) {
+                                toast.error(
+                                  "Habilita las ventanas emergentes en tu navegador para exportar a PDF"
+                                );
+                              } else {
+                                toast.success("Ficha de matrícula generada en PDF");
+                              }
+                            }}
+                            className="px-4 py-2.5 bg-surface border border-border hover:bg-surface-2 text-foreground font-semibold rounded-xl text-xs inline-flex items-center gap-1.5 transition-colors cursor-pointer"
+                          >
+                            <FileText className="w-4 h-4 text-destructive" />
+                            Exportar PDF
+                          </button>
+                          <button
+                            type="button"
+                            disabled={mutationSubmit.isPending}
+                            onClick={() => mutationSubmit.mutate()}
+                            className="px-8 py-3 bg-primary hover:bg-primary/90 text-primary-foreground font-bold rounded-xl text-xs shadow-lg shadow-primary/20 transition-all flex items-center gap-2 disabled:opacity-50"
+                          >
+                            {mutationSubmit.isPending ? (
+                              "Procesando matrícula…"
+                            ) : (
+                              <>
+                                <CheckCircle2 className="w-4 h-4" /> Enviar Solicitud de Matrícula
+                              </>
+                            )}
+                          </button>
+                        </div>
                       </div>
                     </div>
                   )}
