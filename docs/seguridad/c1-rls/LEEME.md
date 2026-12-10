@@ -154,6 +154,46 @@ dependencias no son de las cuatro funciones y seguirán fallando: hay que revisa
 6. **La solución de raíz es individual:** quitar `viewer` a la cuenta familiar, que no pierde el
    portal (C1). Esta migración es la defensa en profundidad y no reemplaza esa decisión.
 
+## Dependencias que quedan tras 01 (04 y 05)
+
+La validación posterior a 01 en producción mostró tres políticas con funciones sin EXECUTE.
+
+| Política | Función | Diagnóstico |
+|---|---|---|
+| `public.anotaciones.anotaciones_insert_member` (INSERT) | `public.has_any_role` | **Error real.** PostgreSQL combina todas las políticas de INSERT, así que toda alta de anotaciones de un usuario autenticado falla con `permission denied for function has_any_role`. Afecta a Inspectoría › Convivencia, que inserta desde el navegador. La lectura no se ve afectada. |
+| `realtime.messages` · «Tenant-scoped realtime read» | `public.is_superadmin` | **Sin efecto para los usuarios hoy.** Solo se evalúa al usar canales privados de Realtime (Broadcast o Presence con autorización). La aplicación no usa Realtime en ningún punto (no hay `.channel(` ni suscripciones en `src`). Fallaría si alguien la consultara, pero nadie lo hace. |
+| `realtime.messages` · «Tenant-scoped realtime write» | `public.is_superadmin` | Igual que la anterior. |
+
+**04 · Corrección acotada de `has_any_role`** (mismo patrón que 01):
+- Crea `c1_rls.c1_has_any_role` (SECURITY DEFINER, solo delega) y cambia la referencia en las
+  políticas de `public` que usan `public.has_any_role` (en producción, solo
+  `anotaciones_insert_member`). No concede EXECUTE sobre la original ni toca `private`, las cuatro
+  funciones de 01, las 108 políticas c1_* (lo verifica con la huella de 01) ni Realtime.
+- Se detiene si 01 no está aplicada o alterada, si `authenticated` ya tiene EXECUTE o si ninguna
+  política la usa.
+- **05** la revierte y verifica la restauración exacta. Si se va a revertir todo: **05 antes que
+  02**; 02 se detiene si 04 sigue aplicada.
+
+**Realtime: no se corrige en C1.** `realtime.messages` es una tabla gestionada por Supabase y,
+mientras la aplicación no use canales privados, la política no se evalúa. Si en el futuro se
+usan, la corrección es la misma (envoltorio para `is_superadmin`), pero requiere ser dueño de
+la tabla o usar el panel de Supabase, y debe probarse con Realtime real.
+
+Pruebas en la réplica (estado de producción posterior a 01, con `has_any_role` sin EXECUTE y
+las dos políticas de Realtime):
+
+| Prueba | Antes de 04 | Después de 04 |
+|---|---|---|
+| Docente da de alta una anotación en su colegio | Error `has_any_role` | 1 alta |
+| Docente da de alta en otro colegio | Error | 0 (aislamiento) |
+| Mixto (docente A, familia B): alta en A / en B | Error / Error | 1 / rechazada por `c1_viewer_sin_alta` |
+| Familia y viewer de personal: alta | Error | Rechazada por `c1_viewer_sin_alta` |
+| `has_any_role` por nombre / `c1_rls.c1_has_any_role` por nombre | Denegado / denegado | Denegado / denegado |
+| Mediciones de 03 (familia, mixta, roles: 160 filas) | — | Idénticas; familia con 2 alumnos y 0 ajenos |
+| 04 por segunda vez, 04 sin 01, 05 sin 04, 02 con 04 aplicada | — | Se detienen sin cambios |
+| 05 con la política alterada | — | Se detiene sin cambios |
+| 05 y luego 02 | — | Huellas idénticas a antes de 04 y a antes de 01 |
+
 ## Ejecución (solo con autorización)
 
 1. SQL Editor → HorarioES → rol postgres → pegar **03 completo** → Run → exportar CSV (línea base).
@@ -162,7 +202,11 @@ dependencias no son de las cuatro funciones y seguirán fallando: hay que revisa
 3. Pegar **03 completo** → Run → exportar CSV. Comparar con la línea base:
    - **Familia:** `ajenos` = 0 y sin «FALLA».
    - **Demás roles:** las mismas cifras de escritura que antes; la lectura cambia solo donde antes había error.
-   - **Estructura:** todas las filas en OK. Excepción: «funciones sin EXECUTE» puede quedar en
-     REVISAR si hay políticas de storage que usan esas funciones.
+   - **Estructura:** todas las filas en OK. Excepción: «funciones sin EXECUTE» queda en INFO si
+     solo quedan políticas de realtime/storage, o en REVISAR si queda alguna de public (ver 04).
 4. Probar la aplicación con admin, docente y un apoderado real.
 5. Si algo falla: pegar **02 completo** → Run → 03 debe coincidir con la línea base.
+6. Corrección de `has_any_role` (después de 01): **04 completo** → «C1-RLS 04: correcto …» →
+   03 otra vez: la fila de funciones sin EXECUTE debe quedar en «INFO: solo esquemas de
+   Supabase». Probar el alta de una anotación en Inspectoría › Convivencia. Reversión: **05**
+   (siempre antes que 02).

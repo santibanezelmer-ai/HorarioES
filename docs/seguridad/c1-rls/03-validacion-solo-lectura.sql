@@ -225,7 +225,9 @@ estructura (seccion, cuenta, tabla, ve, otros_colegios, ajenos, inserta, modific
   select 'estructura', '', 'políticas para authenticated con funciones sin EXECUTE',
          count(distinct p.oid), null, null, null, null, null,
          string_agg(distinct n.nspname || '.' || c.relname || '.' || p.polname || ' → ' || f.proname, ', '),
-         case when count(*) = 0 then 'OK' else 'REVISAR' end
+         case when count(*) = 0 then 'OK'
+              when count(*) filter (where n.nspname = 'public') > 0 then 'REVISAR: hay políticas de public que fallan'
+              else 'INFO: solo esquemas de Supabase (realtime/storage); ver LEEME' end
   from pg_depend d join pg_policy p on d.classid = 'pg_policy'::regclass and d.objid = p.oid
   join pg_class c on c.oid = p.polrelid join pg_namespace n on n.oid = c.relnamespace
   join pg_proc f on d.refclassid = 'pg_proc'::regclass and f.oid = d.refobjid
@@ -237,7 +239,8 @@ estructura (seccion, cuenta, tabla, ve, otros_colegios, ajenos, inserta, modific
          case when count(*) = 0 then 'OK' else 'REVISAR' end
   from pg_proc f
   left join (values ('c1_user_colegio_id', 'public.user_colegio_id(uuid)'), ('c1_is_superadmin', 'public.is_superadmin(uuid)'),
-                    ('c1_has_role', 'public.has_role(uuid,uuid,public.app_role)'), ('c1_can_edit', 'public.can_edit(uuid,uuid)')) o(nombre, original)
+                    ('c1_has_role', 'public.has_role(uuid,uuid,public.app_role)'), ('c1_can_edit', 'public.can_edit(uuid,uuid)'),
+                    ('c1_has_any_role', 'public.has_any_role(uuid,uuid)')) o(nombre, original)
          on o.nombre = f.proname
   where f.pronamespace = to_regnamespace('c1_rls')
     and (not has_function_privilege('authenticated', f.oid, 'EXECUTE')
