@@ -4,7 +4,7 @@
 // La base simulada reproduce la semántica real de `ilike` en PostgreSQL/PostgREST: `%` y `_` son
 // comodines, `\` escapa, y PostgREST traduce `*` a `%`. Los filtros `.or()` hacen fallar la prueba:
 // el código corregido no debe construir filtros con texto del usuario.
-import { describe, it, expect, beforeEach, mock } from "bun:test";
+import { describe, it, expect, beforeEach, afterEach, mock } from "bun:test";
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
 
@@ -12,6 +12,13 @@ type Fila = Record<string, any>;
 const db: Record<string, Fila[]> = {};
 const usuarios: Record<string, { id: string; email: string; confirmado: boolean }> = {};
 const consultasOr: string[] = [];
+
+// Enum app_role tal como está HOY en producción (inventario de solo lectura, 10-12-2026): NO contiene
+// «apoderado». Con `enumAppRole` definido, la base simulada rechaza escribir en user_roles un rol
+// fuera del enum, con el mismo error que PostgreSQL. Con `fallaEscrituraRoles` rechaza cualquier
+// escritura en user_roles (fallo genérico).
+const ENUM_PRODUCCION = ["admin", "editor", "viewer", "utp", "docente", "superadmin", "direccion", "inspectoria"];
+const simulacion = { enumAppRole: null as string[] | null, fallaEscrituraRoles: false };
 
 function likeARegex(patron: string): RegExp {
   let re = "";
@@ -89,6 +96,19 @@ function consulta(tabla: string) {
       try {
         if (op === "insert" || op === "upsert") {
           const lista = Array.isArray(payload) ? payload : [payload];
+          if (tabla === "user_roles" && simulacion.fallaEscrituraRoles) {
+            return Promise.resolve({ data: null, error: { code: "08006", message: "connection failure" } }).then(ok, ko);
+          }
+          const invalido =
+            tabla === "user_roles" && simulacion.enumAppRole
+              ? lista.find((f) => !simulacion.enumAppRole!.includes(f.role))
+              : undefined;
+          if (invalido) {
+            return Promise.resolve({
+              data: null,
+              error: { code: "22P02", message: `invalid input value for enum app_role: "${invalido.role}"` },
+            }).then(ok, ko);
+          }
           for (const f of lista) {
             const dup =
               tabla === "user_roles" &&
@@ -175,6 +195,8 @@ function usuario(id: string, email: string) {
 }
 
 beforeEach(() => {
+  simulacion.enumAppRole = null;
+  simulacion.fallaEscrituraRoles = false;
   for (const k of Object.keys(db)) delete db[k];
   for (const k of Object.keys(usuarios)) delete usuarios[k];
   consultasOr.length = 0;
@@ -545,6 +567,141 @@ describe("Invitaciones entre colegios", () => {
     usuario("u-x", "maria_perez@outlook.com");
     expect(await T.linkPendingInvitationsImpl("tok-u-x")).toEqual([]);
     expect(db.docentes.find((d) => d.id === "d1")!.user_id).toBeNull();
+  });
+});
+
+// ── Estructura actual de producción: app_role SIN «apoderado» ───────────────────────────────────
+describe("Producción sin rol apoderado — todos los caminos de vinculación de familias", () => {
+  const errores: string[] = [];
+  const errorOriginal = console.error;
+  beforeEach(() => {
+    simulacion.enumAppRole = ENUM_PRODUCCION;
+    errores.length = 0;
+    console.error = (...a: unknown[]) => void errores.push(a.map(String).join(" "));
+  });
+  const restaurar = () => (console.error = errorOriginal);
+  afterEach(restaurar);
+  const sinViewer = () => expect(db.user_roles.filter((r) => r.role === "viewer")).toEqual([]);
+
+  it("la base simulada rechaza «apoderado» igual que producción", async () => {
+    const r: any = await fakeAdmin.from("user_roles").insert({ user_id: "u", colegio_id: A, role: "apoderado" });
+    expect(r.error?.code).toBe("22P02");
+    const ok: any = await fakeAdmin.from("user_roles").insert({ user_id: "u", colegio_id: A, role: "docente" });
+    expect(ok.error).toBeNull();
+    restaurar();
+  });
+
+  it("activación (titular): crea la cuenta pendiente sin rol inexistente ni viewer", async () => {
+    const r = await S.loginOrActivateApoderadoImpl("maria@gmail.com", "A111111111");
+    expect(r.status).toBe("activation_sent");
+    expect(db.user_roles).toEqual([]);
+    sinViewer();
+    expect(db.profiles.find((p) => p.email === "maria@gmail.com")?.colegio_id).toBe(A);
+    restaurar();
+  });
+
+  it("activación (correo solo en la ficha del estudiante)", async () => {
+    const r = await S.loginOrActivateApoderadoImpl("maria.perez@outlook.com", "A222222222");
+    expect(r.status).toBe("activation_sent");
+    expect(db.user_roles).toEqual([]);
+    restaurar();
+  });
+
+  it("vínculo tras iniciar sesión (ensureApoderadoLinked): no falla, no asigna viewer y deja registro del error", async () => {
+    usuario("u-maria", "maria@gmail.com");
+    db.profiles.push({ user_id: "u-maria", colegio_id: null });
+    const r = await S.ensureApoderadoLinkedImpl("u-maria");
+    expect(r).toEqual({ colegioId: A, role: "apoderado" });
+    expect(db.user_roles).toEqual([]);
+    sinViewer();
+    expect(db.profiles[0].colegio_id).toBe(A);
+    expect(errores.some((e) => e.includes("apoderado"))).toBe(true);
+    // Un segundo ingreso se comporta igual (idempotente)
+    expect((await S.ensureApoderadoLinkedImpl("u-maria")).colegioId).toBe(A);
+    sinViewer();
+    restaurar();
+  });
+
+  it("selección de colegio (validateAndSetActiveColegio): la familia entra aunque el rol no se pueda asignar", async () => {
+    usuario("u-maria", "maria@gmail.com");
+    db.profiles.push({ user_id: "u-maria", colegio_id: null });
+    const c1 = await T.validateAndSetActiveColegioImpl("tok-u-maria", "colegio-a");
+    expect(c1.id).toBe(A);
+    const c2 = await T.validateAndSetActiveColegioImpl("tok-u-maria", "colegio-a");
+    expect(c2.id).toBe(A);
+    expect(db.user_roles).toEqual([]);
+    sinViewer();
+    expect(db.profiles[0].colegio_id).toBe(A);
+    restaurar();
+  });
+
+  it("selección de colegio con correo solo en la ficha y como suplente", async () => {
+    usuario("u-mp", "maria.perez@outlook.com");
+    usuario("u-papa", "papa@x.cl");
+    db.docentes = db.docentes.filter((d) => d.id !== "d1"); // sin ficha docente con ese correo
+    expect((await T.validateAndSetActiveColegioImpl("tok-u-mp", "colegio-a")).id).toBe(A);
+    expect((await T.validateAndSetActiveColegioImpl("tok-u-papa", "colegio-a")).id).toBe(A);
+    expect(db.user_roles).toEqual([]);
+    restaurar();
+  });
+
+  it("el portal funciona sin rol: estudiantes, ficha e intranet", async () => {
+    usuario("u-maria", "maria@gmail.com");
+    db.profiles.push({ user_id: "u-maria", colegio_id: A });
+    expect(ids(await S.getApoderadoAlumnosImpl("u-maria"))).toEqual(["al-hermano", "al-maria"]);
+    const f = await S.getFichaAlumnoApoderadoImpl("u-maria", "al-maria");
+    expect(f.califs.map((c: any) => c.nota)).toEqual([6.5]);
+    expect(ids(await S.getIntranetPublicacionesSecureImpl("u-maria"))).toEqual(["pub-a"]);
+    expect(ids(await S.getIntranetDocumentosSecureImpl("u-maria"))).toEqual(["doc-a"]);
+    restaurar();
+  });
+
+  it("sin rol, el aislamiento se mantiene: no ve otros estudiantes ni la intranet de otro colegio", async () => {
+    usuario("u-ia", "ia@gmail.com");
+    usuario("u-maria", "maria@gmail.com");
+    await expect(S.getFichaAlumnoApoderadoImpl("u-ia", "al-maria", A)).rejects.toThrow(/autorización/);
+    expect(await S.getIntranetPublicacionesSecureImpl("u-ia", A)).toEqual([]);
+    // maria tiene relación en A y en B (ficha), pero solo con su propio estudiante en cada colegio
+    expect(ids(await S.getApoderadoAlumnosImpl("u-maria", B))).toEqual(["al-otro-colegio"]);
+    await expect(S.getFichaAlumnoApoderadoImpl("u-maria", "al-mperez", A)).rejects.toThrow(/autorización/);
+    restaurar();
+  });
+
+  it("el docente invitado sigue recibiendo su rol (docente sí existe en el enum)", async () => {
+    usuario("u-mp", "maria.perez@outlook.com");
+    await T.validateAndSetActiveColegioImpl("tok-u-mp", "colegio-a");
+    expect(roles("u-mp")).toEqual([`${A}:docente`]);
+    restaurar();
+  });
+
+  it("ningún camino de familia asigna viewer (recorrido completo, varias familias)", async () => {
+    usuario("u-maria", "maria@gmail.com");
+    usuario("u-papa", "papa@x.cl");
+    usuario("u-ia", "ia@gmail.com");
+    for (const [uid, email] of [["u-maria", "maria@gmail.com"], ["u-papa", "papa@x.cl"], ["u-ia", "ia@gmail.com"]]) {
+      db.profiles.push({ user_id: uid, colegio_id: null });
+      await S.ensureApoderadoLinkedImpl(uid);
+      await T.validateAndSetActiveColegioImpl(`tok-${uid}`, "colegio-a").catch(() => {});
+      await T.linkPendingInvitationsImpl(`tok-${uid}`);
+      await S.loginOrActivateApoderadoImpl(email, "A111111111");
+      await S.getApoderadoAlumnosImpl(uid, A);
+    }
+    sinViewer();
+    expect(db.user_roles).toEqual([]);
+    restaurar();
+  });
+
+  it("un fallo genérico al escribir roles tampoco impide el portal", async () => {
+    simulacion.enumAppRole = null;
+    simulacion.fallaEscrituraRoles = true;
+    usuario("u-maria", "maria@gmail.com");
+    db.profiles.push({ user_id: "u-maria", colegio_id: null });
+    expect((await S.ensureApoderadoLinkedImpl("u-maria")).colegioId).toBe(A);
+    expect((await T.validateAndSetActiveColegioImpl("tok-u-maria", "colegio-a")).id).toBe(A);
+    expect((await S.loginOrActivateApoderadoImpl("papa@x.cl", "A333333333")).status).toBe("activation_sent");
+    expect(ids(await S.getApoderadoAlumnosImpl("u-maria", A))).toEqual(["al-hermano", "al-maria"]);
+    expect(db.user_roles).toEqual([]);
+    restaurar();
   });
 });
 
