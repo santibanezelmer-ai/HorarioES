@@ -89,7 +89,17 @@ function consulta(tabla: string) {
       try {
         if (op === "insert" || op === "upsert") {
           const lista = Array.isArray(payload) ? payload : [payload];
-          for (const f of lista) (db[tabla] ??= []).push({ id: `n-${Math.random()}`, ...f });
+          for (const f of lista) {
+            const dup =
+              tabla === "user_roles" &&
+              (db[tabla] ??= []).some(
+                (r) => r.user_id === f.user_id && r.colegio_id === f.colegio_id && r.role === f.role,
+              );
+            if (dup && op === "insert") {
+              return Promise.resolve({ data: null, error: { message: "duplicate key value" } }).then(ok, ko);
+            }
+            if (!dup) (db[tabla] ??= []).push({ id: `n-${Math.random()}`, ...f });
+          }
           return Promise.resolve({ data: null, error: null }).then(ok, ko);
         }
         if (op === "update") {
@@ -122,6 +132,10 @@ const fakeAdmin = {
           ? { data: { user: { id: u.id, email: u.email, email_confirmed_at: u.confirmado ? "x" : null } }, error: null }
           : { data: { user: null }, error: { message: "no existe" } };
       },
+      listUsers: async () => ({
+        data: { users: Object.values(usuarios).map((u) => ({ id: u.id, email: u.email })) },
+        error: null,
+      }),
       createUser: async (a: { email: string }) => {
         const id = `u-nuevo-${Object.keys(usuarios).length}`;
         usuarios[a.email] = { id, email: a.email, confirmado: false };
@@ -133,6 +147,17 @@ const fakeAdmin = {
 };
 
 mock.module("@/integrations/supabase/client.server", () => ({ supabaseAdmin: fakeAdmin }));
+// uidFromToken valida el token con Supabase Auth: en la prueba, el token «tok-<uid>» identifica a <uid>.
+mock.module("@supabase/supabase-js", () => ({
+  createClient: () => ({
+    auth: {
+      getClaims: async (t: string) =>
+        t.startsWith("tok-")
+          ? { data: { claims: { sub: t.slice(4) } }, error: null }
+          : { data: null, error: { message: "token inválido" } },
+    },
+  }),
+}));
 mock.module("@/lib/docentes.server", () => ({
   findUserByEmail: async (email: string) => usuarios[email.trim().toLowerCase()]?.id ?? null,
   requireColegioAdmin: async () => {},
@@ -141,6 +166,7 @@ mock.module("@/lib/docentes.server", () => ({
 const C = await import("../src/lib/correo-exacto.ts");
 const S = await import("../src/lib/apoderados.server.ts");
 const V = await import("../src/lib/vinculo-correo.server.ts");
+const T = await import("../src/lib/tenant.server.ts");
 
 const A = "col-a";
 const B = "col-b";
@@ -193,6 +219,11 @@ beforeEach(() => {
     { id: "doc-a", colegio_id: A, titulo: "A" },
     { id: "doc-b", colegio_id: B, titulo: "B" },
   ];
+  db.colegios = [
+    { id: A, slug: "colegio-a", nombre: "Colegio A", activo: true, logo_url: null, color_primario: null },
+    { id: B, slug: "colegio-b", nombre: "Colegio B", activo: true, logo_url: null, color_primario: null },
+  ];
+  db.invitaciones = [];
   db.docentes = [
     { id: "d1", colegio_id: A, user_id: null, invited_email: "maria.perez@outlook.com", nombre: "María Pérez", ficha: null },
     { id: "d2", colegio_id: A, user_id: "u-dueno", invited_email: null, nombre: "Ana Lagos", ficha: { email: "ana.lagos@outlook.com" } },
@@ -356,6 +387,21 @@ describe("Activación y vínculo de cuentas de apoderado", () => {
     expect(db.user_roles.length).toBe(0);
     expect(db.profiles[0].colegio_id).toBeNull();
   });
+  it("ensureApoderadoLinked asigna el rol institucional apoderado (no viewer)", async () => {
+    usuario("u-maria", "maria@gmail.com");
+    db.profiles.push({ user_id: "u-maria", colegio_id: null });
+    const r = await S.ensureApoderadoLinkedImpl("u-maria");
+    expect(r.colegioId).toBe(A);
+    expect(db.user_roles.map((x) => [x.user_id, x.colegio_id, x.role])).toEqual([["u-maria", A, "apoderado"]]);
+    expect(db.profiles[0].colegio_id).toBe(A);
+  });
+  it("ensureApoderadoLinked no modifica cuentas existentes con rol viewer", async () => {
+    usuario("u-maria", "maria@gmail.com");
+    db.user_roles.push({ user_id: "u-maria", colegio_id: A, role: "viewer" });
+    const r = await S.ensureApoderadoLinkedImpl("u-maria");
+    expect(r.colegioId).toBe(A);
+    expect(db.user_roles.map((x) => x.role)).toEqual(["viewer"]);
+  });
   it("ensureApoderadoLinked funciona con varios roles existentes", async () => {
     usuario("u-maria", "maria@gmail.com");
     db.user_roles.push({ user_id: "u-maria", colegio_id: A, role: "apoderado" }, { user_id: "u-maria", colegio_id: B, role: "apoderado" });
@@ -381,6 +427,127 @@ describe("Vínculo de docentes por correo exacto (vinculo-correo.server.ts)", ()
   });
 });
 
+const roles = (uid: string) =>
+  db.user_roles.filter((r) => r.user_id === uid).map((r) => `${r.colegio_id}:${r.role}`).sort();
+
+describe("Selección de establecimiento — validateAndSetActiveColegioImpl", () => {
+  it("un correo contenido en otro no obtiene rol en el colegio", async () => {
+    usuario("u-ia", "ia@gmail.com");
+    db.profiles.push({ user_id: "u-ia", colegio_id: null });
+    await expect(T.validateAndSetActiveColegioImpl("tok-u-ia", "colegio-a")).rejects.toThrow(/No perteneces/);
+    expect(roles("u-ia")).toEqual([]);
+    expect(db.profiles[0].colegio_id).toBeNull();
+  });
+  it("el apoderado con correo exacto recibe el rol apoderado (nunca viewer)", async () => {
+    usuario("u-maria", "maria@gmail.com");
+    db.profiles.push({ user_id: "u-maria", colegio_id: null });
+    const c = await T.validateAndSetActiveColegioImpl("tok-u-maria", "colegio-a");
+    expect(c.id).toBe(A);
+    expect(roles("u-maria")).toEqual([`${A}:apoderado`]);
+    expect(db.profiles[0].colegio_id).toBe(A);
+  });
+  it("una matrícula rechazada no da rol", async () => {
+    usuario("u-int", "intruso@x.cl");
+    await expect(T.validateAndSetActiveColegioImpl("tok-u-int", "colegio-a")).rejects.toThrow(/No perteneces/);
+    expect(roles("u-int")).toEqual([]);
+  });
+  it("guion bajo no toma la ficha de un docente invitado", async () => {
+    usuario("u-x", "maria_perez@outlook.com");
+    await expect(T.validateAndSetActiveColegioImpl("tok-u-x", "colegio-a")).rejects.toThrow(/No perteneces/);
+    expect(db.docentes.find((d) => d.id === "d1")!.user_id).toBeNull();
+    expect(roles("u-x")).toEqual([]);
+  });
+  it("el docente invitado con correo exacto queda vinculado como docente", async () => {
+    usuario("u-mp", "maria.perez@outlook.com");
+    await T.validateAndSetActiveColegioImpl("tok-u-mp", "colegio-a");
+    const d1 = db.docentes.find((d) => d.id === "d1")!;
+    expect(d1.user_id).toBe("u-mp");
+    expect(d1.invited_email).toBeNull();
+    expect(roles("u-mp")).toEqual([`${A}:docente`]);
+  });
+  it("una ficha de docente ya vinculada a otra cuenta no se reasigna", async () => {
+    usuario("u-ana2", "ana.lagos@outlook.com");
+    await expect(T.validateAndSetActiveColegioImpl("tok-u-ana2", "colegio-a")).rejects.toThrow(/No perteneces/);
+    expect(db.docentes.find((d) => d.id === "d2")!.user_id).toBe("u-dueno");
+    expect(roles("u-ana2")).toEqual([]);
+  });
+  it("un miembro de B no se autoasigna A ni cambia su perfil a A", async () => {
+    usuario("u-b", "persona@b.cl");
+    db.user_roles.push({ user_id: "u-b", colegio_id: B, role: "docente" });
+    db.profiles.push({ user_id: "u-b", colegio_id: B });
+    await expect(T.validateAndSetActiveColegioImpl("tok-u-b", "colegio-a")).rejects.toThrow(/No perteneces/);
+    expect(roles("u-b")).toEqual([`${B}:docente`]);
+    expect(db.profiles[0].colegio_id).toBe(B);
+  });
+  // La función de servidor ya rechaza slugs fuera de [a-zA-Z0-9_-] (sin % ni *); aquí se prueba
+  // el guion bajo, que sí pasa ese validador y antes actuaba como comodín.
+  it("un slug con guion bajo no resuelve otro colegio", async () => {
+    usuario("u-maria", "maria@gmail.com");
+    for (const slug of ["colegio-_", "colegio_a", "_olegio-a"]) {
+      await expect(T.validateAndSetActiveColegioImpl("tok-u-maria", slug)).rejects.toThrow(/no encontrado/);
+      expect(await T.getColegioBySlugImpl(slug)).toBeNull();
+    }
+    expect(roles("u-maria")).toEqual([]);
+  });
+  it("un token inválido se rechaza sin tocar datos", async () => {
+    await expect(T.validateAndSetActiveColegioImpl("falso", "colegio-a")).rejects.toThrow(/autenticado/);
+    expect(db.user_roles.length).toBe(0);
+  });
+});
+
+describe("Invitaciones entre colegios", () => {
+  const futuro = "2099-01-01T00:00:00.000Z";
+  it("aceptar una invitación exige el mismo correo exacto", async () => {
+    usuario("u-ia", "ia@gmail.com");
+    db.invitaciones.push({ id: "i1", token: "t1", email: "maria@gmail.com", role: "docente", colegio_id: A, expires_at: futuro, accepted_at: null });
+    await expect(T.acceptInvitacionImpl({ token: "t1", accessToken: "tok-u-ia" })).rejects.toThrow(/otro correo/);
+    expect(roles("u-ia")).toEqual([]);
+    expect(db.invitaciones[0].accepted_at).toBeNull();
+  });
+  it("aceptar vincula solo fichas del colegio de la invitación y sin cuenta", async () => {
+    usuario("u-rosa", "rosa@b.cl");
+    db.docentes.push({ id: "d4", colegio_id: A, user_id: "u-otro", invited_email: null, nombre: "Rosa (A, ya vinculada)", ficha: { email: "rosa@b.cl" } });
+    db.invitaciones.push({ id: "i2", token: "t2", email: "ROSA@b.cl", role: "docente", colegio_id: A, expires_at: futuro, accepted_at: null });
+    const r = await T.acceptInvitacionImpl({ token: "t2", accessToken: "tok-u-rosa" });
+    expect(r.slug).toBe("colegio-a");
+    expect(roles("u-rosa")).toEqual([`${A}:docente`]);
+    expect(db.docentes.find((d) => d.id === "d3")!.user_id).toBeNull(); // ficha de B: no se toca
+    expect(db.docentes.find((d) => d.id === "d4")!.user_id).toBe("u-otro"); // ya vinculada: no se reasigna
+  });
+  it("linkPendingInvitations ignora invitaciones que solo coinciden por comodín", async () => {
+    usuario("u-axb", "axb@x.cl");
+    db.invitaciones.push({ id: "i3", token: "t3", email: "a_b@x.cl", role: "admin", colegio_id: A, expires_at: futuro, accepted_at: null });
+    db.invitaciones.push({ id: "i4", token: "t4", email: "%@x.cl", role: "admin", colegio_id: B, expires_at: futuro, accepted_at: null });
+    expect(await T.linkPendingInvitationsImpl("tok-u-axb")).toEqual([]);
+    expect(roles("u-axb")).toEqual([]);
+  });
+  it("linkPendingInvitations aplica solo las invitaciones exactas y vigentes, cada una en su colegio", async () => {
+    usuario("u-ab", "a_b@x.cl");
+    db.invitaciones.push({ id: "i5", token: "t5", email: "a_b@x.cl", role: "utp", colegio_id: A, expires_at: futuro, accepted_at: null });
+    db.invitaciones.push({ id: "i6", token: "t6", email: "a_b@x.cl", role: "admin", colegio_id: B, expires_at: "2000-01-01T00:00:00.000Z", accepted_at: null });
+    await T.linkPendingInvitationsImpl("tok-u-ab");
+    expect(roles("u-ab")).toEqual([`${A}:utp`]);
+  });
+  it("linkPendingInvitations no reasigna fichas de docente vinculadas a otra cuenta", async () => {
+    usuario("u-ana2", "ana.lagos@outlook.com");
+    const r = await T.linkPendingInvitationsImpl("tok-u-ana2");
+    expect(r).toEqual([]);
+    expect(db.docentes.find((d) => d.id === "d2")!.user_id).toBe("u-dueno");
+    expect(roles("u-ana2")).toEqual([]);
+  });
+  it("linkPendingInvitations vincula una ficha sin cuenta con correo exacto", async () => {
+    usuario("u-rosa", "rosa@b.cl");
+    const r = await T.linkPendingInvitationsImpl("tok-u-rosa");
+    expect(r).toEqual([{ colegio_id: B, role: "docente" }]);
+    expect(db.docentes.find((d) => d.id === "d3")!.user_id).toBe("u-rosa");
+  });
+  it("linkPendingInvitations con guion bajo no toma fichas ajenas", async () => {
+    usuario("u-x", "maria_perez@outlook.com");
+    expect(await T.linkPendingInvitationsImpl("tok-u-x")).toEqual([]);
+    expect(db.docentes.find((d) => d.id === "d1")!.user_id).toBeNull();
+  });
+});
+
 describe("Revisión estática del código", () => {
   const archivos: string[] = [];
   const recorrer = (d: string) => {
@@ -391,8 +558,7 @@ describe("Revisión estática del código", () => {
     }
   };
   recorrer(join(import.meta.dir, "..", "src"));
-  // tenant.server.ts es un archivo protegido: su corrección queda pendiente de autorización.
-  const PENDIENTES = new Set(["src/lib/tenant.server.ts"]);
+  const PENDIENTES = new Set<string>();
   const hallazgos = (re: RegExp) =>
     archivos
       .filter((f) => re.test(readFileSync(f, "utf8")))

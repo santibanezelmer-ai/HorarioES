@@ -1,6 +1,23 @@
 import { createClient } from "@supabase/supabase-js";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import type { Database } from "@/integrations/supabase/types";
+import { mismoCorreo, patronContiene, patronIgualdad } from "@/lib/correo-exacto";
+import { docentesConCorreo, esApoderadoDelColegio } from "@/lib/vinculo-correo.server";
+
+/**
+ * Vincula al usuario con las fichas de docente del colegio cuyo correo es EXACTAMENTE el suyo:
+ * por invitación pendiente, o por correo de ficha solo si la ficha no tiene cuenta.
+ */
+async function vincularFichasDocente(uid: string, colegioId: string, email: string) {
+  for (const d of await docentesConCorreo(supabaseAdmin, email, colegioId)) {
+    if (d.colegio_id !== colegioId) continue;
+    if (d.por === "invitacion" && (d.user_id === null || d.user_id === uid)) {
+      await supabaseAdmin.from("docentes").update({ user_id: uid, invited_email: null } as never).eq("id", d.id);
+    } else if (d.por === "ficha" && d.user_id === null) {
+      await supabaseAdmin.from("docentes").update({ user_id: uid } as never).eq("id", d.id).is("user_id", null);
+    }
+  }
+}
 
 export const TENANT_ROLES = ["admin", "utp", "editor", "viewer", "docente"] as const;
 export type TenantRole = (typeof TENANT_ROLES)[number];
@@ -40,7 +57,7 @@ export async function getColegioBySlugImpl(slug: string) {
   const { data: c, error } = await supabaseAdmin
     .from("colegios")
     .select("id, nombre, slug, logo_url, color_primario, activo")
-    .ilike("slug", slug)
+    .ilike("slug", patronIgualdad(slug))
     .maybeSingle();
   if (error) throw error;
   if (!c || !c.activo) return null;
@@ -51,7 +68,7 @@ export async function validateAndSetActiveColegioImpl(accessToken: string, slug:
   const uid = await uidFromToken(accessToken);
   const { data: c } = await supabaseAdmin
     .from("colegios").select("id, nombre, slug, logo_url, color_primario")
-    .ilike("slug", slug).eq("activo", true).maybeSingle();
+    .ilike("slug", patronIgualdad(slug)).eq("activo", true).maybeSingle();
   if (!c) throw new Error("Colegio no encontrado");
 
   const { data: sa } = await supabaseAdmin
@@ -70,43 +87,20 @@ export async function validateAndSetActiveColegioImpl(accessToken: string, slug:
       let matchedRole: "apoderado" | "docente" = "apoderado";
 
       if (email) {
-        // 1. Verificar si el usuario corresponde a un docente registrado en este colegio
-        const { data: docCheck } = await supabaseAdmin
-          .from("docentes")
-          .select("id")
-          .eq("colegio_id", c.id)
-          .or(`invited_email.ilike.${email},ficha->>email.ilike.${email}`)
-          .limit(1);
+        // 1. Docente del colegio con correo EXACTO (invitación, o ficha aún sin cuenta)
+        const docs = (await docentesConCorreo(supabaseAdmin, email, c.id)).filter(
+          (d) =>
+            d.colegio_id === c.id &&
+            (d.user_id === null || d.user_id === uid),
+        );
 
-        if (docCheck && docCheck.length > 0) {
+        if (docs.length > 0) {
           matched = true;
           matchedRole = "docente";
-          await supabaseAdmin
-            .from("docentes")
-            .update({ user_id: uid, invited_email: null } as never)
-            .eq("id", docCheck[0].id);
-        } else {
-          // 2. Verificar si es apoderado registrado por email en matriculas o alumnos
-          const { data: matCheck } = await supabaseAdmin
-            .from("matriculas")
-            .select("id")
-            .eq("colegio_id", c.id)
-            .or(`apoderado_titular_email.ilike.${email},apoderado_suplente_email.ilike.${email}`)
-            .limit(1);
-
-          if (matCheck && matCheck.length > 0) {
-            matched = true;
-          } else {
-            const { data: alCheck } = await supabaseAdmin
-              .from("alumnos")
-              .select("id")
-              .eq("colegio_id", c.id)
-              .ilike("apoderado", `%${email}%`)
-              .limit(1);
-            if (alCheck && alCheck.length > 0) {
-              matched = true;
-            }
-          }
+          await vincularFichasDocente(uid, c.id, email);
+        } else if (await esApoderadoDelColegio(supabaseAdmin, email, c.id)) {
+          // 2. Apoderado con correo EXACTO en una matrícula vigente o en la ficha del estudiante
+          matched = true;
         }
       }
 
@@ -123,20 +117,7 @@ export async function validateAndSetActiveColegioImpl(accessToken: string, slug:
   }
 
   // Asegurar que si el usuario tiene ficha de docente en este colegio quede vinculada con su user_id
-  if (email) {
-    await supabaseAdmin
-      .from("docentes")
-      .update({ user_id: uid, invited_email: null } as never)
-      .eq("colegio_id", c.id)
-      .ilike("invited_email", email);
-
-    await supabaseAdmin
-      .from("docentes")
-      .update({ user_id: uid } as never)
-      .eq("colegio_id", c.id)
-      .is("user_id", null)
-      .filter("ficha->>email", "ilike", email);
-  }
+  if (email) await vincularFichasDocente(uid, c.id, email);
 
   await supabaseAdmin.from("profiles").update({ colegio_id: c.id }).eq("user_id", uid);
   return c;
@@ -149,7 +130,7 @@ export async function createColegioImpl(args: {
   await requireSuperadmin(uid);
 
   const { data: dup } = await supabaseAdmin
-    .from("colegios").select("id").ilike("slug", args.slug).maybeSingle();
+    .from("colegios").select("id").ilike("slug", patronIgualdad(args.slug)).maybeSingle();
   if (dup) throw new Error("Ese slug ya existe");
 
   const { data: created, error } = await supabaseAdmin
@@ -179,7 +160,7 @@ export async function registerOrganizationImpl(args: {
   const slug = args.slug.trim().toLowerCase();
 
   const { data: dup } = await supabaseAdmin
-    .from("colegios").select("id").ilike("slug", slug).maybeSingle();
+    .from("colegios").select("id").ilike("slug", patronIgualdad(slug)).maybeSingle();
   if (dup) throw new Error("Ese identificador ya está en uso. Elige otro.");
 
   const { data: existing } = await supabaseAdmin.auth.admin.listUsers();
@@ -290,7 +271,7 @@ export async function updateColegioImpl(args: {
     const slug = args.slug.trim().toLowerCase();
     if (!/^[a-z0-9-]{2,64}$/.test(slug)) throw new Error("Slug inválido");
     const { data: dup } = await supabaseAdmin
-      .from("colegios").select("id").ilike("slug", slug).neq("id", args.id).maybeSingle();
+      .from("colegios").select("id").ilike("slug", patronIgualdad(slug)).neq("id", args.id).maybeSingle();
     if (dup) throw new Error("Ese slug ya está en uso");
     patch.slug = slug;
   }
@@ -373,7 +354,7 @@ export async function acceptInvitacionImpl(args: {
   if (args.accessToken) {
     userId = await uidFromToken(args.accessToken);
     const { data: u } = await supabaseAdmin.auth.admin.getUserById(userId);
-    if ((u.user?.email ?? "").toLowerCase() !== inv.email.toLowerCase()) {
+    if (!mismoCorreo(u.user?.email, inv.email)) {
       throw new Error("Esta invitación es para otro correo");
     }
   } else {
@@ -402,18 +383,7 @@ export async function acceptInvitacionImpl(args: {
   await supabaseAdmin.from("invitaciones").update({ accepted_at: new Date().toISOString() }).eq("id", inv.id);
 
   if (inv.role === "docente") {
-    await supabaseAdmin
-      .from("docentes")
-      .update({ user_id: userId, invited_email: null } as never)
-      .eq("colegio_id", inv.colegio_id)
-      .ilike("invited_email", inv.email);
-
-    await supabaseAdmin
-      .from("docentes")
-      .update({ user_id: userId } as never)
-      .eq("colegio_id", inv.colegio_id)
-      .is("user_id", null)
-      .filter("ficha->>email", "ilike", inv.email);
+    await vincularFichasDocente(userId, inv.colegio_id, inv.email.trim().toLowerCase());
   }
 
   const { data: c } = await supabaseAdmin.from("colegios").select("slug").eq("id", inv.colegio_id).single();
@@ -428,13 +398,15 @@ export async function linkPendingInvitationsImpl(accessToken: string) {
   const email = (userData.user?.email ?? "").trim().toLowerCase();
   if (!email) return [];
 
-  const { data: invitations, error } = await supabaseAdmin
+  const { data: candidatas, error } = await supabaseAdmin
     .from("invitaciones")
-    .select("id, colegio_id, role")
-    .ilike("email", email)
+    .select("id, colegio_id, role, email")
+    .ilike("email", patronContiene(email))
     .is("accepted_at", null)
     .gt("expires_at", new Date().toISOString());
   if (error) throw error;
+  // Solo invitaciones dirigidas EXACTAMENTE a este correo
+  const invitations = (candidatas ?? []).filter((i) => mismoCorreo(i.email, email));
 
   const linked: Array<{ colegio_id: string; role: string }> = [];
 
@@ -447,18 +419,7 @@ export async function linkPendingInvitationsImpl(accessToken: string) {
       });
 
     if (inv.role === "docente") {
-      await supabaseAdmin
-        .from("docentes")
-        .update({ user_id: uid, invited_email: null } as never)
-        .eq("colegio_id", inv.colegio_id)
-        .ilike("invited_email", email);
-
-      await supabaseAdmin
-        .from("docentes")
-        .update({ user_id: uid } as never)
-        .eq("colegio_id", inv.colegio_id)
-        .is("user_id", null)
-        .filter("ficha->>email", "ilike", email);
+      await vincularFichasDocente(uid, inv.colegio_id, email);
     }
 
     await supabaseAdmin
@@ -475,14 +436,12 @@ export async function linkPendingInvitationsImpl(accessToken: string) {
     linked.push({ colegio_id: inv.colegio_id, role: inv.role });
   }
 
-  // Además, si el usuario tiene registros en docentes que coincidan con su email pero tengan user_id desactualizado o nulo
-  const { data: docMatches } = await supabaseAdmin
-    .from("docentes")
-    .select("id, colegio_id, user_id")
-    .or(`invited_email.ilike.${email},ficha->>email.ilike.${email}`);
+  // Además, fichas de docente con el correo EXACTO del usuario que aún no tienen cuenta.
+  // Una ficha ya vinculada a OTRA cuenta no se reasigna (lo hace el administrador).
+  const docMatches = await docentesConCorreo(supabaseAdmin, email, null);
 
-  for (const doc of docMatches ?? []) {
-    if (doc.user_id !== uid) {
+  for (const doc of docMatches) {
+    if (doc.user_id === null) {
       await supabaseAdmin
         .from("docentes")
         .update({ user_id: uid, invited_email: null } as never)

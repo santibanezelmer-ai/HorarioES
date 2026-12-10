@@ -405,14 +405,18 @@ export async function ensureApoderadoLinkedImpl(uid: string) {
   }
 
   if (targetColegioId) {
-    try {
-      await supabaseAdmin.from("user_roles").upsert({
+    // Rol institucional de familia. Antes se asignaba «viewer», que es un rol de personal; las
+    // cuentas que ya lo tienen no se modifican aquí (se revisan caso a caso).
+    const { error: rolErr } = await supabaseAdmin.from("user_roles").upsert(
+      {
         user_id: uid,
         colegio_id: targetColegioId,
-        role: "viewer",
-      } as never, { onConflict: "user_id,colegio_id,role" });
-    } catch (e) {
-      console.warn("[ensureApoderadoLinked] Warning updating user_roles:", e);
+        role: "apoderado",
+      } as never,
+      { onConflict: "user_id,colegio_id,role", ignoreDuplicates: true },
+    );
+    if (rolErr) {
+      console.error("[ensureApoderadoLinked] No se pudo asignar el rol apoderado:", rolErr.message);
     }
 
     await supabaseAdmin
