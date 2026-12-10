@@ -39,3 +39,6 @@ supabase/
 *.njsproj
 *.sln
 *.sw?
+
+# Diagnósticos SQL de solo lectura (sin datos): sí se versionan
+!docs/diagnosticos/**/*.sql
