@@ -202,7 +202,7 @@ med as (
 ),
 trio as (
   select unnest(array[to_regprocedure('public.user_colegio_id(uuid)'), to_regprocedure('public.is_superadmin(uuid)'),
-                      to_regprocedure('public.has_role(uuid,uuid,public.app_role)')])::oid as foid
+                      to_regprocedure('public.has_role(uuid,uuid,public.app_role)'), to_regprocedure('public.can_edit(uuid,uuid)')])::oid as foid
 ),
 estructura (seccion, cuenta, tabla, ve, otros_colegios, ajenos, inserta, modifica, borra, error, estado) as (
   select 'estructura'::text as seccion, ''::text as cuenta, 'políticas c1_* (0 antes · 108 después)'::text as tabla,
@@ -214,7 +214,7 @@ estructura (seccion, cuenta, tabla, ve, otros_colegios, ajenos, inserta, modific
          case count(*) when 0 then 'OK' else 'REVISAR' end
   from pg_policy where polname like 'c1\_%' and polpermissive
   union all
-  select 'estructura', '', 'políticas de public que dependen de user_colegio_id/is_superadmin/has_role',
+  select 'estructura', '', 'políticas de public que dependen de user_colegio_id/is_superadmin/has_role/can_edit',
          count(distinct p.oid), null, null, null, null, null,
          string_agg(distinct c.relname || '.' || p.polname, ', '),
          case when count(*) = 0 then 'OK' else 'INFO antes / REVISAR después' end
@@ -232,28 +232,39 @@ estructura (seccion, cuenta, tabla, ve, otros_colegios, ajenos, inserta, modific
   where (0::oid = any (p.polroles) or 'authenticated'::regrole::oid = any (p.polroles))
     and not has_function_privilege('authenticated', f.oid, 'EXECUTE')
   union all
-  select 'estructura', '', 'funciones private.c1_* con permisos indebidos (anon, PUBLIC, sin SECURITY DEFINER o sin search_path)',
+  select 'estructura', '', 'funciones c1_rls.c1_* con permisos indebidos (sin authenticated, anon distinto de la original, PUBLIC, sin SECURITY DEFINER o sin search_path)',
          count(*), null, null, null, null, null, string_agg(f.proname, ', '),
          case when count(*) = 0 then 'OK' else 'REVISAR' end
   from pg_proc f
-  where f.pronamespace = to_regnamespace('private') and f.proname like 'c1\_%'
-    and (has_function_privilege('anon', f.oid, 'EXECUTE')
+  left join (values ('c1_user_colegio_id', 'public.user_colegio_id(uuid)'), ('c1_is_superadmin', 'public.is_superadmin(uuid)'),
+                    ('c1_has_role', 'public.has_role(uuid,uuid,public.app_role)'), ('c1_can_edit', 'public.can_edit(uuid,uuid)')) o(nombre, original)
+         on o.nombre = f.proname
+  where f.pronamespace = to_regnamespace('c1_rls')
+    and (not has_function_privilege('authenticated', f.oid, 'EXECUTE')
+         or has_function_privilege('anon', f.oid, 'EXECUTE')
+            is distinct from coalesce(has_function_privilege('anon', to_regprocedure(o.original), 'EXECUTE'), false)
          or exists (select 1 from aclexplode(coalesce(f.proacl, acldefault('f', f.proowner))) a where a.grantee = 0 and a.privilege_type = 'EXECUTE')
          or not f.prosecdef or not exists (select 1 from unnest(f.proconfig) cfg where cfg like 'search_path=%'))
   union all
-  select 'estructura', '', 'las tres funciones de public siguen SIN EXECUTE para authenticated y anon (no se exponen por /rpc)',
+  select 'estructura', '', 'las cuatro funciones de public siguen SIN EXECUTE para authenticated y anon (no se exponen por /rpc)',
          count(*), null, null, null, null, null, string_agg(f.proname, ', '),
          case when count(*) = 0 then 'OK' else 'INFO: tienen EXECUTE' end
   from trio join pg_proc f on f.oid = trio.foid
   where has_function_privilege('authenticated', f.oid, 'EXECUTE') or has_function_privilege('anon', f.oid, 'EXECUTE')
   union all
-  select 'estructura', '', 'esquema private: USAGE de anon / authenticated (debe ser false/false: sin RPC)',
+  select 'estructura', '', 'esquema c1_rls (nuevo): USAGE de anon / authenticated (debe ser false/false: sin RPC)',
          null, null, null, null, null, null,
-         'anon=' || coalesce(has_schema_privilege('anon', 'private', 'USAGE')::text, '—')
-           || ' · authenticated=' || coalesce(has_schema_privilege('authenticated', 'private', 'USAGE')::text, '—'),
-         case when to_regnamespace('private') is null then 'INFO: no existe'
-              when has_schema_privilege('anon', 'private', 'USAGE') or has_schema_privilege('authenticated', 'private', 'USAGE')
-                then 'REVISAR: la migración se detendrá' else 'OK' end
+         'anon=' || coalesce(has_schema_privilege('anon', to_regnamespace('c1_rls')::oid, 'USAGE')::text, '—')
+           || ' · authenticated=' || coalesce(has_schema_privilege('authenticated', to_regnamespace('c1_rls')::oid, 'USAGE')::text, '—'),
+         case when to_regnamespace('c1_rls') is null then 'INFO: no existe (antes de 01 y después del rollback)'
+              when has_schema_privilege('anon', to_regnamespace('c1_rls')::oid, 'USAGE')
+                or has_schema_privilege('authenticated', to_regnamespace('c1_rls')::oid, 'USAGE') then 'REVISAR' else 'OK' end
+  union all
+  select 'estructura', '', 'esquema private (no lo modifica C1): USAGE de anon / authenticated',
+         null, null, null, null, null, null,
+         'anon=' || coalesce(has_schema_privilege('anon', to_regnamespace('private')::oid, 'USAGE')::text, '—')
+           || ' · authenticated=' || coalesce(has_schema_privilege('authenticated', to_regnamespace('private')::oid, 'USAGE')::text, '—'),
+         'INFO: debe ser igual antes y después'
   union all
   select 'estructura', '', 'políticas duplicadas (misma tabla, orden, roles, tipo y condiciones)',
          count(*), null, null, null, null, null, string_agg(x.nombres, ' | '),

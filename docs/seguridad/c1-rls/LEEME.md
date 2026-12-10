@@ -16,7 +16,8 @@ local de PostgreSQL 16 con políticas que imitan las de producción.
    del colegio). El código anterior a C1 asignó `viewer`, un rol de personal, a una familia, y con
    eso cumple la condición de pertenencia.
 2. **Políticas que fallan con `permission denied for function`.** `public.user_colegio_id`,
-   `public.is_superadmin` y `public.has_role` no tienen EXECUTE para `authenticated`. Toda consulta
+   `public.is_superadmin`, `public.has_role` y `public.can_edit` no tienen EXECUTE para
+   `authenticated` (confirmado en producción con 03). Toda consulta
    desde el navegador sobre una tabla cuya política las usa falla (no devuelve vacío). La aplicación
    lo disimula porque casi todo se lee desde el servidor con service_role.
 3. **Escritura potencial (2 matrículas, 1 perfil).** En la réplica, el patrón que reproduce esos números es:
@@ -30,13 +31,19 @@ local de PostgreSQL 16 con políticas que imitan las de producción.
 
 - **Funciones sin EXECUTE: envoltorios, sin exponerlas.**
   - No se concede EXECUTE sobre las funciones de `public`: quedarían invocables por `/rpc` con
-    cualquier uuid y revelarían el colegio o los roles de otras cuentas.
-  - Se crean `private.c1_user_colegio_id`, `private.c1_is_superadmin` y `private.c1_has_role`
-    (SECURITY DEFINER, `search_path=''`, solo delegan).
-  - Cada política de `public` que usaba una de las tres pasa a usar su envoltorio. La condición
+    cualquier uuid y revelarían el colegio, los roles o los permisos de otras cuentas.
+  - Se crean `c1_rls.c1_user_colegio_id`, `c1_rls.c1_is_superadmin`, `c1_rls.c1_has_role` y
+    `c1_rls.c1_can_edit` (SECURITY DEFINER, `search_path=''`, solo delegan con los mismos
+    argumentos en el mismo orden).
+  - Cada política de `public` que usaba una de las cuatro pasa a usar su envoltorio. La condición
     no cambia; la migración lo verifica comparando la huella de todas las políticas.
-  - `authenticated` recibe EXECUTE solo sobre los envoltorios, sin USAGE sobre `private`. Es el
-    mismo patrón que la corrección 4b aplicó en atrasos y retiros.
+  - **Esquema nuevo y dedicado `c1_rls`**, sin USAGE para anon, authenticated ni PUBLIC: las
+    políticas pueden usar sus funciones, pero nadie puede llamarlas por nombre ni por `/rpc`.
+  - **`private` no se toca.** En producción `authenticated` tiene USAGE sobre `private`. Retirarlo
+    podría romper funciones SECURITY INVOKER o código que hoy usa `private` por nombre, así que la
+    migración ni lo exige ni lo cambia. Ese permiso queda como hallazgo aparte.
+  - `authenticated` recibe EXECUTE sobre los envoltorios. `anon` recibe en cada envoltorio
+    exactamente el EXECUTE que hoy tenga sobre la función original (ni gana ni pierde).
 - **Viewer familiar: 19 políticas RESTRICTIVE de lectura.**
   - Una política RESTRICTIVE se combina con AND con las existentes: solo puede quitar acceso.
   - En el colegio donde la cuenta es viewer familiar, ve:
@@ -75,49 +82,54 @@ local de PostgreSQL 16 con políticas que imitan las de producción.
 
 La migración se detiene sin cambiar nada si:
 - falta una columna o su tipo no es el esperado;
-- falta una de las tres funciones o su firma no coincide;
+- falta una de las cuatro funciones o su firma no coincide;
 - alguna tabla no tiene RLS;
 - hay una tabla con `alumno_id` legible por `authenticated` que la migración no restringe;
 - ya está aplicada;
-- `anon` o `authenticated` tienen USAGE sobre `private`, PUBLIC tiene privilegios sobre
-  `private` o su dueño no es postgres;
-- postgres no tiene EXECUTE sobre las tres funciones o SELECT sobre `auth.users`;
+- ya existe un esquema `c1_rls`;
+- postgres no tiene EXECUTE sobre las cuatro funciones o SELECT sobre `auth.users`;
 - las tablas que leen las funciones auxiliares tienen FORCE RLS o no son de postgres (riesgo de recursión).
 
 Al final verifica:
 - que las políticas previas son idénticas, salvo la referencia a las funciones;
 - que se crearon exactamente 108 políticas, todas RESTRICTIVE;
-- que ninguna política de `public` depende ya de las tres funciones;
-- los permisos de las funciones nuevas, que `private` sigue sin USAGE para anon y authenticated, y
+- que ninguna política de `public` depende ya de las cuatro funciones;
+- los permisos de las funciones nuevas, que `c1_rls` no tiene USAGE para nadie salvo postgres ni
+  otros objetos, y
   una llamada de prueba a cada envoltorio.
 
 Además guarda la huella (md5) y el número de políticas previas en el comentario de
-`private.c1_user_colegio_id`. El rollback compara contra ese valor y aborta si el resultado no es
+`c1_rls.c1_user_colegio_id`. El rollback compara contra ese valor y aborta si el resultado no es
 idéntico. Si avisa (NOTICE) de otras funciones sin EXECUTE usadas por políticas, esas
-dependencias no son de las tres funciones y seguirán fallando: hay que revisarlas aparte.
+dependencias no son de las cuatro funciones y seguirán fallando: hay que revisarlas aparte.
 
 ## Pruebas en la réplica local
 
 | Prueba | Resultado |
 |---|---|
-| Línea base | 9 políticas fallaban con `permission denied`; la familia veía 4 alumnos (2 ajenos) |
+| Réplica con el estado real de producción | `can_edit` sin EXECUTE y `authenticated` con USAGE sobre `private` |
+| Línea base | 33 políticas de `public` fallaban con `permission denied` (incluidas las de `can_edit`); el editor no podía modificar cursos ni el docente sus notas; la familia veía 4 alumnos (2 ajenos) |
+| Después de 01 | 33 referencias actualizadas, 108 políticas nuevas; ninguna política de `public` depende de las cuatro funciones |
 | Familia después | 2 alumnos (sus 2), 0 ajenos en todas las tablas; 2 matrículas; 0 registros administrativos; escritura 0 (salvo su perfil) |
 | Escrituras reales de la familia | 0 matrículas, 0 notas, 0 asistencias; el alta de una anotación es rechazada por RLS; 1 perfil (el propio) |
 | Admin, editor, docente, superadmin | Escritura idéntica antes y después; la lectura solo cambia donde antes había error |
-| Editor | Modifica notas y da de alta anotaciones normalmente |
+| Editor | Modifica cursos (política con `can_edit`), notas y anotaciones normalmente |
 | Viewer de personal | Sigue leyendo el colegio (4 alumnos); 0 escrituras |
 | Cuenta mixta (docente en A, familia en B) | En A ve y escribe igual que un docente (antes daba error); en B solo ve a su hijo (1 de 2) y no escribe |
 | Cuenta mixta (editor en A, viewer sin relación familiar en B) | Sin cambios en ningún colegio |
-| `authenticated` con USAGE sobre `private` | La migración se detiene sin cambios |
+| `private` | Mismos permisos antes, después y tras el rollback; una función SECURITY INVOKER que usa `private` por nombre sigue funcionando |
+| `anon` con EXECUTE sobre una función original | El envoltorio replica ese EXECUTE; los demás quedan sin él |
+| Esquema `c1_rls` ya existente | La migración se detiene sin cambios |
+| Objeto ajeno dentro de `c1_rls` | El rollback se detiene sin cambios |
 | Rollback sin migración aplicada | Se detiene sin cambios |
-| Llamar `private.c1_*` por nombre | `permission denied for schema private` (no expuestas) |
+| Llamar `c1_rls.c1_*` por nombre como authenticated | `permission denied for schema c1_rls` (no expuestas) |
 | Rollback | Huella de políticas idéntica a la previa (verificada por el propio script contra la guardada) y validación 03 idéntica a la línea base |
 | Segunda aplicación | Se detiene: «la migración parece aplicada» |
 | Salvaguardas | Se detiene con una tabla nueva con `alumno_id`, con una columna faltante y con una tabla sin RLS |
 
 ## Riesgos
 
-1. **Políticas que vuelven a funcionar.** Las 3 funciones fallaban para `authenticated`. Al
+1. **Políticas que vuelven a funcionar.** Las 4 funciones fallaban para `authenticated`. Al
    corregirlo, esas políticas vuelven a aplicarse según su diseño original, y para el personal
    puede aparecer lectura que hoy falla. Las condiciones no cambian, pero hay que revisar en 03
    (antes y después) cada tabla que antes daba error y confirmar que el resultado es el esperado.
