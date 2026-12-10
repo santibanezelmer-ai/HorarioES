@@ -1,6 +1,8 @@
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import { cleanRut } from "@/lib/rut";
 import { findUserByEmail } from "@/lib/docentes.server";
+import { ESTADOS_MATRICULA_EXCLUIDOS, ESTADOS_MATRICULA_VIGENTE } from "@/lib/correo-exacto";
+import { alumnosPorCampoApoderado, matriculasDelCorreo } from "@/lib/vinculo-correo.server";
 
 export interface SecurePupil {
   id: string;
@@ -26,8 +28,20 @@ export async function getVerifiedUserEmail(uid: string): Promise<string> {
   return userData.user.email.toLowerCase().trim();
 }
 
+type Admin = typeof supabaseAdmin;
+
+const ROLES_PERSONAL = ["admin", "utp", "direccion", "inspectoria", "docente"] as const;
+
+/** Colegio del perfil del usuario (solo como sugerencia; la relación se valida aparte). */
+async function colegioDelPerfil(db: Admin, uid: string): Promise<string | null> {
+  const { data } = await db.from("profiles").select("colegio_id").eq("user_id", uid).maybeSingle();
+  return (data as any)?.colegio_id ?? null;
+}
+
 /**
  * Consulta de forma segura y aislada en el servidor los alumnos vinculados al apoderado autenticado.
+ * Relación legítima: matrícula aprobada del colegio con el correo exacto del apoderado (titular o
+ * suplente) y estudiante del mismo colegio, o correo exacto en el campo `alumnos.apoderado`.
  */
 export async function getApoderadoAlumnosImpl(
   uid: string,
@@ -35,157 +49,111 @@ export async function getApoderadoAlumnosImpl(
 ): Promise<SecurePupil[]> {
   const userEmail = await getVerifiedUserEmail(uid);
 
-  let targetColegioId = colegioId;
+  let targetColegioId: string | null = colegioId ?? (await colegioDelPerfil(supabaseAdmin, uid));
   if (!targetColegioId) {
-    const { data: prof } = await supabaseAdmin
-      .from("profiles")
-      .select("colegio_id")
-      .eq("user_id", uid)
-      .maybeSingle();
-    if (prof?.colegio_id) {
-      targetColegioId = prof.colegio_id;
-    } else {
-      const { data: mat } = await supabaseAdmin
-        .from("matriculas")
-        .select("colegio_id")
-        .or(`apoderado_titular_email.ilike.${userEmail},apoderado_suplente_email.ilike.${userEmail}`)
-        .limit(1)
-        .maybeSingle();
-      if (mat?.colegio_id) {
-        targetColegioId = mat.colegio_id;
-      }
+    const mats = await matriculasDelCorreo(supabaseAdmin, userEmail, null, "created_at");
+    const vigente = mats.find(
+      (m) => m.alumno_id && (ESTADOS_MATRICULA_VIGENTE as readonly string[]).includes(m.estado),
+    );
+    targetColegioId = vigente?.colegio_id ?? null;
+  }
+  if (!targetColegioId) return [];
+
+  // 1. Matrículas aprobadas del colegio con el correo exacto del apoderado
+  const mats = await matriculasDelCorreo(supabaseAdmin, userEmail, targetColegioId, "curso_asignado_id");
+  const alumnoIds = new Set<string>();
+  for (const m of mats) {
+    if (
+      m.alumno_id &&
+      m.colegio_id === targetColegioId &&
+      (ESTADOS_MATRICULA_VIGENTE as readonly string[]).includes(m.estado)
+    ) {
+      alumnoIds.add(m.alumno_id);
     }
   }
 
-  // 1. Buscar en matriculas aprobadas/registradas por correo del apoderado
-  let matQuery = supabaseAdmin
-    .from("matriculas")
-    .select("alumno_id, estudiante_nombres, estudiante_apellidos, estudiante_rut, curso_asignado_id")
-    .or(`apoderado_titular_email.ilike.${userEmail},apoderado_suplente_email.ilike.${userEmail}`);
-
-  if (targetColegioId) {
-    matQuery = matQuery.eq("colegio_id", targetColegioId);
-  }
-
-  const { data: mats, error: matErr } = await matQuery;
-
-  if (matErr) {
-    console.error("[apoderados.server] Error consultando matriculas:", matErr);
-  }
-
-  const alumnoIds = new Set<string>();
-  for (const m of mats ?? []) {
-    if (m.alumno_id) alumnoIds.add(m.alumno_id);
-  }
-
-  let pupils: SecurePupil[] = [];
-
-  // 2. Si encontramos alumnos vinculados por matrícula, consultar tabla alumnos
+  const porId = new Map<string, any>();
   if (alumnoIds.size > 0) {
     const { data: alumnosList, error: alErr } = await supabaseAdmin
       .from("alumnos")
       .select("id, nombres, apellidos, rut, numero_lista, curso_id, colegio_id")
-      .in("id", Array.from(alumnoIds));
-
-    if (!alErr && alumnosList && alumnosList.length > 0) {
-      const cursoIds = alumnosList.map((a: any) => a.curso_id).filter(Boolean);
-      let cursosMap = new Map<string, { id: string; nombre: string; nivel?: string | null }>();
-      if (cursoIds.length > 0) {
-        const { data: cList } = await supabaseAdmin
-          .from("cursos")
-          .select("id, nombre, nivel")
-          .in("id", cursoIds);
-        cursosMap = new Map((cList ?? []).map((c: any) => [c.id, c]));
-      }
-
-      pupils = alumnosList.map((a: any) => {
-        const c = cursosMap.get(a.curso_id);
-        return {
-          id: a.id,
-          nombres: a.nombres,
-          apellidos: a.apellidos,
-          rut: a.rut,
-          numero_lista: a.numero_lista,
-          curso_id: a.curso_id,
-          curso_nombre: c?.nombre ?? "Sin curso",
-          nivel: c?.nivel ?? null,
-          colegio_id: a.colegio_id ?? targetColegioId,
-        };
-      });
+      .in("id", Array.from(alumnoIds))
+      .eq("colegio_id", targetColegioId);
+    if (alErr) console.error("[apoderados.server] Error consultando alumnos:", alErr.message);
+    for (const a of (alumnosList ?? []) as any[]) {
+      if (a.colegio_id === targetColegioId) porId.set(a.id, a);
     }
   }
 
-  // 3. Fallback: Buscar en la tabla alumnos si el campo apoderado contiene el correo
-  if (pupils.length === 0) {
-    let alQuery = supabaseAdmin
-      .from("alumnos")
-      .select("id, nombres, apellidos, rut, numero_lista, curso_id, colegio_id")
-      .ilike("apoderado", `%${userEmail}%`)
-      .limit(10);
-
-    if (targetColegioId) {
-      alQuery = alQuery.eq("colegio_id", targetColegioId);
-    }
-
-    const { data: byApoderadoField, error: byApErr } = await alQuery;
-
-    if (!byApErr && byApoderadoField && byApoderadoField.length > 0) {
-      const cursoIds = byApoderadoField.map((a: any) => a.curso_id).filter(Boolean);
-      let cursosMap = new Map<string, { id: string; nombre: string; nivel?: string | null }>();
-      if (cursoIds.length > 0) {
-        const { data: cList } = await supabaseAdmin
-          .from("cursos")
-          .select("id, nombre, nivel")
-          .in("id", cursoIds);
-        cursosMap = new Map((cList ?? []).map((c: any) => [c.id, c]));
-      }
-
-      pupils = byApoderadoField.map((a: any) => {
-        const c = cursosMap.get(a.curso_id);
-        return {
-          id: a.id,
-          nombres: a.nombres,
-          apellidos: a.apellidos,
-          rut: a.rut,
-          numero_lista: a.numero_lista,
-          curso_id: a.curso_id,
-          curso_nombre: c?.nombre ?? "Sin curso",
-          nivel: c?.nivel ?? null,
-          colegio_id: a.colegio_id ?? targetColegioId,
-        };
-      });
-    }
+  // 2. Correo exacto registrado en la ficha del estudiante (campo libre «apoderado»)
+  for (const a of await alumnosPorCampoApoderado(supabaseAdmin, userEmail, targetColegioId)) {
+    if (a.colegio_id === targetColegioId) porId.set(a.id, a);
   }
 
-  return pupils;
+  if (porId.size === 0) return [];
+
+  const alumnosList = [...porId.values()];
+  const cursoIds = [...new Set(alumnosList.map((a) => a.curso_id).filter(Boolean))];
+  let cursosMap = new Map<string, { id: string; nombre: string; nivel?: string | null }>();
+  if (cursoIds.length > 0) {
+    const { data: cList } = await supabaseAdmin
+      .from("cursos")
+      .select("id, nombre, nivel")
+      .in("id", cursoIds);
+    cursosMap = new Map(((cList ?? []) as any[]).map((c) => [c.id, c]));
+  }
+
+  return alumnosList.map((a) => {
+    const c = cursosMap.get(a.curso_id);
+    return {
+      id: a.id,
+      nombres: a.nombres,
+      apellidos: a.apellidos,
+      rut: a.rut,
+      numero_lista: a.numero_lista,
+      curso_id: a.curso_id,
+      curso_nombre: c?.nombre ?? "Sin curso",
+      nivel: c?.nivel ?? null,
+      colegio_id: a.colegio_id,
+    };
+  });
+}
+
+/** Roles de personal del usuario en el colegio (sin `.maybeSingle()`: admite varios roles). */
+async function esPersonalDelColegio(uid: string, colegioId: string): Promise<boolean> {
+  const { data } = await supabaseAdmin
+    .from("user_roles")
+    .select("role")
+    .eq("user_id", uid)
+    .eq("colegio_id", colegioId)
+    .in("role", [...ROLES_PERSONAL]);
+  return (data ?? []).length > 0;
 }
 
 /**
  * Valida de forma estricta que un estudiante pertenezca al apoderado autenticado
  * antes de entregar información confidencial de notas, asistencia u hoja de vida.
+ * El estudiante debe pertenecer al colegio indicado: un identificador de otro colegio se rechaza
+ * aunque el usuario sea personal del colegio indicado.
  */
 export async function assertApoderadoOwnsAlumno(
   uid: string,
   alumnoId: string,
   colegioId: string
 ): Promise<void> {
+  const denegado = "No tienes autorización para acceder a los datos de este estudiante.";
+  const { data: alumno } = await supabaseAdmin
+    .from("alumnos")
+    .select("id, colegio_id")
+    .eq("id", alumnoId)
+    .maybeSingle();
+  if (!alumno || (alumno as any).colegio_id !== colegioId) throw new Error(denegado);
+
   const authorizedPupils = await getApoderadoAlumnosImpl(uid, colegioId);
-  const isAuthorized = authorizedPupils.some((p) => p.id === alumnoId);
+  if (authorizedPupils.some((p) => p.id === alumnoId)) return;
 
-  if (!isAuthorized) {
-    // También verificar si el usuario tiene rol de personal (docente, utp, director, admin)
-    const { data: staffRole } = await supabaseAdmin
-      .from("user_roles")
-      .select("role")
-      .eq("user_id", uid)
-      .eq("colegio_id", colegioId)
-      .in("role", ["admin", "utp", "direccion", "inspectoria", "docente"])
-      .maybeSingle();
-
-    if (!staffRole) {
-      throw new Error("No tienes autorización para acceder a los datos de este estudiante.");
-    }
-  }
+  // Personal del mismo colegio (alcance por rol pendiente del rediseño RBAC, riesgo C8)
+  if (!(await esPersonalDelColegio(uid, colegioId))) throw new Error(denegado);
 }
 
 /**
@@ -196,21 +164,20 @@ export async function getFichaAlumnoApoderadoImpl(
   alumnoId: string,
   colegioId?: string
 ) {
-  let targetColegioId = colegioId;
-  if (!targetColegioId) {
-    const { data: alRow } = await supabaseAdmin
-      .from("alumnos")
-      .select("colegio_id")
-      .eq("id", alumnoId)
-      .maybeSingle();
-    if (alRow?.colegio_id) {
-      targetColegioId = alRow.colegio_id;
-    }
-  }
+  const { data: alRow } = await supabaseAdmin
+    .from("alumnos")
+    .select("colegio_id")
+    .eq("id", alumnoId)
+    .maybeSingle();
+  const colegioDelAlumno: string | null = (alRow as any)?.colegio_id ?? null;
 
-  if (!targetColegioId) {
+  if (!colegioDelAlumno) {
     throw new Error("No fue posible determinar el establecimiento del estudiante.");
   }
+  if (colegioId && colegioId !== colegioDelAlumno) {
+    throw new Error("No tienes autorización para acceder a los datos de este estudiante.");
+  }
+  const targetColegioId = colegioDelAlumno;
 
   // Verificación estricta de autorización
   await assertApoderadoOwnsAlumno(uid, alumnoId, targetColegioId);
@@ -286,19 +253,17 @@ export async function loginOrActivateApoderadoImpl(emailInput: string, passwordI
   }
 
   // 2. Si el usuario NO existe en Auth: verificar si es un apoderado en matriculas o alumnos
-  const { data: mats, error: matErr } = await supabaseAdmin
-    .from("matriculas")
-    .select("id, colegio_id, estudiante_rut, apoderado_titular_nombres, apoderado_titular_apellidos, apoderado_titular_email, apoderado_suplente_email")
-    .or(`apoderado_titular_email.ilike.${email},apoderado_suplente_email.ilike.${email}`);
+  // Solo coincidencias exactas del correo; se descartan matrículas rechazadas, retiradas o en borrador.
+  const mats = (
+    await matriculasDelCorreo(
+      supabaseAdmin,
+      email,
+      null,
+      "estudiante_rut, apoderado_titular_nombres, apoderado_titular_apellidos",
+    )
+  ).filter((m) => !(ESTADOS_MATRICULA_EXCLUIDOS as readonly string[]).includes(m.estado));
 
-  if (matErr) {
-    console.error("Error buscando matriculas:", matErr);
-  }
-
-  const { data: alumnosByField } = await supabaseAdmin
-    .from("alumnos")
-    .select("id, colegio_id, rut, apoderado")
-    .ilike("apoderado", `%${email}%`);
+  const alumnosByField = await alumnosPorCampoApoderado(supabaseAdmin, email, null);
 
   const studentRuts = new Set<string>();
   let primaryColegioId: string | null = null;
@@ -415,33 +380,28 @@ export async function resendApoderadoActivationImpl(emailInput: string) {
 export async function ensureApoderadoLinkedImpl(uid: string) {
   const email = await getVerifiedUserEmail(uid);
 
-  // Verificar si ya tiene colegio asignado en user_roles
-  const { data: currentRole } = await supabaseAdmin
+  // Verificar si ya tiene colegio asignado en user_roles (puede tener varios roles: sin maybeSingle)
+  const { data: currentRoles } = await supabaseAdmin
     .from("user_roles")
     .select("colegio_id, role")
     .eq("user_id", uid)
-    .maybeSingle();
+    .not("colegio_id", "is", null)
+    .limit(1);
+  const currentRole = (currentRoles ?? [])[0] as { colegio_id: string; role: string } | undefined;
 
   if (currentRole?.colegio_id) {
     return { colegioId: currentRole.colegio_id, role: currentRole.role };
   }
 
-  // Si no tiene colegio asignado, buscar en matriculas
-  const { data: mats } = await supabaseAdmin
-    .from("matriculas")
-    .select("colegio_id")
-    .or(`apoderado_titular_email.ilike.${email},apoderado_suplente_email.ilike.${email}`)
-    .limit(1);
-
-  let targetColegioId = mats?.[0]?.colegio_id;
+  // Si no tiene colegio asignado, buscar matrícula con el correo EXACTO (titular o suplente)
+  const mats = (await matriculasDelCorreo(supabaseAdmin, email, null, "created_at")).filter(
+    (m) => !(ESTADOS_MATRICULA_EXCLUIDOS as readonly string[]).includes(m.estado),
+  );
+  let targetColegioId: string | null = mats[0]?.colegio_id ?? null;
 
   if (!targetColegioId) {
-    const { data: als } = await supabaseAdmin
-      .from("alumnos")
-      .select("colegio_id")
-      .ilike("apoderado", `%${email}%`)
-      .limit(1);
-    targetColegioId = als?.[0]?.colegio_id;
+    const als = await alumnosPorCampoApoderado(supabaseAdmin, email, null);
+    targetColegioId = als[0]?.colegio_id ?? null;
   }
 
   if (targetColegioId) {
@@ -467,33 +427,48 @@ export async function ensureApoderadoLinkedImpl(uid: string) {
 }
 
 /**
+ * Colegio cuya intranet puede leer el usuario: el indicado (o el de su perfil) solo si es
+ * superadmin, tiene un rol en ese colegio o una relación exacta de apoderado allí. Si no se
+ * indica colegio y el perfil no tiene uno, se usa el de su matrícula con correo exacto.
+ */
+async function colegioAutorizadoIntranet(
+  uid: string,
+  colegioId?: string,
+): Promise<string | null> {
+  const candidato = colegioId ?? (await colegioDelPerfil(supabaseAdmin, uid));
+  const email = await getVerifiedUserEmail(uid);
+
+  if (!candidato) {
+    const mats = (await matriculasDelCorreo(supabaseAdmin, email, null, "created_at")).filter(
+      (m) => !(ESTADOS_MATRICULA_EXCLUIDOS as readonly string[]).includes(m.estado),
+    );
+    return mats[0]?.colegio_id ?? null;
+  }
+
+  const { data: roles } = await supabaseAdmin
+    .from("user_roles")
+    .select("role, colegio_id")
+    .eq("user_id", uid);
+  const filas = (roles ?? []) as { role: string; colegio_id: string | null }[];
+  if (filas.some((r) => r.role === "superadmin" && r.colegio_id === null)) return candidato;
+  if (filas.some((r) => r.colegio_id === candidato)) return candidato;
+
+  const mats = (await matriculasDelCorreo(supabaseAdmin, email, candidato, "created_at")).filter(
+    (m) => !(ESTADOS_MATRICULA_EXCLUIDOS as readonly string[]).includes(m.estado),
+  );
+  if (mats.some((m) => m.colegio_id === candidato)) return candidato;
+  if ((await alumnosPorCampoApoderado(supabaseAdmin, email, candidato)).length > 0) return candidato;
+  return null;
+}
+
+/**
  * Consulta las publicaciones activas de la Intranet para el colegio del usuario autenticado de forma segura.
  */
 export async function getIntranetPublicacionesSecureImpl(
   uid: string,
   colegioId?: string
 ) {
-  let targetColegioId: string | null | undefined = colegioId;
-  if (!targetColegioId) {
-    const { data: prof } = await supabaseAdmin
-      .from("profiles")
-      .select("colegio_id")
-      .eq("user_id", uid)
-      .maybeSingle();
-    targetColegioId = prof?.colegio_id;
-  }
-
-  if (!targetColegioId) {
-    const email = await getVerifiedUserEmail(uid);
-    const { data: mats } = await supabaseAdmin
-      .from("matriculas")
-      .select("colegio_id")
-      .or(`apoderado_titular_email.ilike.${email},apoderado_suplente_email.ilike.${email}`)
-      .limit(1)
-      .maybeSingle();
-    targetColegioId = mats?.colegio_id;
-  }
-
+  const targetColegioId = await colegioAutorizadoIntranet(uid, colegioId);
   if (!targetColegioId) return [];
 
   const { data, error } = await supabaseAdmin
@@ -518,27 +493,7 @@ export async function getIntranetDocumentosSecureImpl(
   uid: string,
   colegioId?: string
 ) {
-  let targetColegioId: string | null | undefined = colegioId;
-  if (!targetColegioId) {
-    const { data: prof } = await supabaseAdmin
-      .from("profiles")
-      .select("colegio_id")
-      .eq("user_id", uid)
-      .maybeSingle();
-    targetColegioId = prof?.colegio_id;
-  }
-
-  if (!targetColegioId) {
-    const email = await getVerifiedUserEmail(uid);
-    const { data: mats } = await supabaseAdmin
-      .from("matriculas")
-      .select("colegio_id")
-      .or(`apoderado_titular_email.ilike.${email},apoderado_suplente_email.ilike.${email}`)
-      .limit(1)
-      .maybeSingle();
-    targetColegioId = mats?.colegio_id;
-  }
-
+  const targetColegioId = await colegioAutorizadoIntranet(uid, colegioId);
   if (!targetColegioId) return [];
 
   const { data, error } = await supabaseAdmin

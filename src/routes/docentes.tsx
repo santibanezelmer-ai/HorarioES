@@ -18,6 +18,7 @@ import { Label } from "@/components/ui/label";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Switch } from "@/components/ui/switch";
 import { Cargando } from "@/components/institucional";
+import { mismoCorreo, patronContiene } from "@/lib/correo-exacto";
 import {
   Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter,
 } from "@/components/ui/dialog";
@@ -142,12 +143,17 @@ function DocentesPage() {
       // Revoke pending invitation (if any)
       if (d.invited_email) {
         await supabase.from("docentes").update({ invited_email: null }).eq("id", d.id);
-        await supabase.from("invitaciones")
-          .delete()
+        // Solo la invitación con el correo EXACTO (sin comodines de ilike)
+        const { data: invs } = await supabase.from("invitaciones")
+          .select("id, email")
           .eq("colegio_id", colegioId!)
-          .ilike("email", d.invited_email)
+          .ilike("email", patronContiene(d.invited_email))
           .eq("role", "docente")
           .is("accepted_at", null);
+        const ids = (invs ?? []).filter((i) => mismoCorreo(i.email, d.invited_email)).map((i) => i.id);
+        if (ids.length > 0) {
+          await supabase.from("invitaciones").delete().in("id", ids);
+        }
       }
     },
     onSuccess: () => {

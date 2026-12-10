@@ -1,6 +1,7 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { uidFromToken } from "@/lib/tenant.server";
+import { mismoCorreo, patronContiene } from "@/lib/correo-exacto";
 
 const inviteSchema = z.object({
   accessToken: z.string().min(1),
@@ -56,14 +57,14 @@ export const inviteOrLinkDocente = createServerFn({ method: "POST" })
     }
 
     // 2) Otherwise create/refresh an invitation and tag the docente row with the email.
-    const { data: existing } = await supabaseAdmin
+    const { data: candidatas } = await supabaseAdmin
       .from("invitaciones")
-      .select("id, accepted_at")
+      .select("id, accepted_at, email")
       .eq("colegio_id", data.colegioId)
-      .ilike("email", email)
+      .ilike("email", patronContiene(email))
       .eq("role", "docente")
-      .is("accepted_at", null)
-      .maybeSingle();
+      .is("accepted_at", null);
+    const existing = (candidatas ?? []).find((i) => mismoCorreo(i.email, email)) ?? null;
 
     if (!existing) {
       const { error: invErr } = await supabaseAdmin.from("invitaciones").insert({
@@ -227,48 +228,32 @@ export const syncAndGetMyDocente = createServerFn({ method: "POST" })
     // 2. Obtener datos del usuario autenticado
     const { data: userData } = await supabaseAdmin.auth.admin.getUserById(uid);
     const email = userData?.user?.email?.trim().toLowerCase();
-    const meta = (userData?.user?.user_metadata ?? {}) as Record<string, unknown>;
-    const fullName = String(meta.full_name || meta.name || "").trim().toLowerCase();
 
     let matchedDocId: string | null = null;
 
+    // Solo correo EXACTO (invitación o ficha del docente). No se vincula por nombre: el nombre
+    // del perfil lo define el propio usuario y no acredita identidad.
     if (email) {
-      // Buscar por invited_email
       const { data: byInvited } = await supabaseAdmin
         .from("docentes")
-        .select("id")
+        .select("id, invited_email")
         .eq("colegio_id", data.colegioId)
-        .ilike("invited_email", email)
-        .maybeSingle();
+        .ilike("invited_email", patronContiene(email));
+      const porInvitacion = (byInvited ?? []).filter((d) => mismoCorreo(d.invited_email, email));
 
-      if (byInvited) {
-        matchedDocId = byInvited.id;
-      } else {
-        // Buscar por ficha->email
+      if (porInvitacion.length === 1) {
+        matchedDocId = porInvitacion[0].id;
+      } else if (porInvitacion.length === 0) {
         const { data: byFicha } = await supabaseAdmin
           .from("docentes")
-          .select("id")
+          .select("id, user_id, ficha")
           .eq("colegio_id", data.colegioId)
-          .filter("ficha->>email", "ilike", email)
-          .maybeSingle();
-
-        if (byFicha) {
-          matchedDocId = byFicha.id;
-        }
-      }
-    }
-
-    // Si aún no hace match, intentar coincidencia por nombre completo si está disponible
-    if (!matchedDocId && fullName && fullName.length >= 3) {
-      const { data: byName } = await supabaseAdmin
-        .from("docentes")
-        .select("id, user_id")
-        .eq("colegio_id", data.colegioId)
-        .ilike("nombre", fullName)
-        .is("user_id", null);
-
-      if (byName && byName.length === 1) {
-        matchedDocId = byName[0].id;
+          .is("user_id", null)
+          .filter("ficha->>email", "ilike", patronContiene(email));
+        const porFicha = (byFicha ?? []).filter((d) =>
+          mismoCorreo((d.ficha as { email?: unknown } | null)?.email, email),
+        );
+        if (porFicha.length === 1) matchedDocId = porFicha[0].id;
       }
     }
 
