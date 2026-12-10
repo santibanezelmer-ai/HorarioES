@@ -10,6 +10,8 @@
 --   modifica | borra | error | estado».
 --   seccion = estructura   comprobaciones del catálogo (estado OK / REVISAR / INFO).
 --   seccion = familia      la cuenta viewer familiar (misma identificación que el script C).
+--   seccion = mixta        hasta 3 cuentas con viewer en un colegio y personal en otro, medidas en
+--                          el colegio de personal (no deben perder nada respecto de la línea base).
 --   seccion = rol          una cuenta por rol (la primera por user_id): admin, editor, utp,
 --                          docente, direccion, inspectoria, superadmin y viewer de personal.
 --   ve             filas visibles con la RLS real (rol authenticated + identidad de la cuenta)
@@ -50,7 +52,13 @@ begin
     select distinct ur.user_id, ur.colegio_id
     from public.user_roles ur join auth.users u on u.id = ur.user_id
     where ur.role::text = 'viewer' and ur.colegio_id is not null
-      and not exists (select 1 from public.user_roles o where o.user_id = ur.user_id and o.colegio_id = ur.colegio_id and o.role::text <> 'viewer')
+      and not exists (select 1 from public.user_roles o where o.user_id = ur.user_id and o.colegio_id = ur.colegio_id
+                        and o.role::text in ('admin', 'editor', 'utp', 'docente', 'direccion', 'inspectoria', 'superadmin'))
+      and not exists (select 1 from public.user_roles s where s.user_id = ur.user_id and s.role::text = 'superadmin')
+      -- Las cuentas con rol de personal en OTRO colegio se miden en la sección «mixta»: aquí sus
+      -- totales mezclarían el colegio donde son personal y darían falsos FALLA.
+      and not exists (select 1 from public.user_roles o2 where o2.user_id = ur.user_id
+                        and o2.role::text in ('admin', 'editor', 'utp', 'docente', 'direccion', 'inspectoria'))
       and (exists (select 1 from public.matriculas mt
                    where mt.colegio_id = ur.colegio_id and mt.estado::text not in ('rechazada', 'retirada', 'borrador')
                      and lower(trim(u.email)) in (lower(trim(mt.apoderado_titular_email)), lower(trim(mt.apoderado_suplente_email))))
@@ -73,6 +81,21 @@ begin
       and not (ur.role::text = 'viewer' and ur.user_id::text in (select e ->> 'uid' from jsonb_array_elements(cuentas) e))
     order by ur.role::text, ur.user_id
   ) r;
+  cuentas := cuentas || cta;
+
+  -- 2b) Cuentas mixtas: viewer en un colegio y rol de personal en OTRO (hasta 3). Se miden en el
+  --     colegio donde tienen rol de personal: no deben perder nada respecto de la línea base.
+  select coalesce(jsonb_agg(jsonb_build_object('seccion', 'mixta', 'rol', 'mixta ' || m.rol, 'uid', m.uid, 'col', m.col)), '[]'::jsonb)
+    into cta
+  from (
+    select distinct on (p.user_id) p.role::text as rol, p.user_id::text as uid, p.colegio_id::text as col
+    from public.user_roles p
+    join public.user_roles v on v.user_id = p.user_id and v.role::text = 'viewer'
+                            and v.colegio_id is not null and v.colegio_id <> p.colegio_id
+    where p.role::text in ('admin', 'editor', 'utp', 'docente', 'direccion', 'inspectoria') and p.colegio_id is not null
+    order by p.user_id, p.role::text
+    limit 3
+  ) m;
   cuentas := cuentas || cta;
 
   -- 3) Medición por cuenta y tabla
@@ -224,12 +247,13 @@ estructura (seccion, cuenta, tabla, ve, otros_colegios, ajenos, inserta, modific
   from trio join pg_proc f on f.oid = trio.foid
   where has_function_privilege('authenticated', f.oid, 'EXECUTE') or has_function_privilege('anon', f.oid, 'EXECUTE')
   union all
-  select 'estructura', '', 'esquema private: USAGE de anon / authenticated',
+  select 'estructura', '', 'esquema private: USAGE de anon / authenticated (debe ser false/false: sin RPC)',
          null, null, null, null, null, null,
          'anon=' || coalesce(has_schema_privilege('anon', 'private', 'USAGE')::text, '—')
            || ' · authenticated=' || coalesce(has_schema_privilege('authenticated', 'private', 'USAGE')::text, '—'),
          case when to_regnamespace('private') is null then 'INFO: no existe'
-              when has_schema_privilege('anon', 'private', 'USAGE') then 'REVISAR' else 'OK' end
+              when has_schema_privilege('anon', 'private', 'USAGE') or has_schema_privilege('authenticated', 'private', 'USAGE')
+                then 'REVISAR: la migración se detendrá' else 'OK' end
   union all
   select 'estructura', '', 'políticas duplicadas (misma tabla, orden, roles, tipo y condiciones)',
          count(*), null, null, null, null, null, string_agg(x.nombres, ' | '),
@@ -263,4 +287,4 @@ detalle as (
 select seccion, cuenta, tabla, ve, otros_colegios, ajenos, inserta, modifica, borra, error,
        case when seccion = 'estructura' then estado else coalesce(nullif(estado, ''), 'OK') end as estado
 from (select * from estructura union all select * from detalle) r
-order by case seccion when 'estructura' then 0 when 'familia' then 1 else 2 end, cuenta, tabla;
+order by case seccion when 'estructura' then 0 when 'familia' then 1 when 'mixta' then 2 else 3 end, cuenta, tabla;

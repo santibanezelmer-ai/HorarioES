@@ -60,7 +60,11 @@ local de PostgreSQL 16 con políticas que imitan las de producción.
 
 ### Definiciones (por colegio)
 
-- **Solo viewer:** tiene `viewer` y ningún otro rol en ese colegio, y no es superadmin.
+- **Solo viewer:** tiene `viewer` en ese colegio, ningún rol de personal (admin, editor, utp,
+  docente, direccion, inspectoria, superadmin) en ese mismo colegio, y no es superadmin en
+  ningún colegio. La lista de personal es explícita: un rol nuevo no convierte a nadie en familia.
+- **Roles mixtos:** la restricción se calcula por colegio. Una cuenta docente en A y viewer en B
+  conserva todo en A; solo en B queda limitada a sus estudiantes.
 - **Viewer familiar:** es solo viewer, tiene una relación exacta de apoderado en ese colegio y no
   tiene una invitación `viewer` aceptada para su correo. Es la misma identificación que usa el
   diagnóstico C, que encontró 1 cuenta.
@@ -75,14 +79,22 @@ La migración se detiene sin cambiar nada si:
 - alguna tabla no tiene RLS;
 - hay una tabla con `alumno_id` legible por `authenticated` que la migración no restringe;
 - ya está aplicada;
-- `anon` tiene USAGE sobre `private`;
+- `anon` o `authenticated` tienen USAGE sobre `private`, PUBLIC tiene privilegios sobre
+  `private` o su dueño no es postgres;
+- postgres no tiene EXECUTE sobre las tres funciones o SELECT sobre `auth.users`;
 - las tablas que leen las funciones auxiliares tienen FORCE RLS o no son de postgres (riesgo de recursión).
 
 Al final verifica:
 - que las políticas previas son idénticas, salvo la referencia a las funciones;
 - que se crearon exactamente 108 políticas, todas RESTRICTIVE;
 - que ninguna política de `public` depende ya de las tres funciones;
-- los permisos de las funciones nuevas.
+- los permisos de las funciones nuevas, que `private` sigue sin USAGE para anon y authenticated, y
+  una llamada de prueba a cada envoltorio.
+
+Además guarda la huella (md5) y el número de políticas previas en el comentario de
+`private.c1_user_colegio_id`. El rollback compara contra ese valor y aborta si el resultado no es
+idéntico. Si avisa (NOTICE) de otras funciones sin EXECUTE usadas por políticas, esas
+dependencias no son de las tres funciones y seguirán fallando: hay que revisarlas aparte.
 
 ## Pruebas en la réplica local
 
@@ -94,9 +106,12 @@ Al final verifica:
 | Admin, editor, docente, superadmin | Escritura idéntica antes y después; la lectura solo cambia donde antes había error |
 | Editor | Modifica notas y da de alta anotaciones normalmente |
 | Viewer de personal | Sigue leyendo el colegio (4 alumnos); 0 escrituras |
-| Cuenta mixta (docente en A, familia en B) | En A ve todo (4); en B solo a su hijo (1 de 2) |
+| Cuenta mixta (docente en A, familia en B) | En A ve y escribe igual que un docente (antes daba error); en B solo ve a su hijo (1 de 2) y no escribe |
+| Cuenta mixta (editor en A, viewer sin relación familiar en B) | Sin cambios en ningún colegio |
+| `authenticated` con USAGE sobre `private` | La migración se detiene sin cambios |
+| Rollback sin migración aplicada | Se detiene sin cambios |
 | Llamar `private.c1_*` por nombre | `permission denied for schema private` (no expuestas) |
-| Rollback | Huella de políticas idéntica a la previa y validación 03 idéntica a la línea base |
+| Rollback | Huella de políticas idéntica a la previa (verificada por el propio script contra la guardada) y validación 03 idéntica a la línea base |
 | Segunda aplicación | Se detiene: «la migración parece aplicada» |
 | Salvaguardas | Se detiene con una tabla nueva con `alumno_id`, con una columna faltante y con una tabla sin RLS |
 
@@ -109,6 +124,7 @@ Al final verifica:
 2. **Viewer de personal que además es apoderado en el mismo colegio** y no tiene invitación
    aceptada: queda tratado como familia y pierde la lectura institucional en ese colegio. La
    restricción es más estricta, no más amplia. La validación 03 lo mostraría.
+   El viewer de personal tampoco puede borrar su propio perfil (sí editarlo).
 3. **Storage.** Si una política de `storage.objects` usa las funciones, sigue fallando como hoy. La
    migración lo informa y no lo corrige: esas políticas pertenecen a otro dueño.
 4. **Rendimiento.** Las funciones auxiliares se evalúan una vez por consulta (`(select …)`). En

@@ -119,10 +119,47 @@ begin
     raise exception 'C1-RLS: ya existen funciones private.c1_*: la migración parece aplicada';
   end if;
 
-  -- Esquema private: si existe, anon no debe tener USAGE (4b lo dejó así)
-  if to_regnamespace('private') is not null and has_schema_privilege('anon', 'private', 'USAGE') then
-    raise exception 'C1-RLS: anon tiene USAGE sobre private; revisar antes de crear funciones ahí';
+  -- Esquema private: nadie salvo su dueño puede usarlo. Sin USAGE, las funciones private.c1_* no
+  -- se pueden llamar por nombre (ni por /rpc aunque el esquema estuviera expuesto en PostgREST);
+  -- las políticas sí pueden usarlas, porque guardan la referencia ya resuelta.
+  if to_regnamespace('private') is not null then
+    if has_schema_privilege('anon', 'private', 'USAGE') or has_schema_privilege('authenticated', 'private', 'USAGE') then
+      raise exception 'C1-RLS: anon o authenticated tienen USAGE sobre private: las funciones nuevas serían invocables por nombre. Revisar.';
+    end if;
+    if exists (select 1 from pg_namespace n cross join lateral aclexplode(coalesce(n.nspacl, acldefault('n', n.nspowner))) a
+               where n.nspname = 'private' and a.grantee = 0) then
+      raise exception 'C1-RLS: PUBLIC tiene privilegios sobre el esquema private. Revisar.';
+    end if;
+    if pg_get_userbyid((select nspowner from pg_namespace where nspname = 'private')) <> 'postgres' then
+      raise exception 'C1-RLS: el esquema private no es de postgres';
+    end if;
   end if;
+
+  -- Los envoltorios se ejecutan como postgres: postgres debe poder ejecutar las tres funciones
+  -- y leer auth.users (correo de la cuenta).
+  if not (has_function_privilege('postgres', to_regprocedure('public.user_colegio_id(uuid)'), 'EXECUTE')
+          and has_function_privilege('postgres', to_regprocedure('public.is_superadmin(uuid)'), 'EXECUTE')
+          and has_function_privilege('postgres', to_regprocedure('public.has_role(uuid,uuid,public.app_role)'), 'EXECUTE')) then
+    raise exception 'C1-RLS: postgres no puede ejecutar user_colegio_id/is_superadmin/has_role; los envoltorios fallarían';
+  end if;
+  if not has_table_privilege('postgres', 'auth.users', 'SELECT') then
+    raise exception 'C1-RLS: postgres no puede leer auth.users';
+  end if;
+
+  -- Otras funciones sin EXECUTE usadas por políticas de public (esta migración no las corrige):
+  -- se informan y se cuentan para la verificación final.
+  for r in
+    select distinct c.relname, p.polname, f.oid::regprocedure::text as funcion
+    from pg_depend d join pg_policy p on d.classid = 'pg_policy'::regclass and d.objid = p.oid
+    join pg_class c on c.oid = p.polrelid and c.relnamespace = 'public'::regnamespace
+    join pg_proc f on d.refclassid = 'pg_proc'::regclass and f.oid = d.refobjid
+    where (0::oid = any (p.polroles) or 'authenticated'::regrole::oid = any (p.polroles))
+      and not has_function_privilege('authenticated', f.oid, 'EXECUTE')
+      and f.oid not in (to_regprocedure('public.user_colegio_id(uuid)'), to_regprocedure('public.is_superadmin(uuid)'),
+                        to_regprocedure('public.has_role(uuid,uuid,public.app_role)'))
+  loop
+    raise notice 'C1-RLS: aviso: la política "%" de public.% usa % sin EXECUTE y seguirá fallando', r.polname, r.relname, r.funcion;
+  end loop;
 
   -- Tablas que leen las funciones auxiliares: dueño postgres y sin FORCE RLS (sin recursión)
   select string_agg(c.relname, ', ') into falta
@@ -185,8 +222,19 @@ end
 $previo$;
 
 -- ── 1 · Esquema private (existe desde 4b; se crea solo si faltara, sin permisos para nadie) ──
-create schema if not exists private;
-revoke all on schema private from public, anon;
+-- Si existe (caso esperado) no se toca su ACL. Si faltara, se crea sin permisos para nadie y el
+-- rollback lo elimina.
+do $esquema$
+begin
+  if to_regnamespace('private') is null then
+    execute 'create schema private';
+    execute 'revoke all on schema private from public';
+    perform set_config('c1rls.esquema_creado', 'true', true);
+  else
+    perform set_config('c1rls.esquema_creado', 'false', true);
+  end if;
+end
+$esquema$;
 
 -- ── 2 · Envoltorios de las tres funciones (solo delegan; mismo resultado) ──────────────────
 create function private.c1_user_colegio_id(_user_id uuid) returns uuid
@@ -205,7 +253,10 @@ create function private.c1_mi_correo() returns text
   language sql stable security definer set search_path = '' as
 $$ select nullif(lower(trim(u.email)), '') from auth.users u where u.id = auth.uid() $$;
 
--- Colegios donde la cuenta solo tiene viewer (y no es superadmin).
+-- Colegios donde la cuenta tiene viewer y NINGÚN rol de personal en ese mismo colegio, y no es
+-- superadmin en ninguna fila. La lista de personal es explícita: un rol que se agregue en el futuro
+-- (p. ej. 'apoderado') no saca a la cuenta de la restricción. Un rol de personal en OTRO colegio no
+-- cuenta: cada colegio se evalúa por separado (cuentas mixtas).
 create function private.c1_colegios_solo_viewer() returns uuid[]
   language sql stable security definer set search_path = '' as
 $$
@@ -213,9 +264,10 @@ $$
   from public.user_roles ur
   where ur.user_id = auth.uid() and ur.colegio_id is not null and ur.role::text = 'viewer'
     and not exists (select 1 from public.user_roles o
-                    where o.user_id = ur.user_id and o.colegio_id = ur.colegio_id and o.role::text <> 'viewer')
+                    where o.user_id = ur.user_id and o.colegio_id = ur.colegio_id
+                      and o.role::text in ('admin', 'editor', 'utp', 'docente', 'direccion', 'inspectoria', 'superadmin'))
     and not exists (select 1 from public.user_roles s
-                    where s.user_id = ur.user_id and s.colegio_id is null and s.role::text = 'superadmin')
+                    where s.user_id = ur.user_id and s.role::text = 'superadmin')
 $$;
 
 -- Colegios donde la cuenta es «viewer familiar».
@@ -279,6 +331,16 @@ $$;
 create function private.c1_colegio_de_matricula(_matricula_id uuid) returns uuid
   language sql stable security definer set search_path = '' as
 $$ select m.colegio_id from public.matriculas m where m.id = _matricula_id $$;
+
+-- Huella previa (md5 de todas las políticas, mismo formato que la comprobación final) guardada en
+-- el comentario de una función nueva: el rollback la compara para confirmar la restauración exacta.
+do $huella$
+begin
+  execute format('comment on function private.c1_user_colegio_id(uuid) is %L',
+    format('c1rls huella=%s politicas=%s esquema_creado=%s', md5(current_setting('c1rls.huella')),
+           current_setting('c1rls.n_politicas'), current_setting('c1rls.esquema_creado')));
+end
+$huella$;
 
 -- Permisos: nadie salvo authenticated (que las necesita para evaluar políticas) y el dueño.
 do $permisos$
@@ -504,6 +566,14 @@ begin
   if n > 0 or (select count(*) from pg_proc where pronamespace = 'private'::regnamespace and proname like 'c1\_%') <> 9 then
     raise exception 'C1-RLS: permisos o definición inesperados en las funciones private.c1_*';
   end if;
+
+  -- e2) private sigue sin USAGE para anon/authenticated (no invocables por nombre ni por /rpc)
+  if has_schema_privilege('anon', 'private', 'USAGE') or has_schema_privilege('authenticated', 'private', 'USAGE') then
+    raise exception 'C1-RLS: private quedó con USAGE para anon o authenticated';
+  end if;
+  -- e3) Los envoltorios responden (como postgres, con un identificador inexistente)
+  perform private.c1_user_colegio_id('00000000-0000-0000-0000-000000000000'::uuid),
+          private.c1_is_superadmin('00000000-0000-0000-0000-000000000000'::uuid);
 
   -- e) Las funciones de public NO ganaron EXECUTE para authenticated ni anon
   if exists (select 1 from unnest(trio) f where has_function_privilege('anon', f, 'EXECUTE')) then

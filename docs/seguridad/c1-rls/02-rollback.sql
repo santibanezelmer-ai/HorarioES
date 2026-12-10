@@ -36,6 +36,12 @@ begin
     raise exception 'C1-RLS rollback: se esperaban 9 funciones private.c1_*';
   end if;
   perform set_config('c1rls.n_politicas', (select count(*) from pg_policy)::text, true);
+  -- Huella del estado previo a 01, guardada por 01 en el comentario de private.c1_user_colegio_id
+  perform set_config('c1rls.comentario',
+    coalesce(obj_description(to_regprocedure('private.c1_user_colegio_id(uuid)'), 'pg_proc'), ''), true);
+  if current_setting('c1rls.comentario') !~ '^c1rls huella=[0-9a-f]{32} politicas=[0-9]+ esquema_creado=(true|false)$' then
+    raise exception 'C1-RLS rollback: no se encontró la huella guardada por 01; no se puede verificar la restauración exacta';
+  end if;
 end
 $previo$;
 
@@ -104,9 +110,31 @@ drop function private.c1_has_role(uuid, uuid, public.app_role);
 drop function private.c1_is_superadmin(uuid);
 drop function private.c1_user_colegio_id(uuid);
 
+-- 3b · Esquema private: solo si lo creó 01 (en producción ya existía desde 4b) y quedó vacío
+do $esquema$
+begin
+  if current_setting('c1rls.comentario') like '%esquema_creado=true'
+     and not exists (select 1 from pg_class where relnamespace = 'private'::regnamespace)
+     and not exists (select 1 from pg_proc where pronamespace = 'private'::regnamespace) then
+    execute 'drop schema private';
+  end if;
+end
+$esquema$;
+
 -- 4 · Verificación
 do $verificacion$
+declare huella text;
 begin
+  -- Restauración exacta: misma huella que antes de 01 (mismo formato y search_path)
+  select string_agg(format('%s.%s|%s|%s|%s|%s|%s|%s', n.nspname, c.relname, p.polname, p.polcmd, p.polpermissive,
+                           p.polroles::text, coalesce(pg_get_expr(p.polqual, p.polrelid), '∅'),
+                           coalesce(pg_get_expr(p.polwithcheck, p.polrelid), '∅')), E'\n' order by n.nspname, c.relname, p.polname)
+    into huella
+  from pg_policy p join pg_class c on c.oid = p.polrelid join pg_namespace n on n.oid = c.relnamespace;
+  if 'c1rls huella=' || md5(coalesce(huella, '')) || ' politicas=' || (select count(*) from pg_policy)
+     <> regexp_replace(current_setting('c1rls.comentario'), ' esquema_creado=(true|false)$', '') then
+    raise exception 'C1-RLS rollback: las políticas no quedaron idénticas a las previas a 01';
+  end if;
   if exists (select 1 from pg_policy where polname like 'c1\_%') then
     raise exception 'C1-RLS rollback: quedan políticas c1_*';
   end if;
