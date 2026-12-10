@@ -1,7 +1,7 @@
 -- ════════════════════════════════════════════════════════════════════════════════════════
 -- HorarioES · C1-RLS · 05 · ROLLBACK de 04-correccion-has-any-role.sql
 -- ⚠ MODIFICA POLÍTICAS RLS. Ejecutar solo para deshacer 04. Si también se va a deshacer 01,
---   ejecutar ESTE primero y después 02.
+--   ejecutar ESTE primero y después 02. Si 06 está aplicada, ejecutar antes 07 (orden 07 → 05 → 02).
 --
 -- Qué hace (exactamente lo inverso de 04):
 --   1. Devuelve a cada política que usa c1_rls.c1_has_any_role la referencia public.has_any_role.
@@ -21,6 +21,9 @@ declare com text;
 begin
   if current_user <> 'postgres' then
     raise exception 'C1-RLS 05: ejecutar como postgres. Usuario actual: %', current_user;
+  end if;
+  if to_regnamespace('c2_rls') is not null or exists (select 1 from pg_policy where polname like 'c2\_%') then
+    raise exception 'C1-RLS 05: la migración 06 (c2_rls) está aplicada. Ejecutar primero 07-rollback-docente-anotaciones.sql.';
   end if;
   if to_regprocedure('c1_rls.c1_has_any_role(uuid,uuid)') is null then
     raise exception 'C1-RLS 05: no existe c1_rls.c1_has_any_role: 04 no está aplicada';

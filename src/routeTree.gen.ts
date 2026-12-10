@@ -19,6 +19,7 @@ import { Route as CalificacionesRouteImport } from './routes/calificaciones'
 import { Route as ConfiguracionRouteImport } from './routes/configuracion'
 import { Route as ConflictosRouteImport } from './routes/conflictos'
 import { Route as ContratosRouteImport } from './routes/contratos'
+import { Route as ConvivenciaRouteImport } from './routes/convivencia'
 import { Route as CursosRouteImport } from './routes/cursos'
 import { Route as DashboardRouteImport } from './routes/dashboard'
 import { Route as DireccionRouteImport } from './routes/direccion'
@@ -111,6 +112,11 @@ const ConflictosRoute = ConflictosRouteImport.update({
 const ContratosRoute = ContratosRouteImport.update({
   id: '/contratos',
   path: '/contratos',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ConvivenciaRoute = ConvivenciaRouteImport.update({
+  id: '/convivencia',
+  path: '/convivencia',
   getParentRoute: () => rootRouteImport,
 } as any)
 const CursosRoute = CursosRouteImport.update({
@@ -340,6 +346,7 @@ export interface FileRoutesByFullPath {
   '/configuracion': typeof ConfiguracionRoute
   '/conflictos': typeof ConflictosRoute
   '/contratos': typeof ContratosRoute
+  '/convivencia': typeof ConvivenciaRoute
   '/cursos': typeof CursosRoute
   '/dashboard': typeof DashboardRoute
   '/direccion': typeof DireccionRoute
@@ -395,6 +402,7 @@ export interface FileRoutesByTo {
   '/configuracion': typeof ConfiguracionRoute
   '/conflictos': typeof ConflictosRoute
   '/contratos': typeof ContratosRoute
+  '/convivencia': typeof ConvivenciaRoute
   '/cursos': typeof CursosRoute
   '/dashboard': typeof DashboardRoute
   '/direccion': typeof DireccionRoute
@@ -451,6 +459,7 @@ export interface FileRoutesById {
   '/configuracion': typeof ConfiguracionRoute
   '/conflictos': typeof ConflictosRoute
   '/contratos': typeof ContratosRoute
+  '/convivencia': typeof ConvivenciaRoute
   '/cursos': typeof CursosRoute
   '/dashboard': typeof DashboardRoute
   '/direccion': typeof DireccionRoute
@@ -508,6 +517,7 @@ export interface FileRouteTypes {
     | '/configuracion'
     | '/conflictos'
     | '/contratos'
+    | '/convivencia'
     | '/cursos'
     | '/dashboard'
     | '/direccion'
@@ -563,6 +573,7 @@ export interface FileRouteTypes {
     | '/configuracion'
     | '/conflictos'
     | '/contratos'
+    | '/convivencia'
     | '/cursos'
     | '/dashboard'
     | '/direccion'
@@ -618,6 +629,7 @@ export interface FileRouteTypes {
     | '/configuracion'
     | '/conflictos'
     | '/contratos'
+    | '/convivencia'
     | '/cursos'
     | '/dashboard'
     | '/direccion'
@@ -674,6 +686,7 @@ export interface RootRouteChildren {
   ConfiguracionRoute: typeof ConfiguracionRoute
   ConflictosRoute: typeof ConflictosRoute
   ContratosRoute: typeof ContratosRoute
+  ConvivenciaRoute: typeof ConvivenciaRoute
   CursosRoute: typeof CursosRoute
   DashboardRoute: typeof DashboardRoute
   DireccionRoute: typeof DireccionRoute
@@ -786,6 +799,13 @@ declare module '@tanstack/react-router' {
       path: '/contratos'
       fullPath: '/contratos'
       preLoaderRoute: typeof ContratosRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/convivencia': {
+      id: '/convivencia'
+      path: '/convivencia'
+      fullPath: '/convivencia'
+      preLoaderRoute: typeof ConvivenciaRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/cursos': {
@@ -1139,6 +1159,7 @@ const rootRouteChildren: RootRouteChildren = {
   ConfiguracionRoute: ConfiguracionRoute,
   ConflictosRoute: ConflictosRoute,
   ContratosRoute: ContratosRoute,
+  ConvivenciaRoute: ConvivenciaRoute,
   CursosRoute: CursosRoute,
   DashboardRoute: DashboardRoute,
   DireccionRoute: DireccionRoute,

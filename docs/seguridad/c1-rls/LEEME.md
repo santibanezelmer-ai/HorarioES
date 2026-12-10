@@ -210,3 +210,58 @@ las dos políticas de Realtime):
    03 otra vez: la fila de funciones sin EXECUTE debe quedar en «INFO: solo esquemas de
    Supabase». Probar el alta de una anotación en Inspectoría › Convivencia. Reversión: **05**
    (siempre antes que 02).
+
+## C2 · Anotaciones acotadas a los cursos del docente (06 y 07)
+
+Decisiones aprobadas: gestión = admin, direccion, inspectoria, utp, editor; el docente consulta
+las anotaciones (con todo su historial) de los alumnos que pertenecen **hoy** a sus cursos
+asignados; cuentan profesor jefe (`cursos.prof_jefe_id`) y bloques de horario como titular o
+asistente (`schedule_slots.docente_id` / `asistente_id`); el reemplazante recibe los cursos del
+titular durante la vigencia del reemplazo (fecha de Chile); el docente puede crear y consultar,
+pero no modificar ni eliminar. Dirección e inspectoría conservan sus permisos actuales (DELETE
+exige `can_edit` = superadmin, admin, editor o utp); la interfaz oculta el botón cuando RLS no
+permite eliminar.
+
+**06-docente-anotaciones.sql** (requiere 01 y 04 aplicadas e intactas):
+- Esquema nuevo `c2_rls` sin USAGE para nadie salvo postgres, con 3 funciones SECURITY DEFINER,
+  STABLE, `search_path=''`, sin argumentos (se evalúan una vez por consulta):
+  `c2_colegios_docente_solo()`, `c2_mis_cursos_docente()`, `c2_mis_alumnos_docente()`.
+- 4 políticas RESTRICTIVE en `public.anotaciones` para authenticated:
+  `c2_docente_lectura` (SELECT), `c2_docente_alta` (INSERT: alumno propio, `curso_id` nulo o
+  propio, `registrado_por` = la cuenta), `c2_docente_sin_modificacion` (UPDATE) y
+  `c2_docente_sin_borrado` (DELETE). Fuera de los colegios donde la cuenta es solo docente no
+  cambian nada.
+- No modifica ninguna política existente (verificado con la huella de todas), ni las 108 `c1_*`,
+  ni las funciones de `c1_rls`, `private` o `public`. Guarda huellas en el comentario de
+  `c2_rls.c2_colegios_docente_solo`.
+
+**07-rollback-docente-anotaciones.sql**: antes de cambiar nada exige que las 4 políticas `c2_*`
+coincidan con su huella y que ninguna otra política dependa de `c2_rls`; elimina las 4 políticas,
+las 3 funciones y el esquema, y verifica que todas las políticas queden idénticas a las previas
+a 06. 05 y 02 se niegan a ejecutarse mientras 06 esté aplicada. Orden de reversión: **07 → 05 → 02**.
+
+### Pruebas en la réplica (PG16, estado de producción: 01 + 04 y políticas reales de anotaciones)
+
+| Perfil (colegio activo) | Sin 06 (hoy) | Con 06 |
+|---|---|---|
+| Solo docente (jefe, titular, asistente, reemplazo vigente) | Ve las 6 del colegio, anota a cualquiera, edita las propias | Ve solo sus alumnos; anota solo a sus alumnos con `curso_id` propio o nulo y autoría propia; UPDATE 0, DELETE 0 |
+| Solo docente sin cursos / reemplazo vencido / rol sin fila docentes | Igual que arriba | Ve 0, no anota |
+| Docente A + dirección B | Activo A: como docente · Activo B: dirección | Activo A: acotado · Activo B: sin cambios |
+| Docente + viewer | Ve todo el colegio | Acotado como docente (puede anotar a sus alumnos) |
+| Docente + inspectoría, inspectoría, dirección | Ve 6, anota, UPDATE 0, DELETE 0 | Sin cambios |
+| Admin, editor, UTP, superadmin | Ve 6, anota, UPDATE 6, DELETE 6 | Sin cambios |
+| Familia (viewer apoderado), viewer de personal | C1 | Sin cambios |
+
+También: 05 y 02 abortan con 06 aplicada; 06 repetida aborta; 07 aborta sin cambios si una
+política `c2_*` fue alterada o si otra política usa `c2_rls`; cadena 01 → 04 → 06 → 07 → 05 → 02
+restaura exactamente el estado inicial; 03 da el mismo resultado con y sin 06 salvo la
+visibilidad de anotaciones del docente.
+
+### Aplicación (solo con autorización)
+
+1. SQL Editor → HorarioES → rol postgres → **03 completo** → exportar CSV (línea base).
+2. **06 completo** → debe terminar con «C2 06: correcto…». Si aparece un error, no se aplicó nada.
+3. **03 completo** → comparar: solo cambia la visibilidad de anotaciones de cuentas solo docente.
+4. Desplegar la aplicación (módulo Convivencia en `/convivencia`) y probar con un docente con
+   cursos, con dirección y con admin.
+5. Reversión: **07 completo** → «C2 07: correcto». Si también se revierte C1: 05 y luego 02.

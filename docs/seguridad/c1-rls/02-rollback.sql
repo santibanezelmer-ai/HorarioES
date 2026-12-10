@@ -38,6 +38,9 @@ begin
   if exists (select 1 from pg_policy where polname like 'c1\_%' and polpermissive) then
     raise exception 'C1-RLS rollback: hay una política c1_* PERMISSIVE que 01 no crea. Revisar.';
   end if;
+  if to_regnamespace('c2_rls') is not null or exists (select 1 from pg_policy where polname like 'c2\_%') then
+    raise exception 'C1-RLS rollback: la migración 06 (c2_rls) está aplicada. Ejecutar primero 07 y después 05.';
+  end if;
   if to_regprocedure('c1_rls.c1_has_any_role(uuid,uuid)') is not null then
     raise exception 'C1-RLS rollback: la corrección 04 (has_any_role) está aplicada. Ejecutar primero 05-rollback-has-any-role.sql.';
   end if;
