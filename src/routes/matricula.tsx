@@ -14,6 +14,7 @@ import {
   Users,
   Eye,
   FileSpreadsheet,
+  FileText,
   Check,
   X,
   UserPlus,
@@ -36,6 +37,7 @@ import {
   togglePeriodoMatricula,
 } from "@/lib/periodos-matricula.functions";
 import { validateRut, formatRut } from "@/lib/rut";
+import { exportPDF } from "@/lib/export";
 import type { Matricula, MatriculaEstado } from "@/lib/matricula.types";
 import {
   calcularEdadDesdeFecha,
@@ -693,6 +695,50 @@ function MatriculaAdminPage() {
     toast.success("Libro de matrícula exportado exitosamente");
   };
 
+  // Exportar a PDF (vista imprimible A4 ajustada automáticamente)
+  const exportarPDF = () => {
+    if (filtered.length === 0) {
+      toast.error("No hay registros para exportar");
+      return;
+    }
+
+    const esc = (v: string | number | null | undefined) =>
+      String(v ?? "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;");
+
+    const filasPdf = filtered.map((m) => {
+      const { ficha } = extraerFichaExtendida(m);
+      const est = ESTADO_BADGE[m.estado]?.label ?? m.estado;
+      return {
+        "N° Mat.": m.numero_matricula ? `#${m.numero_matricula}` : "—",
+        Estado: esc(est),
+        "RUT / IPE": esc(m.estudiante_rut || "Sin RUT"),
+        Estudiante: esc(`${m.estudiante_apellidos}, ${m.estudiante_nombres}`),
+        Curso: esc(m.cursos_asignado?.nombre || m.cursos_postula?.nombre || "Sin asignar"),
+        "Apoderado Titular": esc(
+          `${m.apoderado_titular_nombres} ${m.apoderado_titular_apellidos}`.trim()
+        ),
+        Teléfono: esc(m.apoderado_titular_telefono || ficha.estudiante_telefono || "—"),
+        Comuna: esc(m.estudiante_comuna || "—"),
+        PIE: m.es_pie ? "SÍ" : "NO",
+        "Mov. Rural": ficha.requiere_movilizacion_rural
+          ? esc(ficha.sector_movilizacion_rural || "SÍ")
+          : "NO",
+        Almuerzo: esc(ficha.modalidad_almuerzo || "—"),
+        "Fecha Aprob.": m.fecha_aprobacion ? m.fecha_aprobacion.split("T")[0] : "—",
+      };
+    });
+
+    const titulo = `Libro Oficial de Matrícula ${periodoActivo?.anio || "2026"}${
+      colegioActual?.nombre ? ` — ${esc(colegioActual.nombre)}` : ""
+    }`;
+    exportPDF(titulo, filasPdf);
+    toast.success("Vista PDF del libro de matrícula generada");
+  };
+
   return (
     <div className="space-y-6 pb-12">
       <PageHeader
@@ -718,6 +764,10 @@ function MatriculaAdminPage() {
             <Button size="sm" variant="outline" onClick={exportarCSV}>
               <FileSpreadsheet className="w-4 h-4 text-success" />
               Exportar libro (Excel)
+            </Button>
+            <Button size="sm" variant="outline" onClick={exportarPDF}>
+              <FileText className="w-4 h-4 text-destructive" />
+              Exportar libro (PDF)
             </Button>
             {slugPortal && (
             <Link
