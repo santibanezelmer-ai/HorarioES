@@ -614,6 +614,23 @@ begin
     raise notice 'C1-RLS: aviso: anon ya tenía EXECUTE sobre alguna de las cuatro funciones (no lo cambia esta migración)';
   end if;
 
+  -- f) Huella de integridad de las 108 políticas c1_* tal como quedaron creadas (esquema, tabla,
+  --    nombre, comando, RESTRICTIVE, roles, USING y WITH CHECK). Se agrega al comentario donde
+  --    está la huella previa: 02 la compara ANTES de tocar nada y se detiene si alguna política
+  --    c1_* fue modificada, eliminada o agregada después de 01.
+  execute format('comment on function c1_rls.c1_user_colegio_id(uuid) is %L',
+    obj_description('c1_rls.c1_user_colegio_id(uuid)'::regprocedure, 'pg_proc') || ' c1=' || (
+      select md5(string_agg(format('%s.%s|%s|%s|%s|%s|%s|%s', ns.nspname, c.relname, p.polname, p.polcmd, p.polpermissive,
+                                   p.polroles::regrole[]::text, coalesce(pg_get_expr(p.polqual, p.polrelid), '∅'),
+                                   coalesce(pg_get_expr(p.polwithcheck, p.polrelid), '∅')),
+                            E'\n' order by ns.nspname, c.relname, p.polname))
+      from pg_policy p join pg_class c on c.oid = p.polrelid join pg_namespace ns on ns.oid = c.relnamespace
+      where p.polname like 'c1\_%'));
+  if obj_description('c1_rls.c1_user_colegio_id(uuid)'::regprocedure, 'pg_proc')
+     !~ '^c1rls huella=[0-9a-f]{32} politicas=[0-9]+ c1=[0-9a-f]{32}$' then
+    raise exception 'C1-RLS: no se pudo guardar la huella de integridad de las políticas c1_*';
+  end if;
+
   raise notice 'C1-RLS: correcto. Referencias actualizadas: %. Políticas nuevas: %.',
     current_setting('c1rls.n_reescritas'), esperadas;
 end
