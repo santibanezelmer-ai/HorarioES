@@ -16,6 +16,7 @@ import {
   ClipboardList,
   Newspaper,
   ClipboardCheck,
+  HeartHandshake,
 } from "lucide-react";
 
 export type AppRole =
@@ -53,6 +54,7 @@ export type ModuleId =
   | "horarios"
   | "pie"
   | "inspectoria"
+  | "convivencia"
   | "recursos"
   | "analitica"
   | "plataforma"
@@ -147,20 +149,24 @@ export const MODULES: ModuleDef[] = [
     label: "Inspectoría",
     icon: ShieldCheck,
     to: "/inspectoria",
-    description: "Asistencia, atrasos, retiros y convivencia",
+    description: "Asistencia, atrasos y retiros",
     group: "gestion",
-    // El docente accede solo a Anotaciones y convivencia (registrar anotaciones a estudiantes de su
-    // colegio); el panel y atrasos/retiros siguen siendo exclusivos de inspectoría y dirección.
-    roles: ["admin", "direccion", "inspectoria", "docente"],
+    roles: ["admin", "direccion", "inspectoria"],
     items: [
-      { to: "/inspectoria", label: "Panel general", roles: ["admin", "direccion", "inspectoria"] },
-      {
-        to: "/inspectoria/atrasos",
-        label: "Atrasos y retiros",
-        roles: ["admin", "direccion", "inspectoria"],
-      },
-      { to: "/inspectoria/convivencia", label: "Anotaciones y convivencia" },
+      { to: "/inspectoria", label: "Panel general" },
+      { to: "/inspectoria/atrasos", label: "Atrasos y retiros" },
     ],
+  },
+  {
+    // Módulo independiente de Inspectoría. El docente registra y consulta anotaciones de los
+    // alumnos de sus cursos (RLS C2, migración 06); gestión conserva sus permisos.
+    id: "convivencia",
+    label: "Convivencia",
+    icon: HeartHandshake,
+    to: "/convivencia",
+    description: "Anotaciones positivas, neutras y negativas",
+    group: "gestion",
+    roles: ["admin", "direccion", "inspectoria", "docente"],
   },
   {
     id: "mi-trabajo",

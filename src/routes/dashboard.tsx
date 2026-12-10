@@ -962,8 +962,8 @@ function Dashboard() {
                 {
                   icon: ShieldCheck,
                   label: "Convivencia",
-                  to: "/inspectoria/convivencia",
-                  modulo: "inspectoria",
+                  to: "/convivencia",
+                  modulo: "convivencia",
                 },
                 {
                   icon: GraduationCap,

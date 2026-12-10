@@ -1,8 +1,9 @@
-// Prueba: el docente ve «Anotaciones y convivencia» (/inspectoria/convivencia) y nada más de
-// Inspectoría; inspectoría, dirección y admin conservan todo; familia, editor, viewer y UTP no
-// ganan acceso. Recorre las 512 combinaciones de roles.
+// Prueba: Convivencia es un módulo independiente (/convivencia). El docente ve «Anotaciones y
+// convivencia» y nada de Inspectoría; inspectoría, dirección y admin conservan todo; familia,
+// editor, viewer y UTP no ganan acceso. Recorre las 512 combinaciones de roles.
 // Uso: node pruebas/construir.mjs "$PWD" pruebas/anotaciones-docente.test.ts /tmp/anot.cjs && node /tmp/anot.cjs
-import { rutasVisibles, ubicacionActual } from "@/lib/navegacion";
+import { readFileSync } from "node:fs";
+import { navegacionVisible, rutaActiva, rutasVisibles, ubicacionActual } from "@/lib/navegacion";
 import { isPlatformOnly, type AppRole } from "@/lib/roles";
 
 const TODOS: AppRole[] = [
@@ -16,7 +17,7 @@ const TODOS: AppRole[] = [
   "editor",
   "viewer",
 ];
-const CONV = "/inspectoria/convivencia";
+const CONV = "/convivencia";
 const SOLO_INSPECTORIA = ["/inspectoria", "/inspectoria/atrasos"];
 const GESTION_INSPECTORIA: AppRole[] = ["admin", "direccion", "inspectoria"];
 
@@ -69,6 +70,39 @@ for (const [nombre, roles, conv, insp] of casos) {
   );
   if (!ok) fallos++;
 }
+
+// La ruta antigua ya no aparece en el menú (solo redirige)
+const antigua = TODOS.some((r) =>
+  rutasVisibles([r]).some((x) => x.to === "/inspectoria/convivencia"),
+);
+console.log(`${antigua ? "FAIL" : "PASS"} /inspectoria/convivencia no aparece en ningún menú`);
+if (antigua) fallos++;
+
+// Entradas independientes: Convivencia no cuelga de Inspectoría ni comparte prefijo de ruta
+const entradas = navegacionVisible(["admin"]).flatMap((g) => g.entradas);
+const insp = entradas.find((e) => e.id === "inspectoria");
+const conv = entradas.find((e) => e.id === "convivencia");
+const okIndep =
+  !!insp &&
+  !!conv &&
+  conv.modulo === "convivencia" &&
+  insp.modulo === "inspectoria" &&
+  conv.to === CONV &&
+  !conv.hijos &&
+  !(insp.hijos ?? []).some((h) => h.to === CONV) &&
+  !rutaActiva(CONV, "/inspectoria") &&
+  ubicacionActual("/inspectoria")?.pagina === "Panel general" &&
+  ubicacionActual(CONV)?.seccion === undefined;
+console.log(`${okIndep ? "PASS" : "FAIL"} Inspectoría y Convivencia son entradas independientes`);
+if (!okIndep) fallos++;
+
+// Redirección de la ruta antigua
+const red = readFileSync("src/routes/inspectoria.convivencia.tsx", "utf8");
+const okRed =
+  /redirect\(\{\s*to:\s*"\/convivencia"/.test(red) &&
+  /createFileRoute\("\/inspectoria\/convivencia"\)/.test(red);
+console.log(`${okRed ? "PASS" : "FAIL"} /inspectoria/convivencia redirige a /convivencia`);
+if (!okRed) fallos++;
 
 // Una sola entrada para la ruta (sin duplicados) y migas coherentes
 const docente = rutasVisibles(["docente"]).filter((r) => r.to === CONV);

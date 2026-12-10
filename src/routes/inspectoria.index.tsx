@@ -133,7 +133,7 @@ function InspectoriaPanel() {
       <div className="grid grid-cols-2 md:grid-cols-4 gap-3 mb-4">
         <QuickLink to="/asistencia" icon={ClipboardList} label="Asistencia diaria" tono="exito" />
         <QuickLink to="/inspectoria/atrasos" icon={Clock} label="Atrasos y retiros" tono="advertencia" />
-        <QuickLink to="/inspectoria/convivencia" icon={ShieldCheck} label="Convivencia" tono="peligro" />
+        <QuickLink to="/convivencia" icon={ShieldCheck} label="Convivencia" tono="peligro" />
         <QuickLink to="/estadisticas" icon={TrendingDown} label="Reportes" tono="info" />
       </div>
 
@@ -155,7 +155,7 @@ function InspectoriaPanel() {
             <StatCard icon={DoorOpen} label="Retiros" value={m.totalRetiros} to="/inspectoria/atrasos"
               description={`Retiros anticipados en ${days} días`} tono="info"
               interpretacion={!m.totalRetiros ? "Sin retiros en el período" : m.retirosFreqTotal ? `${m.retirosFreqTotal} estudiante(s) con 2 o más retiros` : "Ningún estudiante con 2 o más retiros"} />
-            <StatCard icon={FileWarning} label="Anotaciones negativas" value={m.anotsNeg} to="/inspectoria/convivencia"
+            <StatCard icon={FileWarning} label="Anotaciones negativas" value={m.anotsNeg} to="/convivencia"
               description={`Registradas en ${days} días`}
               tono={m.anotsNeg ? "advertencia" : "exito"}
               interpretacion={m.anotsNeg ? "Revisar en Convivencia" : "Sin anotaciones negativas"} />
