@@ -1595,15 +1595,23 @@ function FichaMatriculaAdminPage() {
                 <SeccionAcademica
                   colegioProcedencia={editBase.colegio_procedencia}
                   onChangeColegioProcedencia={(v) =>
-                    setEditBase({ ...editBase, colegio_procedencia: v })
+                    setEditBase((prev) => ({ ...prev, colegio_procedencia: v }))
                   }
                   repiteGrado={editBase.repite_grado}
-                  onChangeRepiteGrado={(v) => setEditBase({ ...editBase, repite_grado: v })}
+                  onChangeRepiteGrado={(v) =>
+                    setEditBase((prev) => ({ ...prev, repite_grado: v }))
+                  }
                   esPie={editBase.es_pie}
-                  onChangeEsPie={(v) => setEditBase({ ...editBase, es_pie: v })}
+                  onChangeEsPie={(v) =>
+                    setEditBase((prev) => ({
+                      ...prev,
+                      es_pie: v,
+                      diagnostico_pie: v ? prev.diagnostico_pie : "",
+                    }))
+                  }
                   diagnosticoPie={editBase.diagnostico_pie}
                   onChangeDiagnosticoPie={(v) =>
-                    setEditBase({ ...editBase, diagnostico_pie: v })
+                    setEditBase((prev) => ({ ...prev, diagnostico_pie: v }))
                   }
                   ficha={editFicha}
                   onChangeFicha={setEditFicha}

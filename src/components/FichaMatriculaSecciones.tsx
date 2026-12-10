@@ -43,6 +43,7 @@ export function PreguntaSiNoDetalle({
         <div className="inline-flex rounded-lg border border-border bg-surface p-0.5 shrink-0">
           <button
             type="button"
+            aria-pressed={valor}
             onClick={() => onChangeValor(true)}
             className={`px-3 py-1 rounded-md text-xs font-semibold transition-colors ${
               valor
@@ -54,13 +55,11 @@ export function PreguntaSiNoDetalle({
           </button>
           <button
             type="button"
-            onClick={() => {
-              onChangeValor(false);
-              onChangeDetalle("");
-            }}
+            aria-pressed={!valor}
+            onClick={() => onChangeValor(false)}
             className={`px-3 py-1 rounded-md text-xs font-semibold transition-colors ${
               !valor
-                ? "bg-surface-2 text-foreground font-bold"
+                ? "bg-primary text-primary-foreground shadow-sm"
                 : "text-muted-foreground hover:text-foreground"
             }`}
           >
@@ -148,7 +147,13 @@ export function SeccionSaludDetallada({ ficha, onChange }: SeccionSaludDetallada
       <PreguntaSiNoDetalle
         titulo="Alergias"
         valor={ficha.tiene_alergias}
-        onChangeValor={(v) => onChange({ ...ficha, tiene_alergias: v })}
+        onChangeValor={(v) =>
+          onChange({
+            ...ficha,
+            tiene_alergias: v,
+            detalle_alergias: v ? ficha.detalle_alergias : "",
+          })
+        }
         etiquetaDetalle="¿Cuál?"
         placeholderDetalle="Ej. Alergia a la penicilina, maní, polvo..."
         detalle={ficha.detalle_alergias}
@@ -158,7 +163,13 @@ export function SeccionSaludDetallada({ ficha, onChange }: SeccionSaludDetallada
       <PreguntaSiNoDetalle
         titulo="Toma algún medicamento"
         valor={ficha.toma_medicamento}
-        onChangeValor={(v) => onChange({ ...ficha, toma_medicamento: v })}
+        onChangeValor={(v) =>
+          onChange({
+            ...ficha,
+            toma_medicamento: v,
+            detalle_medicamento: v ? ficha.detalle_medicamento : "",
+          })
+        }
         etiquetaDetalle="¿Cuál?"
         placeholderDetalle="Ej. Inhalador salbutamol SOS, levotiroxina..."
         detalle={ficha.detalle_medicamento}
@@ -168,7 +179,13 @@ export function SeccionSaludDetallada({ ficha, onChange }: SeccionSaludDetallada
       <PreguntaSiNoDetalle
         titulo="Enfermedad crónica"
         valor={ficha.tiene_enfermedad_cronica}
-        onChangeValor={(v) => onChange({ ...ficha, tiene_enfermedad_cronica: v })}
+        onChangeValor={(v) =>
+          onChange({
+            ...ficha,
+            tiene_enfermedad_cronica: v,
+            detalle_enfermedad_cronica: v ? ficha.detalle_enfermedad_cronica : "",
+          })
+        }
         etiquetaDetalle="¿Cuál?"
         placeholderDetalle="Ej. Asma, diabetes, epilepsia..."
         detalle={ficha.detalle_enfermedad_cronica}
@@ -178,7 +195,13 @@ export function SeccionSaludDetallada({ ficha, onChange }: SeccionSaludDetallada
       <PreguntaSiNoDetalle
         titulo="Diagnóstico médico"
         valor={ficha.tiene_diagnostico_medico}
-        onChangeValor={(v) => onChange({ ...ficha, tiene_diagnostico_medico: v })}
+        onChangeValor={(v) =>
+          onChange({
+            ...ficha,
+            tiene_diagnostico_medico: v,
+            detalle_diagnostico_medico: v ? ficha.detalle_diagnostico_medico : "",
+          })
+        }
         etiquetaDetalle="¿Cuál?"
         placeholderDetalle="Indicar diagnóstico médico emitido por especialista..."
         detalle={ficha.detalle_diagnostico_medico}
@@ -188,7 +211,13 @@ export function SeccionSaludDetallada({ ficha, onChange }: SeccionSaludDetallada
       <PreguntaSiNoDetalle
         titulo="Impedimento para realizar Educación Física"
         valor={ficha.impedimento_ed_fisica}
-        onChangeValor={(v) => onChange({ ...ficha, impedimento_ed_fisica: v })}
+        onChangeValor={(v) =>
+          onChange({
+            ...ficha,
+            impedimento_ed_fisica: v,
+            motivo_impedimento_ed_fisica: v ? ficha.motivo_impedimento_ed_fisica : "",
+          })
+        }
         etiquetaDetalle="Motivo"
         placeholderDetalle="Indicar motivo o indicación médica..."
         detalle={ficha.motivo_impedimento_ed_fisica}
@@ -257,6 +286,7 @@ export function SeccionAcademica({
           <div className="inline-flex rounded-lg border border-border bg-surface p-0.5 shrink-0">
             <button
               type="button"
+              aria-pressed={ficha.es_estudiante_nuevo}
               onClick={() => onChangeFicha({ ...ficha, es_estudiante_nuevo: true })}
               className={`px-3 py-1 rounded-md text-xs font-semibold transition-colors ${
                 ficha.es_estudiante_nuevo
@@ -268,10 +298,11 @@ export function SeccionAcademica({
             </button>
             <button
               type="button"
+              aria-pressed={!ficha.es_estudiante_nuevo}
               onClick={() => onChangeFicha({ ...ficha, es_estudiante_nuevo: false })}
               className={`px-3 py-1 rounded-md text-xs font-semibold transition-colors ${
                 !ficha.es_estudiante_nuevo
-                  ? "bg-surface-2 text-foreground font-bold"
+                  ? "bg-primary text-primary-foreground shadow-sm"
                   : "text-muted-foreground hover:text-foreground"
               }`}
             >
@@ -297,10 +328,7 @@ export function SeccionAcademica({
       <PreguntaSiNoDetalle
         titulo="¿Requiere apoyo PIE? (Programa de Integración Escolar)"
         valor={esPie}
-        onChangeValor={(v) => {
-          onChangeEsPie(v);
-          if (!v) onChangeDiagnosticoPie("");
-        }}
+        onChangeValor={(v) => onChangeEsPie(v)}
         etiquetaDetalle="Diagnóstico"
         placeholderDetalle="Ej. TEA, TDAH, TEL, Dificultad Específica de Aprendizaje..."
         detalle={diagnosticoPie}
@@ -313,6 +341,7 @@ export function SeccionAcademica({
         <div className="inline-flex rounded-lg border border-border bg-surface p-0.5 shrink-0">
           <button
             type="button"
+            aria-pressed={ficha.entrega_carpeta_pie}
             onClick={() => onChangeFicha({ ...ficha, entrega_carpeta_pie: true })}
             className={`px-3 py-1 rounded-md text-xs font-semibold transition-colors ${
               ficha.entrega_carpeta_pie
@@ -324,10 +353,11 @@ export function SeccionAcademica({
           </button>
           <button
             type="button"
+            aria-pressed={!ficha.entrega_carpeta_pie}
             onClick={() => onChangeFicha({ ...ficha, entrega_carpeta_pie: false })}
             className={`px-3 py-1 rounded-md text-xs font-semibold transition-colors ${
               !ficha.entrega_carpeta_pie
-                ? "bg-surface-2 text-foreground font-bold"
+                ? "bg-primary text-primary-foreground shadow-sm"
                 : "text-muted-foreground hover:text-foreground"
             }`}
           >
@@ -371,7 +401,13 @@ export function SeccionSocioeconomica({
       <PreguntaSiNoDetalle
         titulo="¿Requiere movilización rural por subvención del Estado?"
         valor={ficha.requiere_movilizacion_rural}
-        onChangeValor={(v) => onChange({ ...ficha, requiere_movilizacion_rural: v })}
+        onChangeValor={(v) =>
+          onChange({
+            ...ficha,
+            requiere_movilizacion_rural: v,
+            sector_movilizacion_rural: v ? ficha.sector_movilizacion_rural : "",
+          })
+        }
         etiquetaDetalle="Sector"
         placeholderDetalle="Ej. Ruta Interlagos km 8, Sector El Bosque..."
         detalle={ficha.sector_movilizacion_rural}
@@ -381,7 +417,13 @@ export function SeccionSocioeconomica({
       <PreguntaSiNoDetalle
         titulo="¿Se reconoce con ascendencia indígena?"
         valor={ficha.ascendencia_indigena}
-        onChangeValor={(v) => onChange({ ...ficha, ascendencia_indigena: v })}
+        onChangeValor={(v) =>
+          onChange({
+            ...ficha,
+            ascendencia_indigena: v,
+            pueblo_indigena: v ? ficha.pueblo_indigena : "",
+          })
+        }
         etiquetaDetalle="¿Cuál pueblo originario?"
         placeholderDetalle="Ej. Mapuche, Huilliche, Aymara, Diaguita..."
         detalle={ficha.pueblo_indigena}
@@ -397,7 +439,13 @@ export function SeccionSocioeconomica({
       <PreguntaSiNoDetalle
         titulo="¿Existe un proceso judicial vigente vinculado directamente al estudiante?"
         valor={ficha.proceso_judicial_vigente}
-        onChangeValor={(v) => onChange({ ...ficha, proceso_judicial_vigente: v })}
+        onChangeValor={(v) =>
+          onChange({
+            ...ficha,
+            proceso_judicial_vigente: v,
+            detalle_proceso_judicial: v ? ficha.detalle_proceso_judicial : "",
+          })
+        }
         etiquetaDetalle="Detalle / Medida vigente (confidencial para Dirección)"
         placeholderDetalle="Ej. Medida de protección, cuidado personal, restricción de retiro..."
         detalle={ficha.detalle_proceso_judicial}

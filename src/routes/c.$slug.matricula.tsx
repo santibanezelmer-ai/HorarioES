@@ -1148,17 +1148,23 @@ function PublicMatriculaPortal() {
                       <SeccionAcademica
                         colegioProcedencia={formData.colegio_procedencia}
                         onChangeColegioProcedencia={(v) =>
-                          setFormData({ ...formData, colegio_procedencia: v })
+                          setFormData((prev) => ({ ...prev, colegio_procedencia: v }))
                         }
                         repiteGrado={formData.repite_grado}
                         onChangeRepiteGrado={(v) =>
-                          setFormData({ ...formData, repite_grado: v })
+                          setFormData((prev) => ({ ...prev, repite_grado: v }))
                         }
                         esPie={formData.es_pie}
-                        onChangeEsPie={(v) => setFormData({ ...formData, es_pie: v })}
+                        onChangeEsPie={(v) =>
+                          setFormData((prev) => ({
+                            ...prev,
+                            es_pie: v,
+                            diagnostico_pie: v ? prev.diagnostico_pie : "",
+                          }))
+                        }
                         diagnosticoPie={formData.diagnostico_pie}
                         onChangeDiagnosticoPie={(v) =>
-                          setFormData({ ...formData, diagnostico_pie: v })
+                          setFormData((prev) => ({ ...prev, diagnostico_pie: v }))
                         }
                         ficha={fichaExtendida}
                         onChangeFicha={setFichaExtendida}

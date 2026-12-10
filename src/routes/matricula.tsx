@@ -1417,15 +1417,23 @@ function MatriculaAdminPage() {
                 <SeccionAcademica
                   colegioProcedencia={nuevaForm.colegio_procedencia}
                   onChangeColegioProcedencia={(v) =>
-                    setNuevaForm({ ...nuevaForm, colegio_procedencia: v })
+                    setNuevaForm((prev) => ({ ...prev, colegio_procedencia: v }))
                   }
                   repiteGrado={nuevaForm.repite_grado}
-                  onChangeRepiteGrado={(v) => setNuevaForm({ ...nuevaForm, repite_grado: v })}
+                  onChangeRepiteGrado={(v) =>
+                    setNuevaForm((prev) => ({ ...prev, repite_grado: v }))
+                  }
                   esPie={nuevaForm.es_pie}
-                  onChangeEsPie={(v) => setNuevaForm({ ...nuevaForm, es_pie: v })}
+                  onChangeEsPie={(v) =>
+                    setNuevaForm((prev) => ({
+                      ...prev,
+                      es_pie: v,
+                      diagnostico_pie: v ? prev.diagnostico_pie : "",
+                    }))
+                  }
                   diagnosticoPie={nuevaForm.diagnostico_pie}
                   onChangeDiagnosticoPie={(v) =>
-                    setNuevaForm({ ...nuevaForm, diagnostico_pie: v })
+                    setNuevaForm((prev) => ({ ...prev, diagnostico_pie: v }))
                   }
                   ficha={nuevaFicha}
                   onChangeFicha={setNuevaFicha}
