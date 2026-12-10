@@ -1,7 +1,8 @@
 // Componentes reutilizables para todas las secciones de la Ficha Oficial de Matrícula
 // (Planilla Excel Admisión 2026), usados tanto en el portal público (/c/$slug/matricula)
 // como en el modal de matrícula presencial (/matricula).
-import { Plus, Trash2, Copy } from "lucide-react";
+import type { ReactNode } from "react";
+import { Plus, Trash2, Copy, Check, X, Info, Clock } from "lucide-react";
 import { formatRut, validateRut } from "@/lib/rut";
 import {
   OPCIONES_MODALIDAD_ALMUERZO,
@@ -17,6 +18,59 @@ import {
 const inputCls =
   "w-full bg-surface-2 border border-border rounded-xl px-3.5 py-2.5 text-xs text-foreground focus:outline-none focus:ring-1 focus:ring-primary";
 
+interface SelectorSiNoBotonesProps {
+  ariaLabel: string;
+  valor: boolean;
+  onChange: (v: boolean) => void;
+  labelSi?: string;
+  labelNo?: string;
+}
+
+export function SelectorSiNoBotones({
+  ariaLabel,
+  valor,
+  onChange,
+  labelSi = "Sí",
+  labelNo = "No",
+}: SelectorSiNoBotonesProps) {
+  return (
+    <div
+      role="radiogroup"
+      aria-label={ariaLabel}
+      className="inline-flex rounded-lg border border-border bg-surface p-0.5 shrink-0 gap-0.5"
+    >
+      <button
+        type="button"
+        role="radio"
+        aria-checked={valor}
+        onClick={() => onChange(true)}
+        className={`inline-flex items-center gap-1 px-3 py-1.5 rounded-md text-xs font-semibold transition-all cursor-pointer ${
+          valor
+            ? "bg-primary text-primary-foreground shadow-sm"
+            : "text-muted-foreground hover:text-foreground hover:bg-surface-2"
+        }`}
+      >
+        {valor && <Check className="w-3 h-3 shrink-0" />}
+        {labelSi}
+      </button>
+      <button
+        type="button"
+        role="radio"
+        aria-checked={!valor}
+        onClick={() => onChange(false)}
+        className={`inline-flex items-center gap-1 px-3 py-1.5 rounded-md text-xs font-semibold transition-all cursor-pointer ${
+          !valor
+            ? "bg-foreground text-background shadow-sm"
+            : "text-muted-foreground hover:text-foreground hover:bg-surface-2"
+        }`}
+      >
+        {!valor && <X className="w-3 h-3 shrink-0" />}
+        {labelNo}
+      </button>
+    </div>
+  );
+}
+
 interface PreguntaSiNoDetalleProps {
   titulo: string;
   valor: boolean;
@@ -25,6 +79,9 @@ interface PreguntaSiNoDetalleProps {
   placeholderDetalle: string;
   detalle: string;
   onChangeDetalle: (v: string) => void;
+  notaSi?: string;
+  notaNo?: string;
+  childrenSi?: ReactNode;
 }
 
 export function PreguntaSiNoDetalle({
@@ -35,52 +92,56 @@ export function PreguntaSiNoDetalle({
   placeholderDetalle,
   detalle,
   onChangeDetalle,
+  notaSi,
+  notaNo,
+  childrenSi,
 }: PreguntaSiNoDetalleProps) {
   return (
-    <div className="p-3.5 bg-surface-2/40 border border-border rounded-xl space-y-2.5">
+    <div
+      className={`p-3.5 border rounded-xl space-y-2.5 transition-colors ${
+        valor
+          ? "bg-primary/5 border-primary/30"
+          : "bg-surface-2/40 border-border"
+      }`}
+    >
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
         <span className="text-xs font-semibold text-foreground">{titulo}</span>
-        <div className="inline-flex rounded-lg border border-border bg-surface p-0.5 shrink-0">
-          <button
-            type="button"
-            aria-pressed={valor}
-            onClick={() => onChangeValor(true)}
-            className={`px-3 py-1 rounded-md text-xs font-semibold transition-colors ${
-              valor
-                ? "bg-primary text-primary-foreground shadow-sm"
-                : "text-muted-foreground hover:text-foreground"
-            }`}
-          >
-            Sí
-          </button>
-          <button
-            type="button"
-            aria-pressed={!valor}
-            onClick={() => onChangeValor(false)}
-            className={`px-3 py-1 rounded-md text-xs font-semibold transition-colors ${
-              !valor
-                ? "bg-primary text-primary-foreground shadow-sm"
-                : "text-muted-foreground hover:text-foreground"
-            }`}
-          >
-            No
-          </button>
-        </div>
+        <SelectorSiNoBotones
+          ariaLabel={titulo}
+          valor={valor}
+          onChange={onChangeValor}
+        />
       </div>
 
-      {valor && (
-        <div>
-          <label className="block text-[11px] font-semibold text-muted-foreground mb-1">
-            {etiquetaDetalle}
-          </label>
-          <input
-            type="text"
-            placeholder={placeholderDetalle}
-            value={detalle}
-            onChange={(e) => onChangeDetalle(e.target.value)}
-            className={inputCls}
-          />
+      {valor ? (
+        <div className="space-y-2.5 pt-1 border-t border-primary/15">
+          <div>
+            <label className="block text-[11px] font-semibold text-foreground mb-1">
+              {etiquetaDetalle}
+            </label>
+            <input
+              type="text"
+              placeholder={placeholderDetalle}
+              value={detalle}
+              onChange={(e) => onChangeDetalle(e.target.value)}
+              className={inputCls}
+            />
+          </div>
+          {notaSi && (
+            <p className="flex items-start gap-1.5 text-[11px] text-primary">
+              <Info className="w-3.5 h-3.5 shrink-0 mt-0.5" />
+              <span>{notaSi}</span>
+            </p>
+          )}
+          {childrenSi}
         </div>
+      ) : (
+        notaNo && (
+          <p className="text-[11px] text-muted-foreground flex items-center gap-1.5">
+            <span className="inline-block w-1.5 h-1.5 rounded-full bg-muted-foreground/60 shrink-0" />
+            <span>{notaNo}</span>
+          </p>
+        )
       )}
     </div>
   );
@@ -90,33 +151,90 @@ interface SelectorSiNoTramiteProps {
   titulo: string;
   valor: EstadoTramite;
   onChange: (v: EstadoTramite) => void;
+  notaSi?: string;
+  notaNo?: string;
+  notaEnTramite?: string;
 }
 
-export function SelectorSiNoTramite({ titulo, valor, onChange }: SelectorSiNoTramiteProps) {
+export function SelectorSiNoTramite({
+  titulo,
+  valor,
+  onChange,
+  notaSi,
+  notaNo,
+  notaEnTramite,
+}: SelectorSiNoTramiteProps) {
   const opciones: Array<{ id: EstadoTramite; label: string }> = [
     { id: "si", label: "Sí" },
     { id: "no", label: "No" },
     { id: "en_tramite", label: "En trámite" },
   ];
+
+  const notaActual =
+    valor === "si" ? notaSi : valor === "en_tramite" ? notaEnTramite : notaNo;
+
   return (
-    <div className="p-3.5 bg-surface-2/40 border border-border rounded-xl flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-      <span className="text-xs font-semibold text-foreground">{titulo}</span>
-      <div className="inline-flex rounded-lg border border-border bg-surface p-0.5 shrink-0">
-        {opciones.map((op) => (
-          <button
-            key={op.id}
-            type="button"
-            onClick={() => onChange(op.id)}
-            className={`px-3 py-1 rounded-md text-xs font-semibold transition-colors ${
-              valor === op.id
+    <div
+      className={`p-3.5 border rounded-xl space-y-2 transition-colors ${
+        valor === "si"
+          ? "bg-primary/5 border-primary/30"
+          : valor === "en_tramite"
+          ? "bg-warning/5 border-warning/30"
+          : "bg-surface-2/40 border-border"
+      }`}
+    >
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+        <span className="text-xs font-semibold text-foreground">{titulo}</span>
+        <div
+          role="radiogroup"
+          aria-label={titulo}
+          className="inline-flex rounded-lg border border-border bg-surface p-0.5 shrink-0 gap-0.5"
+        >
+          {opciones.map((op) => {
+            const activo = valor === op.id;
+            const clsActivo =
+              op.id === "si"
                 ? "bg-primary text-primary-foreground shadow-sm"
-                : "text-muted-foreground hover:text-foreground"
-            }`}
-          >
-            {op.label}
-          </button>
-        ))}
+                : op.id === "en_tramite"
+                ? "bg-warning text-warning-foreground shadow-sm"
+                : "bg-foreground text-background shadow-sm";
+            return (
+              <button
+                key={op.id}
+                type="button"
+                role="radio"
+                aria-checked={activo}
+                onClick={() => onChange(op.id)}
+                className={`inline-flex items-center gap-1 px-3 py-1.5 rounded-md text-xs font-semibold transition-all cursor-pointer ${
+                  activo
+                    ? clsActivo
+                    : "text-muted-foreground hover:text-foreground hover:bg-surface-2"
+                }`}
+              >
+                {activo && op.id === "si" && <Check className="w-3 h-3 shrink-0" />}
+                {activo && op.id === "no" && <X className="w-3 h-3 shrink-0" />}
+                {activo && op.id === "en_tramite" && <Clock className="w-3 h-3 shrink-0" />}
+                {op.label}
+              </button>
+            );
+          })}
+        </div>
       </div>
+
+      {notaActual && (
+        <p
+          className={`text-[11px] flex items-start gap-1.5 ${
+            valor === "si"
+              ? "text-primary"
+              : valor === "en_tramite"
+              ? "text-warning"
+              : "text-muted-foreground"
+          }`}
+        >
+          <Info className="w-3.5 h-3.5 shrink-0 mt-0.5" />
+          <span>{notaActual}</span>
+        </p>
+      )}
     </div>
   );
 }
@@ -158,6 +276,8 @@ export function SeccionSaludDetallada({ ficha, onChange }: SeccionSaludDetallada
         placeholderDetalle="Ej. Alergia a la penicilina, maní, polvo..."
         detalle={ficha.detalle_alergias}
         onChangeDetalle={(v) => onChange({ ...ficha, detalle_alergias: v })}
+        notaSi="Indica el tipo de alergia y medidas de resguardo; entrega certificado médico en Secretaría si requiere protocolo especial."
+        notaNo="Registrado: el estudiante no presenta alergias declaradas."
       />
 
       <PreguntaSiNoDetalle
@@ -174,6 +294,8 @@ export function SeccionSaludDetallada({ ficha, onChange }: SeccionSaludDetallada
         placeholderDetalle="Ej. Inhalador salbutamol SOS, levotiroxina..."
         detalle={ficha.detalle_medicamento}
         onChangeDetalle={(v) => onChange({ ...ficha, detalle_medicamento: v })}
+        notaSi="Especifica medicamento y dosis. Si requiere administración durante la jornada escolar, presentar receta médica vigente."
+        notaNo="Registrado: el estudiante no toma medicamentos de forma habitual."
       />
 
       <PreguntaSiNoDetalle
@@ -190,6 +312,8 @@ export function SeccionSaludDetallada({ ficha, onChange }: SeccionSaludDetallada
         placeholderDetalle="Ej. Asma, diabetes, epilepsia..."
         detalle={ficha.detalle_enfermedad_cronica}
         onChangeDetalle={(v) => onChange({ ...ficha, detalle_enfermedad_cronica: v })}
+        notaSi="Recuerda adjuntar o presentar en Secretaría el informe médico con las indicaciones de cuidado."
+        notaNo="Registrado: sin enfermedades crónicas declaradas."
       />
 
       <PreguntaSiNoDetalle
@@ -206,6 +330,8 @@ export function SeccionSaludDetallada({ ficha, onChange }: SeccionSaludDetallada
         placeholderDetalle="Indicar diagnóstico médico emitido por especialista..."
         detalle={ficha.detalle_diagnostico_medico}
         onChangeDetalle={(v) => onChange({ ...ficha, detalle_diagnostico_medico: v })}
+        notaSi="Puedes adjuntar el informe del especialista en la sección de documentos o entregarlo en Secretaría."
+        notaNo="Registrado: sin diagnóstico médico específico informado."
       />
 
       <PreguntaSiNoDetalle
@@ -222,6 +348,8 @@ export function SeccionSaludDetallada({ ficha, onChange }: SeccionSaludDetallada
         placeholderDetalle="Indicar motivo o indicación médica..."
         detalle={ficha.motivo_impedimento_ed_fisica}
         onChangeDetalle={(v) => onChange({ ...ficha, motivo_impedimento_ed_fisica: v })}
+        notaSi="Para eximición o adecuación de Educación Física deberá presentarse certificado médico actualizado."
+        notaNo="Registrado: el estudiante está apto para realizar Educación Física."
       />
     </div>
   );
@@ -254,60 +382,75 @@ export function SeccionAcademica({
 }: SeccionAcademicaProps) {
   return (
     <div className="space-y-3.5">
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-        <div className="sm:col-span-2">
-          <label className="block text-xs font-semibold text-foreground mb-1.5">
-            Establecimiento de procedencia
-          </label>
-          <input
-            type="text"
-            placeholder="Ej. Escuela anterior (o indicar continuidad en el establecimiento)"
-            value={colegioProcedencia}
-            onChange={(e) => onChangeColegioProcedencia(e.target.value)}
-            className={inputCls}
-          />
-        </div>
-
-        <div>
-          <label className="block text-xs font-semibold text-foreground mb-1.5">
-            Año de ingreso
-          </label>
-          <input
-            type="text"
-            placeholder="Ej. 2026"
-            value={ficha.anio_ingreso}
-            onChange={(e) => onChangeFicha({ ...ficha, anio_ingreso: e.target.value })}
-            className={`${inputCls} font-mono`}
-          />
-        </div>
-
-        <div className="p-3 bg-surface-2/40 border border-border rounded-xl flex items-center justify-between gap-2">
+      {/* Estudiante nuevo/a con proceso adjunto */}
+      <div
+        className={`p-3.5 border rounded-xl space-y-3 transition-colors ${
+          ficha.es_estudiante_nuevo
+            ? "bg-primary/5 border-primary/30"
+            : "bg-surface-2/40 border-border"
+        }`}
+      >
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
           <span className="text-xs font-semibold text-foreground">Estudiante nuevo/a</span>
-          <div className="inline-flex rounded-lg border border-border bg-surface p-0.5 shrink-0">
-            <button
-              type="button"
-              aria-pressed={ficha.es_estudiante_nuevo}
-              onClick={() => onChangeFicha({ ...ficha, es_estudiante_nuevo: true })}
-              className={`px-3 py-1 rounded-md text-xs font-semibold transition-colors ${
+          <SelectorSiNoBotones
+            ariaLabel="Estudiante nuevo/a"
+            valor={ficha.es_estudiante_nuevo}
+            onChange={(v) =>
+              onChangeFicha({
+                ...ficha,
+                es_estudiante_nuevo: v,
+                anio_ingreso: v
+                  ? ficha.anio_ingreso || String(new Date().getFullYear())
+                  : ficha.anio_ingreso,
+              })
+            }
+          />
+        </div>
+
+        <p
+          className={`text-[11px] flex items-start gap-1.5 ${
+            ficha.es_estudiante_nuevo ? "text-primary" : "text-muted-foreground"
+          }`}
+        >
+          <Info className="w-3.5 h-3.5 shrink-0 mt-0.5" />
+          <span>
+            {ficha.es_estudiante_nuevo
+              ? "Ingreso nuevo / proceso SAE: registra el establecimiento de procedencia y adjunta el certificado anual de notas o estudios."
+              : "Estudiante de continuidad en el establecimiento: indica el año en que ingresó originalmente (no requiere certificado de traslado)."}
+          </span>
+        </p>
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1 border-t border-border/60">
+          <div className="sm:col-span-2">
+            <label className="block text-[11px] font-semibold text-foreground mb-1">
+              {ficha.es_estudiante_nuevo
+                ? "Establecimiento de procedencia *"
+                : "Establecimiento de procedencia (Opcional — Continuidad)"}
+            </label>
+            <input
+              type="text"
+              placeholder={
                 ficha.es_estudiante_nuevo
-                  ? "bg-primary text-primary-foreground shadow-sm"
-                  : "text-muted-foreground hover:text-foreground"
-              }`}
-            >
-              Sí
-            </button>
-            <button
-              type="button"
-              aria-pressed={!ficha.es_estudiante_nuevo}
-              onClick={() => onChangeFicha({ ...ficha, es_estudiante_nuevo: false })}
-              className={`px-3 py-1 rounded-md text-xs font-semibold transition-colors ${
-                !ficha.es_estudiante_nuevo
-                  ? "bg-primary text-primary-foreground shadow-sm"
-                  : "text-muted-foreground hover:text-foreground"
-              }`}
-            >
-              No
-            </button>
+                  ? "Ej. Escuela / Colegio del cual proviene el estudiante"
+                  : "Ej. Continuidad en el establecimiento (dejar vacío si siempre ha asistido aquí)"
+              }
+              value={colegioProcedencia}
+              onChange={(e) => onChangeColegioProcedencia(e.target.value)}
+              className={inputCls}
+            />
+          </div>
+
+          <div>
+            <label className="block text-[11px] font-semibold text-foreground mb-1">
+              Año de ingreso al establecimiento
+            </label>
+            <input
+              type="text"
+              placeholder={ficha.es_estudiante_nuevo ? "Ej. 2026" : "Ej. 2023"}
+              value={ficha.anio_ingreso}
+              onChange={(e) => onChangeFicha({ ...ficha, anio_ingreso: e.target.value })}
+              className={`${inputCls} font-mono`}
+            />
           </div>
         </div>
       </div>
@@ -317,59 +460,83 @@ export function SeccionAcademica({
         valor={repiteGrado}
         onChangeValor={(v) => {
           onChangeRepiteGrado(v);
-          if (!v) onChangeFicha({ ...ficha, curso_repetido: "" });
+          if (!v && ficha.curso_repetido) {
+            onChangeFicha({ ...ficha, curso_repetido: "" });
+          }
         }}
         etiquetaDetalle="¿Cuál?"
         placeholderDetalle="Ej. 3° Básico"
         detalle={ficha.curso_repetido}
         onChangeDetalle={(v) => onChangeFicha({ ...ficha, curso_repetido: v })}
+        notaSi="Indica el curso o nivel repetido para el historial académico de UTP."
+        notaNo="Registrado: el estudiante no ha repetido de curso."
       />
 
       <PreguntaSiNoDetalle
         titulo="¿Requiere apoyo PIE? (Programa de Integración Escolar)"
         valor={esPie}
-        onChangeValor={(v) => onChangeEsPie(v)}
+        onChangeValor={(v) => {
+          onChangeEsPie(v);
+          if (!v && ficha.entrega_carpeta_pie) {
+            onChangeFicha({ ...ficha, entrega_carpeta_pie: false });
+          }
+        }}
         etiquetaDetalle="Diagnóstico"
         placeholderDetalle="Ej. TEA, TDAH, TEL, Dificultad Específica de Aprendizaje..."
         detalle={diagnosticoPie}
         onChangeDetalle={onChangeDiagnosticoPie}
+        notaSi="Se registrará el antecedente para Coordinación PIE. Confirma abajo si entrega la carpeta PIE o adjunta el informe."
+        notaNo="Registrado: el estudiante no requiere apoyo del Programa de Integración Escolar (PIE)."
       />
 
-      {/* Entrega Carpeta PIE (siempre visible, igual que la fila 42 del Excel) */}
-      <div className="p-3.5 bg-surface-2/40 border border-border rounded-xl flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-        <span className="text-xs font-semibold text-foreground">Entrega carpeta PIE</span>
-        <div className="inline-flex rounded-lg border border-border bg-surface p-0.5 shrink-0">
-          <button
-            type="button"
-            aria-pressed={ficha.entrega_carpeta_pie}
-            onClick={() => onChangeFicha({ ...ficha, entrega_carpeta_pie: true })}
-            className={`px-3 py-1 rounded-md text-xs font-semibold transition-colors ${
-              ficha.entrega_carpeta_pie
-                ? "bg-primary text-primary-foreground shadow-sm"
-                : "text-muted-foreground hover:text-foreground"
-            }`}
-          >
-            Sí
-          </button>
-          <button
-            type="button"
-            aria-pressed={!ficha.entrega_carpeta_pie}
-            onClick={() => onChangeFicha({ ...ficha, entrega_carpeta_pie: false })}
-            className={`px-3 py-1 rounded-md text-xs font-semibold transition-colors ${
-              !ficha.entrega_carpeta_pie
-                ? "bg-primary text-primary-foreground shadow-sm"
-                : "text-muted-foreground hover:text-foreground"
-            }`}
-          >
-            No
-          </button>
+      {/* Entrega Carpeta PIE (siempre visible, igual que la fila 42 del Excel, con proceso adjunto) */}
+      <div
+        className={`p-3.5 border rounded-xl space-y-2 transition-colors ${
+          ficha.entrega_carpeta_pie
+            ? "bg-primary/5 border-primary/30"
+            : "bg-surface-2/40 border-border"
+        }`}
+      >
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+          <span className="text-xs font-semibold text-foreground">Entrega carpeta PIE</span>
+          <SelectorSiNoBotones
+            ariaLabel="Entrega carpeta PIE"
+            valor={ficha.entrega_carpeta_pie}
+            onChange={(v) => {
+              onChangeFicha({ ...ficha, entrega_carpeta_pie: v });
+              if (v && !esPie) {
+                onChangeEsPie(true);
+              }
+            }}
+          />
         </div>
+        <p
+          className={`text-[11px] flex items-start gap-1.5 ${
+            ficha.entrega_carpeta_pie
+              ? "text-primary"
+              : esPie
+              ? "text-warning"
+              : "text-muted-foreground"
+          }`}
+        >
+          <Info className="w-3.5 h-3.5 shrink-0 mt-0.5" />
+          <span>
+            {ficha.entrega_carpeta_pie
+              ? "Carpeta PIE registrada como entregada para evaluación/seguimiento del equipo PIE."
+              : esPie
+              ? "Pendiente: recuerda entregar la carpeta PIE en Secretaría o Coordinación PIE."
+              : "Sin entrega de carpeta PIE."}
+          </span>
+        </p>
       </div>
 
       <SelectorSiNoTramite
         titulo="Tiene credencial de discapacidad"
         valor={ficha.credencial_discapacidad}
         onChange={(v) => onChangeFicha({ ...ficha, credencial_discapacidad: v })}
+        notaSi="Cuenta con credencial de discapacidad vigente (presentar copia en Secretaría o Coordinación PIE)."
+        notaEnTramite="Credencial en trámite: actualizar en Secretaría cuando reciba la resolución COMPIN."
+        notaNo="Registrado: no cuenta con credencial de discapacidad."
       />
     </div>
   );
@@ -412,6 +579,8 @@ export function SeccionSocioeconomica({
         placeholderDetalle="Ej. Ruta Interlagos km 8, Sector El Bosque..."
         detalle={ficha.sector_movilizacion_rural}
         onChangeDetalle={(v) => onChange({ ...ficha, sector_movilizacion_rural: v })}
+        notaSi="Indica el sector o paradero para incorporar al estudiante en la nómina de transporte escolar rural."
+        notaNo="Registrado: no requiere movilización rural por subvención del Estado."
       />
 
       <PreguntaSiNoDetalle
@@ -422,18 +591,30 @@ export function SeccionSocioeconomica({
             ...ficha,
             ascendencia_indigena: v,
             pueblo_indigena: v ? ficha.pueblo_indigena : "",
+            certificado_calidad_indigena: v ? ficha.certificado_calidad_indigena : "no",
           })
         }
         etiquetaDetalle="¿Cuál pueblo originario?"
         placeholderDetalle="Ej. Mapuche, Huilliche, Aymara, Diaguita..."
         detalle={ficha.pueblo_indigena}
         onChangeDetalle={(v) => onChange({ ...ficha, pueblo_indigena: v })}
+        notaSi="Especifica el pueblo originario e indica abajo el estado del certificado de calidad indígena."
+        notaNo="Registrado: no declara ascendencia indígena."
       />
 
       <SelectorSiNoTramite
         titulo="¿Tiene certificado de calidad indígena?"
         valor={ficha.certificado_calidad_indigena}
-        onChange={(v) => onChange({ ...ficha, certificado_calidad_indigena: v })}
+        onChange={(v) =>
+          onChange({
+            ...ficha,
+            certificado_calidad_indigena: v,
+            ascendencia_indigena: v !== "no" ? true : ficha.ascendencia_indigena,
+          })
+        }
+        notaSi="Cuenta con certificado CONADI vigente (presentar copia en Secretaría si se solicita para beneficios)."
+        notaEnTramite="Certificado de calidad indígena en trámite ante CONADI."
+        notaNo="Registrado: sin certificado de calidad indígena."
       />
 
       <PreguntaSiNoDetalle
@@ -450,6 +631,8 @@ export function SeccionSocioeconomica({
         placeholderDetalle="Ej. Medida de protección, cuidado personal, restricción de retiro..."
         detalle={ficha.detalle_proceso_judicial}
         onChangeDetalle={(v) => onChange({ ...ficha, detalle_proceso_judicial: v })}
+        notaSi="Registro confidencial: recuerda entregar copia de la resolución judicial vigente directamente en Dirección."
+        notaNo="Registrado: no existen procesos o medidas judiciales vigentes vinculados al estudiante."
       />
 
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
@@ -573,22 +756,35 @@ export function SeccionSocioeconomica({
         )}
       </div>
 
-      <label className="flex items-center gap-3 p-3 bg-surface-2/40 border border-border rounded-xl cursor-pointer">
-        <input
-          type="checkbox"
-          checked={prioritario}
-          onChange={(e) => onChangePrioritario(e.target.checked)}
-          className="rounded border-border text-primary focus:ring-primary w-4 h-4"
-        />
-        <div>
-          <span className="text-xs font-semibold text-foreground block">
+      {/* Estudiante Prioritario / Preferente (Ley SEP) como selector Sí / No */}
+      <div
+        className={`p-3.5 border rounded-xl space-y-2 transition-colors ${
+          prioritario ? "bg-primary/5 border-primary/30" : "bg-surface-2/40 border-border"
+        }`}
+      >
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+          <span className="text-xs font-semibold text-foreground">
             Estudiante Prioritario / Preferente (Ley SEP)
           </span>
-          <span className="text-[11px] text-muted-foreground">
-            Marcar si cuenta con certificado de alumno prioritario o preferente MINEDUC.
-          </span>
+          <SelectorSiNoBotones
+            ariaLabel="Estudiante Prioritario / Preferente (Ley SEP)"
+            valor={prioritario}
+            onChange={onChangePrioritario}
+          />
         </div>
-      </label>
+        <p
+          className={`text-[11px] flex items-start gap-1.5 ${
+            prioritario ? "text-primary" : "text-muted-foreground"
+          }`}
+        >
+          <Info className="w-3.5 h-3.5 shrink-0 mt-0.5" />
+          <span>
+            {prioritario
+              ? "Registrado como beneficiario Ley SEP (presentar certificado de alumno prioritario/preferente MINEDUC si se solicita)."
+              : "Registrado sin categoría prioritario/preferente SEP declarada."}
+          </span>
+        </p>
+      </div>
     </div>
   );
 }
@@ -844,26 +1040,44 @@ export function SeccionAutorizaciones({
       | "autoriza_vacunacion_cesfam"
       | "autoriza_evaluacion_especialista";
     texto: string;
+    notaSi: string;
+    notaNo: string;
   }> = [
     {
       key: "autoriza_fotos_videos",
       texto:
         "Acepto y autorizo que se tomen fotografías y videos con fines pedagógicos, artísticos y/o culturales.",
+      notaSi:
+        "Autorizado: se permite registro fotográfico y audiovisual con fines institucionales y pedagógicos.",
+      notaNo:
+        "No autorizado: el establecimiento resguardará que no se publique la imagen del estudiante.",
     },
     {
       key: "autoriza_salidas_pedagogicas",
       texto:
         "Autorizo que mi pupilo/a participe en salidas pedagógicas dentro de la comuna, con fines pedagógicos.",
+      notaSi:
+        "Autorizado: el estudiante podrá participar en salidas pedagógicas dentro de la comuna.",
+      notaNo:
+        "No autorizado: requerirá autorización expresa previa por cada salida o permanecerá en el establecimiento.",
     },
     {
       key: "autoriza_vacunacion_cesfam",
       texto:
         "Autorizo que mi pupilo/a participe en los procesos de vacunación obligatorios realizados por el CESFAM comunal.",
+      notaSi:
+        "Autorizado: el estudiante participará en los operativos de vacunación escolar del CESFAM.",
+      notaNo:
+        "No autorizado: el apoderado deberá informar el rechazo formal según protocolo del CESFAM.",
     },
     {
       key: "autoriza_evaluacion_especialista",
       texto:
         "Autorizo que un especialista (fonoaudiólogo/a, psicólogo/a, educador/a diferencial) aplique alguna evaluación necesaria.",
+      notaSi:
+        "Autorizado: especialistas del establecimiento podrán aplicar evaluaciones de apoyo cuando se requiera.",
+      notaNo:
+        "No autorizado: toda evaluación especializada requerirá consentimiento escrito previo del apoderado.",
     },
   ];
 
@@ -873,34 +1087,46 @@ export function SeccionAutorizaciones({
         Autorizaciones del Apoderado
       </h4>
 
-      <div className="space-y-2">
-        {items.map((item) => (
-          <label
-            key={item.key}
-            className="flex items-start gap-3 p-3 bg-surface-2/40 border border-border rounded-xl cursor-pointer hover:bg-surface-2/70 transition-colors"
-          >
-            <input
-              type="checkbox"
-              checked={ficha[item.key]}
-              onChange={(e) => onChange({ ...ficha, [item.key]: e.target.checked })}
-              className="rounded border-border text-primary focus:ring-primary w-4 h-4 mt-0.5 shrink-0"
-            />
-            <span className="text-xs text-foreground leading-relaxed">{item.texto}</span>
-          </label>
-        ))}
+      <div className="space-y-2.5">
+        {items.map((item) => {
+          const autorizado = ficha[item.key];
+          return (
+            <div
+              key={item.key}
+              className={`p-3.5 border rounded-xl space-y-2 transition-colors ${
+                autorizado
+                  ? "bg-primary/5 border-primary/30"
+                  : "bg-surface-2/40 border-border"
+              }`}
+            >
+              <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
+                <span className="text-xs font-medium text-foreground leading-relaxed">
+                  {item.texto}
+                </span>
+                <SelectorSiNoBotones
+                  ariaLabel={item.texto}
+                  valor={autorizado}
+                  onChange={(v) => onChange({ ...ficha, [item.key]: v })}
+                  labelSi="Sí, autorizo"
+                  labelNo="No autorizo"
+                />
+              </div>
+              <p
+                className={`text-[11px] flex items-start gap-1.5 ${
+                  autorizado ? "text-primary" : "text-muted-foreground"
+                }`}
+              >
+                <Info className="w-3.5 h-3.5 shrink-0 mt-0.5" />
+                <span>{autorizado ? item.notaSi : item.notaNo}</span>
+              </p>
+            </div>
+          );
+        })}
       </div>
 
       {/* Declaración PEI / RICE / SAE */}
       <div className="p-4 bg-primary/5 border border-primary/25 rounded-xl space-y-3">
-        <label className="flex items-start gap-3 cursor-pointer">
-          <input
-            type="checkbox"
-            checked={ficha.declara_adhesion_pei_rice_sae}
-            onChange={(e) =>
-              onChange({ ...ficha, declara_adhesion_pei_rice_sae: e.target.checked })
-            }
-            className="rounded border-primary text-primary focus:ring-primary w-4 h-4 mt-0.5 shrink-0"
-          />
+        <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
           <span className="text-xs text-foreground leading-relaxed font-medium">
             Declaro recibir, conocer y adherirme al Proyecto Educativo Institucional (PEI),
             Reglamento Interno de Convivencia Escolar (RICE), y el proceso de postulación como
@@ -908,7 +1134,26 @@ export function SeccionAutorizaciones({
             {nombreColegio ? ` (${nombreColegio})` : ""}, como es el caso del Sistema de Admisión
             Escolar (SAE). *
           </span>
-        </label>
+          <SelectorSiNoBotones
+            ariaLabel="Declaración de adhesión al PEI, RICE y SAE"
+            valor={ficha.declara_adhesion_pei_rice_sae}
+            onChange={(v) => onChange({ ...ficha, declara_adhesion_pei_rice_sae: v })}
+            labelSi="Sí, declaro"
+            labelNo="No"
+          />
+        </div>
+        <p
+          className={`text-[11px] flex items-start gap-1.5 ${
+            ficha.declara_adhesion_pei_rice_sae ? "text-primary" : "text-warning"
+          }`}
+        >
+          <Info className="w-3.5 h-3.5 shrink-0 mt-0.5" />
+          <span>
+            {ficha.declara_adhesion_pei_rice_sae
+              ? "Declaración aceptada: adhesión registrada al PEI, RICE y normativa SAE."
+              : "Pendiente: debes seleccionar «Sí, declaro» para formalizar la matrícula."}
+          </span>
+        </p>
 
         <div>
           <label className="block text-[11px] font-semibold text-foreground mb-1">

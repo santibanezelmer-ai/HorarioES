@@ -1453,7 +1453,7 @@ function MatriculaAdminPage() {
                   onChange={setNuevaFicha}
                   prioritario={nuevaForm.prioritario_preferente}
                   onChangePrioritario={(v) =>
-                    setNuevaForm({ ...nuevaForm, prioritario_preferente: v })
+                    setNuevaForm((prev) => ({ ...prev, prioritario_preferente: v }))
                   }
                 />
               </div>

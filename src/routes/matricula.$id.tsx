@@ -1190,7 +1190,7 @@ function FichaMatriculaAdminPage() {
                         : "bg-muted text-muted-foreground"
                     }`}
                   >
-                    {a.ok ? "Autorizado ✓" : "No"}
+                    {a.ok ? "Sí · Autorizado ✓" : "No autorizado"}
                   </span>
                 </div>
               ))}
@@ -1628,7 +1628,7 @@ function FichaMatriculaAdminPage() {
                   onChange={setEditFicha}
                   prioritario={editBase.prioritario_preferente}
                   onChangePrioritario={(v) =>
-                    setEditBase({ ...editBase, prioritario_preferente: v })
+                    setEditBase((prev) => ({ ...prev, prioritario_preferente: v }))
                   }
                 />
               </div>

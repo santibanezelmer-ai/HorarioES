@@ -1213,7 +1213,7 @@ function PublicMatriculaPortal() {
                         onChange={setFichaExtendida}
                         prioritario={formData.prioritario_preferente}
                         onChangePrioritario={(v) =>
-                          setFormData({ ...formData, prioritario_preferente: v })
+                          setFormData((prev) => ({ ...prev, prioritario_preferente: v }))
                         }
                       />
 
