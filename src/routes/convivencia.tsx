@@ -9,9 +9,13 @@ import { useMyDocente } from "@/lib/use-my-docente";
 import {
   alumnosSeleccionables,
   cursosAsignados,
+  cursosReemplazo,
   esSoloDocente,
+  fechaChile,
   puedeEliminarAnotaciones,
+  reemplazosVigentes,
   rolesEnColegio,
+  type FilaReemplazo,
   type FilaRol,
 } from "@/lib/convivencia-permisos";
 import { PageHeader } from "@/components/PageHeader";
@@ -39,6 +43,7 @@ interface Bloque {
   curso_id: string;
   docente_id: string | null;
   asistente_id: string | null;
+  asignatura_id: string | null;
 }
 interface Anotacion {
   id: string; alumno_id: string; curso_id: string | null; fecha: string;
@@ -104,26 +109,57 @@ function ConvivenciaPage() {
     },
   });
 
-  // Bloques de horario propios (titular o asistente): solo se necesitan para el docente.
-  const { data: bloques = [], isLoading: cargandoBloques } = useQuery({
-    queryKey: ["bloques-docente", colegioId, miDocente?.id],
+  // Reemplazos vigentes del docente (decisión D): toma temporalmente los cursos del titular.
+  // Fecha de Chile, igual que RLS; el período se vuelve a comprobar en reemplazosVigentes().
+  const hoy = fechaChile();
+  const { data: reemplazos = [], isLoading: cargandoReemplazos } = useQuery({
+    queryKey: ["reemplazos-docente", colegioId, miDocente?.id, hoy],
     enabled: !!colegioId && soloDocente && !!miDocente?.id,
     queryFn: async () => {
       const { data, error } = await supabase
-        .from("schedule_slots")
-        .select("curso_id, docente_id, asistente_id")
+        .from("reemplazantes")
+        .select("docente_id, titular_id, colegio_id, fecha_inicio, fecha_fin, asignaturas")
         .eq("colegio_id", colegioId!)
-        .or(`docente_id.eq.${miDocente!.id},asistente_id.eq.${miDocente!.id}`);
+        .eq("docente_id", miDocente!.id)
+        .lte("fecha_inicio", hoy)
+        .gte("fecha_fin", hoy);
+      if (error) throw error;
+      return (data ?? []) as FilaReemplazo[];
+    },
+  });
+  const vigentes = useMemo(
+    () => reemplazosVigentes(miDocente?.id, colegioId, reemplazos, hoy),
+    [miDocente?.id, colegioId, reemplazos, hoy],
+  );
+  const titulares = useMemo(
+    () => [...new Set(vigentes.map((r) => r.titular_id as string))].sort(),
+    [vigentes],
+  );
+
+  // Bloques de horario propios y, si hay reemplazo vigente, los del titular (titular o asistente).
+  // RLS solo entrega los del titular cuando el reemplazo es válido (c2_reemplazo_horario).
+  const { data: bloques = [], isLoading: cargandoBloques } = useQuery({
+    queryKey: ["bloques-docente", colegioId, miDocente?.id, titulares],
+    enabled: !!colegioId && soloDocente && !!miDocente?.id && !cargandoReemplazos,
+    queryFn: async () => {
+      const ids = [miDocente!.id, ...titulares].join(",");
+      const { data, error } = await supabase
+        .from("schedule_slots")
+        .select("curso_id, docente_id, asistente_id, asignatura_id")
+        .eq("colegio_id", colegioId!)
+        .or(`docente_id.in.(${ids}),asistente_id.in.(${ids})`);
       if (error) throw error;
       return data as Bloque[];
     },
   });
-  const misCursos = useMemo(
-    () => cursosAsignados(miDocente?.id, cursos, bloques),
-    [miDocente?.id, cursos, bloques],
-  );
+  const misCursos = useMemo(() => {
+    const propios = cursosAsignados(miDocente?.id, cursos, bloques);
+    for (const id of cursosReemplazo(vigentes, cursos, bloques)) propios.add(id);
+    return propios;
+  }, [miDocente?.id, cursos, bloques, vigentes]);
   const cargandoAsignacion =
-    soloDocente && (cargandoDocente || (!!miDocente?.id && cargandoBloques));
+    soloDocente &&
+    (cargandoDocente || (!!miDocente?.id && (cargandoReemplazos || cargandoBloques)));
   const cursosVisibles = useMemo(
     () => (soloDocente ? cursos.filter((c) => misCursos.has(c.id)) : cursos),
     [soloDocente, cursos, misCursos],
@@ -226,7 +262,7 @@ function ConvivenciaPage() {
           role="status"
           className="mb-4 rounded-2xl border border-border bg-surface p-4 text-sm text-muted-foreground"
         >
-          No tienes cursos asignados (profesor jefe o bloques de horario). Para registrar anotaciones,
+          No tienes cursos asignados (profesor jefe, bloques de horario o reemplazo vigente). Para registrar anotaciones,
           pide a dirección o UTP que te asignen en el horario o como profesor jefe.
         </div>
       )}

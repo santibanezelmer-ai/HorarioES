@@ -223,24 +223,40 @@ exige `can_edit` = superadmin, admin, editor o utp); la interfaz oculta el botó
 permite eliminar.
 
 **06-docente-anotaciones.sql** (requiere 01 y 04 aplicadas e intactas):
-- Esquema nuevo `c2_rls` sin USAGE para nadie salvo postgres, con 3 funciones SECURITY DEFINER,
+- Esquema nuevo `c2_rls` sin USAGE para nadie salvo postgres, con 6 funciones SECURITY DEFINER,
   STABLE, `search_path=''`, sin argumentos (se evalúan una vez por consulta):
-  `c2_colegios_docente_solo()`, `c2_mis_cursos_docente()`, `c2_mis_alumnos_docente()`.
+  `c2_colegios_docente_solo()`, `c2_mis_cursos_docente()`, `c2_mis_alumnos_docente()`,
+  `c2_slots_reemplazo()`, `c2_cursos_reemplazo()`, `c2_alumnos_reemplazo()`; y una auxiliar
+  IMMUTABLE sin EXECUTE para nadie, `c2_asignaturas_reemplazo(jsonb)`.
+- Reemplazos (decisión D), con las columnas reales de `public.reemplazantes`: cuentan solo si la
+  cuenta es solo docente en ese colegio, la fila es de su ficha (`docente_id`) y del mismo
+  `colegio_id`, tiene `titular_id` del mismo colegio y distinto de él, y la fecha de Chile está
+  entre `fecha_inicio` y `fecha_fin` (inclusive). `asignaturas` vacía (`[]`, `{}`) o nula = toda la
+  carga del titular (bloques como titular o asistente y su jefatura); lista de UUID = solo los
+  bloques de esas asignaturas (sin jefatura); cualquier otro formato = nada.
 - 4 políticas RESTRICTIVE en `public.anotaciones` para authenticated:
   `c2_docente_lectura` (SELECT), `c2_docente_alta` (INSERT: alumno propio, `curso_id` nulo o
   propio, `registrado_por` = la cuenta), `c2_docente_sin_modificacion` (UPDATE) y
   `c2_docente_sin_borrado` (DELETE). Fuera de los colegios donde la cuenta es solo docente no
   cambian nada.
+- 3 políticas PERMISSIVE de solo lectura para authenticated, que solo añaden filas del reemplazo
+  vigente (sin escritura): `c2_reemplazo_alumnos` (`public.alumnos`), `c2_reemplazo_cursos`
+  (`public.cursos`) y `c2_reemplazo_horario` (`public.schedule_slots`). Sin ellas el reemplazante
+  no ve los alumnos ni puede elegir el curso. No se modifican `members_select_*`.
 - No modifica ninguna política existente (verificado con la huella de todas), ni las 108 `c1_*`,
   ni las funciones de `c1_rls`, `private` o `public`. Guarda huellas en el comentario de
   `c2_rls.c2_colegios_docente_solo`.
 
-**07-rollback-docente-anotaciones.sql**: antes de cambiar nada exige que las 4 políticas `c2_*`
-coincidan con su huella y que ninguna otra política dependa de `c2_rls`; elimina las 4 políticas,
-las 3 funciones y el esquema, y verifica que todas las políticas queden idénticas a las previas
+**07-rollback-docente-anotaciones.sql**: antes de cambiar nada exige que las 7 políticas `c2_*`
+coincidan con su huella y que ninguna otra política dependa de `c2_rls`; elimina las 7 políticas,
+las 7 funciones y el esquema, y verifica que todas las políticas queden idénticas a las previas
 a 06. 05 y 02 se niegan a ejecutarse mientras 06 esté aplicada. Orden de reversión: **07 → 05 → 02**.
 
 ### Pruebas en la réplica (PG16, estado de producción: 01 + 04 y políticas reales de anotaciones)
+
+Reproducibles con `pruebas/sql/c2/correr.sh` (réplica local; ver `pruebas/sql/c2/LEEME.md`). Las
+funciones `public.*` y `private.*` de la réplica tienen el mismo cuerpo que producción (md5
+verificado con consultas de solo lectura).
 
 | Perfil (colegio activo) | Sin 06 (hoy) | Con 06 |
 |---|---|---|
@@ -251,6 +267,19 @@ a 06. 05 y 02 se niegan a ejecutarse mientras 06 esté aplicada. Orden de revers
 | Docente + inspectoría, inspectoría, dirección | Ve 6, anota, UPDATE 0, DELETE 0 | Sin cambios |
 | Admin, editor, UTP, superadmin | Ve 6, anota, UPDATE 6, DELETE 6 | Sin cambios |
 | Familia (viewer apoderado), viewer de personal | C1 | Sin cambios |
+
+Reemplazos (titular T: titular en X1 de Matemática, asistente en X2, jefe de X3; X4 ajeno; colegio B aparte):
+
+| Reemplazo del docente | Sin 06 (hoy) | Con 06 |
+|---|---|---|
+| Vigente (desde hoy), toda la carga | No ve alumnos, cursos ni bloques de T; anota a cualquiera | Ve X1, X2, X3 y sus alumnos; anota solo a ellos; UPDATE 0, DELETE 0 |
+| Vigente (hasta hoy), solo Matemática | Igual | Ve X1 y sus alumnos (sin jefatura) |
+| Vencido, futuro, de otro colegio, titular de otro colegio, sin titular, titular = él mismo, asignaturas no válidas | Igual | Ve 0, no anota |
+| Docente + inspectoría con reemplazo | Gestión | Sin cambios |
+
+Admin, dirección, inspectoría, UTP, editor, superadmin, familia y viewer: resultados idénticos sin y
+con 06. Las consultas reales de la pantalla Convivencia, ejecutadas como cada reemplazante,
+devuelven exactamente esos cursos y alumnos.
 
 También: 05 y 02 abortan con 06 aplicada; 06 repetida aborta; 07 aborta sin cambios si una
 política `c2_*` fue alterada o si otra política usa `c2_rls`; cadena 01 → 04 → 06 → 07 → 05 → 02
@@ -263,5 +292,5 @@ visibilidad de anotaciones del docente.
 2. **06 completo** → debe terminar con «C2 06: correcto…». Si aparece un error, no se aplicó nada.
 3. **03 completo** → comparar: solo cambia la visibilidad de anotaciones de cuentas solo docente.
 4. Desplegar la aplicación (módulo Convivencia en `/convivencia`) y probar con un docente con
-   cursos, con dirección y con admin.
+   cursos, con un reemplazante vigente, con dirección y con admin.
 5. Reversión: **07 completo** → «C2 07: correcto». Si también se revierte C1: 05 y luego 02.
