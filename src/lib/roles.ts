@@ -149,11 +149,17 @@ export const MODULES: ModuleDef[] = [
     to: "/inspectoria",
     description: "Asistencia, atrasos, retiros y convivencia",
     group: "gestion",
-    roles: ["admin", "direccion", "inspectoria"],
+    // El docente accede solo a Anotaciones y convivencia (registrar anotaciones a estudiantes de su
+    // colegio); el panel y atrasos/retiros siguen siendo exclusivos de inspectoría y dirección.
+    roles: ["admin", "direccion", "inspectoria", "docente"],
     items: [
-      { to: "/inspectoria", label: "Panel general" },
-      { to: "/inspectoria/atrasos", label: "Atrasos y retiros" },
-      { to: "/inspectoria/convivencia", label: "Convivencia" },
+      { to: "/inspectoria", label: "Panel general", roles: ["admin", "direccion", "inspectoria"] },
+      {
+        to: "/inspectoria/atrasos",
+        label: "Atrasos y retiros",
+        roles: ["admin", "direccion", "inspectoria"],
+      },
+      { to: "/inspectoria/convivencia", label: "Anotaciones y convivencia" },
     ],
   },
   {

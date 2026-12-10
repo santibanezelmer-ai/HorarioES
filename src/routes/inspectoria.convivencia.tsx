@@ -5,6 +5,7 @@ import { Plus, Trash2, MessageSquare, ThumbsUp, Minus, ThumbsDown } from "lucide
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/lib/auth-context";
+import { useUserRoles } from "@/lib/use-role";
 import { PageHeader } from "@/components/PageHeader";
 import { EmptyState } from "@/components/EmptyState";
 
@@ -16,7 +17,7 @@ import {
 } from "@/components/ui/alert-dialog";
 import { ordenarPorCursoYLista } from "@/lib/orden-alumnos";
 export const Route = createFileRoute("/inspectoria/convivencia")({
-  head: () => ({ meta: [{ title: "Convivencia — Inspectoría" }] }),
+  head: () => ({ meta: [{ title: "Anotaciones y convivencia" }] }),
   component: ConvivenciaPage,
 });
 
@@ -41,6 +42,12 @@ function ConvivenciaPage() {
   const [tipoFilter, setTipoFilter] = useState<string>("");
   const [cursoFilter, setCursoFilter] = useState<string>("");
   const [porEliminar, setPorEliminar] = useState<string | null>(null);
+  const { data: roles = [] } = useUserRoles();
+  // Eliminar anotaciones queda para inspectoría y dirección, como hasta ahora. El docente registra
+  // anotaciones pero no borra el registro histórico (solo cambia la interfaz; RLS no se modifica).
+  const puedeEliminar = roles.some((r) =>
+    ["superadmin", "admin", "direccion", "inspectoria"].includes(r),
+  );
 
   const { data: cursos = [] } = useQuery({
     queryKey: ["cursos-min", colegioId], enabled: !!colegioId,
@@ -170,14 +177,16 @@ function ConvivenciaPage() {
                     </div>
                     <p className="text-sm mt-1 text-foreground">{a.descripcion}</p>
                   </div>
-                  <button
-                    type="button"
-                    aria-label="Eliminar anotación"
-                    onClick={() => setPorEliminar(a.id)}
-                    className="shrink-0 rounded-lg p-1.5 text-muted-foreground transition hover:bg-destructive/10 hover:text-destructive"
-                  >
-                    <Trash2 className="w-4 h-4" />
-                  </button>
+                  {puedeEliminar && (
+                    <button
+                      type="button"
+                      aria-label="Eliminar anotación"
+                      onClick={() => setPorEliminar(a.id)}
+                      className="shrink-0 rounded-lg p-1.5 text-muted-foreground transition hover:bg-destructive/10 hover:text-destructive"
+                    >
+                      <Trash2 className="w-4 h-4" />
+                    </button>
+                  )}
                 </div>
               </div>
             );
