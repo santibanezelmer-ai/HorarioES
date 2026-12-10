@@ -146,7 +146,7 @@ export function SeccionSaludDetallada({ ficha, onChange }: SeccionSaludDetallada
       </div>
 
       <PreguntaSiNoDetalle
-        titulo="¿Presenta alergias?"
+        titulo="Alergias"
         valor={ficha.tiene_alergias}
         onChangeValor={(v) => onChange({ ...ficha, tiene_alergias: v })}
         etiquetaDetalle="¿Cuál?"
@@ -156,7 +156,7 @@ export function SeccionSaludDetallada({ ficha, onChange }: SeccionSaludDetallada
       />
 
       <PreguntaSiNoDetalle
-        titulo="¿Toma algún medicamento?"
+        titulo="Toma algún medicamento"
         valor={ficha.toma_medicamento}
         onChangeValor={(v) => onChange({ ...ficha, toma_medicamento: v })}
         etiquetaDetalle="¿Cuál?"
@@ -166,7 +166,7 @@ export function SeccionSaludDetallada({ ficha, onChange }: SeccionSaludDetallada
       />
 
       <PreguntaSiNoDetalle
-        titulo="¿Tiene alguna enfermedad crónica?"
+        titulo="Enfermedad crónica"
         valor={ficha.tiene_enfermedad_cronica}
         onChangeValor={(v) => onChange({ ...ficha, tiene_enfermedad_cronica: v })}
         etiquetaDetalle="¿Cuál?"
@@ -176,7 +176,7 @@ export function SeccionSaludDetallada({ ficha, onChange }: SeccionSaludDetallada
       />
 
       <PreguntaSiNoDetalle
-        titulo="¿Cuenta con algún diagnóstico médico?"
+        titulo="Diagnóstico médico"
         valor={ficha.tiene_diagnostico_medico}
         onChangeValor={(v) => onChange({ ...ficha, tiene_diagnostico_medico: v })}
         etiquetaDetalle="¿Cuál?"
@@ -186,13 +186,160 @@ export function SeccionSaludDetallada({ ficha, onChange }: SeccionSaludDetallada
       />
 
       <PreguntaSiNoDetalle
-        titulo="¿Tiene impedimento para realizar Educación Física?"
+        titulo="Impedimento para realizar Educación Física"
         valor={ficha.impedimento_ed_fisica}
         onChangeValor={(v) => onChange({ ...ficha, impedimento_ed_fisica: v })}
         etiquetaDetalle="Motivo"
         placeholderDetalle="Indicar motivo o indicación médica..."
         detalle={ficha.motivo_impedimento_ed_fisica}
         onChangeDetalle={(v) => onChange({ ...ficha, motivo_impedimento_ed_fisica: v })}
+      />
+    </div>
+  );
+}
+
+interface SeccionAcademicaProps {
+  colegioProcedencia: string;
+  onChangeColegioProcedencia: (v: string) => void;
+  repiteGrado: boolean;
+  onChangeRepiteGrado: (v: boolean) => void;
+  esPie: boolean;
+  onChangeEsPie: (v: boolean) => void;
+  diagnosticoPie: string;
+  onChangeDiagnosticoPie: (v: string) => void;
+  ficha: FichaMatriculaExtendida;
+  onChangeFicha: (next: FichaMatriculaExtendida) => void;
+}
+
+export function SeccionAcademica({
+  colegioProcedencia,
+  onChangeColegioProcedencia,
+  repiteGrado,
+  onChangeRepiteGrado,
+  esPie,
+  onChangeEsPie,
+  diagnosticoPie,
+  onChangeDiagnosticoPie,
+  ficha,
+  onChangeFicha,
+}: SeccionAcademicaProps) {
+  return (
+    <div className="space-y-3.5">
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+        <div className="sm:col-span-2">
+          <label className="block text-xs font-semibold text-foreground mb-1.5">
+            Establecimiento de procedencia
+          </label>
+          <input
+            type="text"
+            placeholder="Ej. Escuela anterior (o indicar continuidad en el establecimiento)"
+            value={colegioProcedencia}
+            onChange={(e) => onChangeColegioProcedencia(e.target.value)}
+            className={inputCls}
+          />
+        </div>
+
+        <div>
+          <label className="block text-xs font-semibold text-foreground mb-1.5">
+            Año de ingreso
+          </label>
+          <input
+            type="text"
+            placeholder="Ej. 2026"
+            value={ficha.anio_ingreso}
+            onChange={(e) => onChangeFicha({ ...ficha, anio_ingreso: e.target.value })}
+            className={`${inputCls} font-mono`}
+          />
+        </div>
+
+        <div className="p-3 bg-surface-2/40 border border-border rounded-xl flex items-center justify-between gap-2">
+          <span className="text-xs font-semibold text-foreground">Estudiante nuevo/a</span>
+          <div className="inline-flex rounded-lg border border-border bg-surface p-0.5 shrink-0">
+            <button
+              type="button"
+              onClick={() => onChangeFicha({ ...ficha, es_estudiante_nuevo: true })}
+              className={`px-3 py-1 rounded-md text-xs font-semibold transition-colors ${
+                ficha.es_estudiante_nuevo
+                  ? "bg-primary text-primary-foreground shadow-sm"
+                  : "text-muted-foreground hover:text-foreground"
+              }`}
+            >
+              Sí
+            </button>
+            <button
+              type="button"
+              onClick={() => onChangeFicha({ ...ficha, es_estudiante_nuevo: false })}
+              className={`px-3 py-1 rounded-md text-xs font-semibold transition-colors ${
+                !ficha.es_estudiante_nuevo
+                  ? "bg-surface-2 text-foreground font-bold"
+                  : "text-muted-foreground hover:text-foreground"
+              }`}
+            >
+              No
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <PreguntaSiNoDetalle
+        titulo="¿Has repetido de curso?"
+        valor={repiteGrado}
+        onChangeValor={(v) => {
+          onChangeRepiteGrado(v);
+          if (!v) onChangeFicha({ ...ficha, curso_repetido: "" });
+        }}
+        etiquetaDetalle="¿Cuál?"
+        placeholderDetalle="Ej. 3° Básico"
+        detalle={ficha.curso_repetido}
+        onChangeDetalle={(v) => onChangeFicha({ ...ficha, curso_repetido: v })}
+      />
+
+      <PreguntaSiNoDetalle
+        titulo="¿Requiere apoyo PIE? (Programa de Integración Escolar)"
+        valor={esPie}
+        onChangeValor={(v) => {
+          onChangeEsPie(v);
+          if (!v) onChangeDiagnosticoPie("");
+        }}
+        etiquetaDetalle="Diagnóstico"
+        placeholderDetalle="Ej. TEA, TDAH, TEL, Dificultad Específica de Aprendizaje..."
+        detalle={diagnosticoPie}
+        onChangeDetalle={onChangeDiagnosticoPie}
+      />
+
+      {/* Entrega Carpeta PIE (siempre visible, igual que la fila 42 del Excel) */}
+      <div className="p-3.5 bg-surface-2/40 border border-border rounded-xl flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+        <span className="text-xs font-semibold text-foreground">Entrega carpeta PIE</span>
+        <div className="inline-flex rounded-lg border border-border bg-surface p-0.5 shrink-0">
+          <button
+            type="button"
+            onClick={() => onChangeFicha({ ...ficha, entrega_carpeta_pie: true })}
+            className={`px-3 py-1 rounded-md text-xs font-semibold transition-colors ${
+              ficha.entrega_carpeta_pie
+                ? "bg-primary text-primary-foreground shadow-sm"
+                : "text-muted-foreground hover:text-foreground"
+            }`}
+          >
+            Sí
+          </button>
+          <button
+            type="button"
+            onClick={() => onChangeFicha({ ...ficha, entrega_carpeta_pie: false })}
+            className={`px-3 py-1 rounded-md text-xs font-semibold transition-colors ${
+              !ficha.entrega_carpeta_pie
+                ? "bg-surface-2 text-foreground font-bold"
+                : "text-muted-foreground hover:text-foreground"
+            }`}
+          >
+            No
+          </button>
+        </div>
+      </div>
+
+      <SelectorSiNoTramite
+        titulo="Tiene credencial de discapacidad"
+        valor={ficha.credencial_discapacidad}
+        onChange={(v) => onChangeFicha({ ...ficha, credencial_discapacidad: v })}
       />
     </div>
   );
@@ -258,9 +405,9 @@ export function SeccionSocioeconomica({
       />
 
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-        <div>
-          <label className="block text-xs font-semibold text-foreground mb-1.5">
-            Al término de jornada escolar, el estudiante se retirará:
+        <div className="space-y-2">
+          <label className="block text-xs font-semibold text-foreground">
+            Al término de jornada escolar, el estudiante se retirará del establecimiento:
           </label>
           <select
             value={
@@ -282,10 +429,25 @@ export function SeccionSocioeconomica({
               </option>
             ))}
           </select>
+          {(ficha.modalidad_retiro_jornada === "Otro" ||
+            (ficha.modalidad_retiro_jornada !== "" &&
+              !OPCIONES_RETIRO_JORNADA.includes(
+                ficha.modalidad_retiro_jornada as (typeof OPCIONES_RETIRO_JORNADA)[number]
+              ))) && (
+            <input
+              type="text"
+              placeholder="Especificar cómo se retira al término de jornada…"
+              value={ficha.modalidad_retiro_jornada === "Otro" ? "" : ficha.modalidad_retiro_jornada}
+              onChange={(e) =>
+                onChange({ ...ficha, modalidad_retiro_jornada: e.target.value || "Otro" })
+              }
+              className={inputCls}
+            />
+          )}
         </div>
 
-        <div>
-          <label className="block text-xs font-semibold text-foreground mb-1.5">
+        <div className="space-y-2">
+          <label className="block text-xs font-semibold text-foreground">
             ¿Qué modalidad de almuerzo tendrá el estudiante?
           </label>
           <select
@@ -308,6 +470,19 @@ export function SeccionSocioeconomica({
               </option>
             ))}
           </select>
+          {(ficha.modalidad_almuerzo === "Otro" ||
+            (ficha.modalidad_almuerzo !== "" &&
+              !OPCIONES_MODALIDAD_ALMUERZO.includes(
+                ficha.modalidad_almuerzo as (typeof OPCIONES_MODALIDAD_ALMUERZO)[number]
+              ))) && (
+            <input
+              type="text"
+              placeholder="Especificar modalidad de almuerzo…"
+              value={ficha.modalidad_almuerzo === "Otro" ? "" : ficha.modalidad_almuerzo}
+              onChange={(e) => onChange({ ...ficha, modalidad_almuerzo: e.target.value || "Otro" })}
+              className={inputCls}
+            />
+          )}
         </div>
       </div>
 

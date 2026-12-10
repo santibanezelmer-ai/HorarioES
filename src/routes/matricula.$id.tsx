@@ -24,6 +24,7 @@ import {
   Upload,
   AlertCircle,
   Sparkles,
+  Pencil,
 } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
@@ -44,10 +45,23 @@ import type {
 } from "@/lib/matricula.types";
 import {
   OPCIONES_VIVE_CON,
+  calcularEdadDesdeFecha,
+  empaquetarObservacionesConFicha,
   etiquetaEstadoTramite,
   extraerFichaExtendida,
+  limpiarFichaParaGuardar,
+  resumirSaludLegado,
   resumirViveCon,
+  type FichaMatriculaExtendida,
 } from "@/lib/ficha-matricula-datos";
+import {
+  BloqueProgenitor,
+  SeccionAcademica,
+  SeccionAutorizaciones,
+  SeccionPersonasAutorizadas,
+  SeccionSaludDetallada,
+  SeccionSocioeconomica,
+} from "@/components/FichaMatriculaSecciones";
 
 export const Route = createFileRoute("/matricula/$id")({
   head: () => ({ meta: [{ title: "Ficha de Matrícula — HorarioES" }] }),
@@ -122,6 +136,17 @@ function FichaMatriculaAdminPage() {
   const [selectedCursoId, setSelectedCursoId] = useState("");
   const [isObservarModalOpen, setIsObservarModalOpen] = useState(false);
   const [motivoObservacion, setMotivoObservacion] = useState("");
+  const [isEditFichaOpen, setIsEditFichaOpen] = useState(false);
+  const [editFicha, setEditFicha] = useState<FichaMatriculaExtendida | null>(null);
+  const [editBase, setEditBase] = useState({
+    colegio_procedencia: "",
+    repite_grado: false,
+    es_pie: false,
+    diagnostico_pie: "",
+    prevision_salud: "FONASA",
+    prioritario_preferente: false,
+    comentario_apoderado: "",
+  });
 
   // v7 (D16): secretaría adjunta documentos con autorización emitida por el servidor,
   // token firmado de subida sin upsert y confirmación con ticket.
@@ -283,6 +308,92 @@ function FichaMatriculaAdminPage() {
       return data || [];
     },
   });
+
+  // Mutación: Guardar edición completa de la Ficha Oficial (Planilla Excel)
+  const mutationGuardarFicha = useMutation({
+    mutationFn: async () => {
+      if (!matricula || !editFicha) return;
+      const fichaFinal = limpiarFichaParaGuardar({
+        ...editFicha,
+        estudiante_edad:
+          editFicha.estudiante_edad.trim() ||
+          calcularEdadDesdeFecha(matricula.estudiante_fecha_nacimiento),
+      });
+      const baseUpdates = {
+        colegio_procedencia: editBase.colegio_procedencia.trim() || null,
+        repite_grado: editBase.repite_grado,
+        es_pie: editBase.es_pie,
+        diagnostico_pie: editBase.es_pie ? editBase.diagnostico_pie.trim() || null : null,
+        prevision_salud: editBase.prevision_salud || "FONASA",
+        prioritario_preferente: editBase.prioritario_preferente,
+        estudiante_vive_con:
+          fichaFinal.vive_con_opciones.length > 0
+            ? resumirViveCon(fichaFinal.vive_con_opciones, fichaFinal.vive_con_otro)
+            : matricula.estudiante_vive_con,
+        alergias_enfermedades: resumirSaludLegado(fichaFinal) || null,
+        medicamentos: fichaFinal.toma_medicamento
+          ? fichaFinal.detalle_medicamento.trim() || "Sí"
+          : null,
+        observaciones_apoderado: empaquetarObservacionesConFicha(
+          editBase.comentario_apoderado,
+          fichaFinal
+        ),
+        updated_at: new Date().toISOString(),
+      };
+
+      const intento = await supabase
+        .from("matriculas")
+        .update({ ...baseUpdates, datos_ficha: fichaFinal } as any)
+        .eq("id", id);
+
+      if (intento.error) {
+        const msg = intento.error.message || "";
+        if (msg.includes("datos_ficha") || intento.error.code === "PGRST204") {
+          const fallback = await supabase.from("matriculas").update(baseUpdates).eq("id", id);
+          if (fallback.error) throw fallback.error;
+        } else {
+          throw intento.error;
+        }
+      }
+    },
+    onSuccess: () => {
+      toast.success("Ficha de matrícula actualizada correctamente");
+      setIsEditFichaOpen(false);
+      queryClient.invalidateQueries({ queryKey: ["matricula-detail", id] });
+      queryClient.invalidateQueries({ queryKey: ["matriculas-list"] });
+      refetch();
+    },
+    onError: (err: any) => {
+      toast.error(`Error al actualizar ficha: ${err.message}`);
+    },
+  });
+
+  const abrirEditorFicha = () => {
+    if (!matricula) return;
+    const { ficha: fActual, comentarioApoderado: cActual } = extraerFichaExtendida(matricula);
+    setEditFicha({
+      ...fActual,
+      personas_autorizadas_retiro:
+        fActual.personas_autorizadas_retiro.length >= 3
+          ? fActual.personas_autorizadas_retiro
+          : [
+              ...fActual.personas_autorizadas_retiro,
+              { nombre: "", telefono: "" },
+              { nombre: "", telefono: "" },
+              { nombre: "", telefono: "" },
+            ].slice(0, 3),
+    });
+    setEditBase({
+      colegio_procedencia: matricula.colegio_procedencia || "",
+      repite_grado: Boolean(matricula.repite_grado),
+      es_pie: Boolean(matricula.es_pie),
+      diagnostico_pie: matricula.diagnostico_pie || "",
+      prevision_salud: matricula.prevision_salud || "FONASA",
+      prioritario_preferente: Boolean(matricula.prioritario_preferente),
+      comentario_apoderado: cActual,
+    });
+    setIsEditFichaOpen(true);
+  };
 
   // Mutación: Guardar observaciones internas
   const mutationObs = useMutation({
@@ -461,7 +572,15 @@ function FichaMatriculaAdminPage() {
         </Link>
 
         {/* Acciones de Cabecera */}
-        <div className="flex items-center gap-2.5">
+        <div className="flex flex-wrap items-center gap-2.5">
+          <button
+            type="button"
+            onClick={abrirEditorFicha}
+            className="inline-flex items-center gap-2 px-3.5 py-2 bg-primary/10 hover:bg-primary/20 text-primary border border-primary/30 rounded-lg text-xs font-semibold shadow-sm transition-all"
+          >
+            <Pencil className="w-4 h-4" /> Editar Ficha
+          </button>
+
           <button
             onClick={handlePrint}
             className="inline-flex items-center gap-2 px-3.5 py-2 bg-surface hover:bg-surface-2 text-foreground border border-border rounded-lg text-xs font-semibold shadow-sm transition-all"
@@ -1393,6 +1512,173 @@ function FichaMatriculaAdminPage() {
           </DialogContent>
       </Dialog>
     )}
+
+      {/* MODAL: Editar Ficha Completa (Planilla Excel Admisión 2026) */}
+      {isEditFichaOpen && editFicha && (
+        <Dialog open onOpenChange={(abierto) => { if (!abierto) setIsEditFichaOpen(false); }}>
+          <DialogContent
+            ocultarCerrar
+            aria-describedby={undefined}
+            className="bg-surface border border-border rounded-2xl max-w-4xl w-full p-6 space-y-5 max-h-[90vh] overflow-y-auto"
+          >
+            <div className="flex items-center justify-between border-b border-border pb-3">
+              <div>
+                <DialogTitle asChild>
+                  <h3 className="text-base font-bold text-foreground flex items-center gap-2">
+                    <Pencil className="w-4 h-4 text-primary" />
+                    Editar Ficha de Matrícula — {matricula.estudiante_nombres}{" "}
+                    {matricula.estudiante_apellidos}
+                  </h3>
+                </DialogTitle>
+                <p className="text-xs text-muted-foreground mt-0.5">
+                  Completa o actualiza los antecedentes de salud, académicos, socioeconómicos, retiro autorizado, padres y autorizaciones.
+                </p>
+              </div>
+              <button
+                aria-label="Cerrar"
+                onClick={() => setIsEditFichaOpen(false)}
+                className="text-muted-foreground hover:text-foreground"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <div className="space-y-6">
+              {/* Contacto estudiante */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+                <div>
+                  <label className="block font-semibold text-foreground mb-1">
+                    Fono de Contacto del Estudiante / Hogar
+                  </label>
+                  <input
+                    type="tel"
+                    placeholder="Ej. +56 9 8765 4321"
+                    value={editFicha.estudiante_telefono}
+                    onChange={(e) =>
+                      setEditFicha({ ...editFicha, estudiante_telefono: e.target.value })
+                    }
+                    className="w-full bg-surface-2 border border-border rounded-xl px-3 py-2 text-foreground font-mono focus:outline-none focus:ring-1 focus:ring-primary"
+                  />
+                </div>
+                <div>
+                  <label className="block font-semibold text-foreground mb-1">
+                    Previsión de Salud
+                  </label>
+                  <select
+                    value={editBase.prevision_salud}
+                    onChange={(e) =>
+                      setEditBase({ ...editBase, prevision_salud: e.target.value })
+                    }
+                    className="w-full bg-surface-2 border border-border rounded-xl px-3 py-2 text-foreground focus:outline-none focus:ring-1 focus:ring-primary"
+                  >
+                    <option value="FONASA">FONASA</option>
+                    <option value="ISAPRE">ISAPRE</option>
+                    <option value="DIPRECA / CAPREDENA">DIPRECA / CAPREDENA</option>
+                    <option value="Particular / Ninguna">Particular / Ninguna</option>
+                  </select>
+                </div>
+              </div>
+
+              {/* 1. Salud */}
+              <div className="space-y-3 pt-4 border-t border-border">
+                <span className="text-xs font-bold uppercase tracking-wider text-primary block">
+                  Antecedentes de Salud del Estudiante
+                </span>
+                <SeccionSaludDetallada ficha={editFicha} onChange={setEditFicha} />
+              </div>
+
+              {/* 2. Académicos */}
+              <div className="space-y-3 pt-4 border-t border-border">
+                <span className="text-xs font-bold uppercase tracking-wider text-primary block">
+                  Antecedentes Académicos del Estudiante
+                </span>
+                <SeccionAcademica
+                  colegioProcedencia={editBase.colegio_procedencia}
+                  onChangeColegioProcedencia={(v) =>
+                    setEditBase({ ...editBase, colegio_procedencia: v })
+                  }
+                  repiteGrado={editBase.repite_grado}
+                  onChangeRepiteGrado={(v) => setEditBase({ ...editBase, repite_grado: v })}
+                  esPie={editBase.es_pie}
+                  onChangeEsPie={(v) => setEditBase({ ...editBase, es_pie: v })}
+                  diagnosticoPie={editBase.diagnostico_pie}
+                  onChangeDiagnosticoPie={(v) =>
+                    setEditBase({ ...editBase, diagnostico_pie: v })
+                  }
+                  ficha={editFicha}
+                  onChangeFicha={setEditFicha}
+                />
+              </div>
+
+              {/* 3. Socioeconómicos */}
+              <div className="space-y-3 pt-4 border-t border-border">
+                <span className="text-xs font-bold uppercase tracking-wider text-primary block">
+                  Antecedentes Socioeconómicos del Estudiante
+                </span>
+                <SeccionSocioeconomica
+                  ficha={editFicha}
+                  onChange={setEditFicha}
+                  prioritario={editBase.prioritario_preferente}
+                  onChangePrioritario={(v) =>
+                    setEditBase({ ...editBase, prioritario_preferente: v })
+                  }
+                />
+              </div>
+
+              {/* 4. Personas Autorizadas */}
+              <div className="pt-4 border-t border-border">
+                <SeccionPersonasAutorizadas ficha={editFicha} onChange={setEditFicha} />
+              </div>
+
+              {/* 5. Padres */}
+              <div className="space-y-3 pt-4 border-t border-border">
+                <span className="text-xs font-bold uppercase tracking-wider text-primary block">
+                  Antecedentes Padres / Tutor Legal
+                </span>
+                <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+                  <BloqueProgenitor
+                    titulo="Datos de la Madre"
+                    datos={editFicha.madre}
+                    onChange={(madre) => setEditFicha({ ...editFicha, madre })}
+                  />
+                  <BloqueProgenitor
+                    titulo="Datos del Padre"
+                    datos={editFicha.padre}
+                    onChange={(padre) => setEditFicha({ ...editFicha, padre })}
+                  />
+                </div>
+              </div>
+
+              {/* 6. Autorizaciones */}
+              <div className="pt-4 border-t border-border">
+                <SeccionAutorizaciones
+                  ficha={editFicha}
+                  onChange={setEditFicha}
+                  nombreColegio={colegioData?.nombre}
+                />
+              </div>
+            </div>
+
+            <div className="sticky bottom-0 z-10 bg-surface/95 backdrop-blur-sm flex items-center justify-end gap-2.5 pt-3 pb-1 border-t border-border">
+              <button
+                type="button"
+                onClick={() => setIsEditFichaOpen(false)}
+                className="px-4 py-2 bg-surface-2 hover:bg-surface-3 text-foreground rounded-lg text-xs font-semibold"
+              >
+                Cancelar
+              </button>
+              <button
+                type="button"
+                disabled={mutationGuardarFicha.isPending}
+                onClick={() => mutationGuardarFicha.mutate()}
+                className="px-5 py-2 bg-primary hover:bg-primary/90 text-primary-foreground rounded-lg text-xs font-bold shadow-sm disabled:opacity-50"
+              >
+                {mutationGuardarFicha.isPending ? "Guardando cambios…" : "Guardar Ficha Completa"}
+              </button>
+            </div>
+          </DialogContent>
+        </Dialog>
+      )}
 
       {/* ========================================================================= */}
       {/* FICHA OFICIAL IMPRIMIBLE (#ficha-matricula-print)                         */}

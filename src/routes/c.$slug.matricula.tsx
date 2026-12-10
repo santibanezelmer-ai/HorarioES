@@ -54,7 +54,7 @@ import {
 } from "@/lib/ficha-matricula-datos";
 import {
   BloqueProgenitor,
-  SelectorSiNoTramite,
+  SeccionAcademica,
   SeccionAutorizaciones,
   SeccionPersonasAutorizadas,
   SeccionSaludDetallada,
@@ -184,8 +184,8 @@ function PublicMatriculaPortal() {
   // v7 (R2): el seguimiento exige código + RUT del estudiante (D1); n fuerza una nueva consulta.
   const [consulta, setConsulta] = useState<{ codigo: string; rut: string; n: number } | null>(null);
 
-  // Formulario multi-pasos (1 a 4)
-  const [paso, setPaso] = useState<1 | 2 | 3 | 4>(1);
+  // Formulario multi-pasos (1 a 7, siguiendo el orden exacto de la planilla Excel)
+  const [paso, setPaso] = useState<1 | 2 | 3 | 4 | 5 | 6 | 7>(1);
   const [successMatricula, setSuccessMatricula] = useState<any | null>(null);
   const [hpField, setHpField] = useState("");
 
@@ -797,13 +797,16 @@ function PublicMatriculaPortal() {
                     </div>
                   </div>
                 )}
-                {/* Stepper Header */}
-                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                {/* Stepper Header — 7 secciones exactas de la Planilla Excel (todas clicables) */}
+                <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-2">
                   {[
-                    { num: 1, label: "Estudiante y Salud", icon: User },
-                    { num: 2, label: "Académico y Retiro", icon: BookOpen },
-                    { num: 3, label: "Padres y Apoderados", icon: ShieldCheck },
-                    { num: 4, label: "Docs y Autorización", icon: FileCheck2 },
+                    { num: 1 as const, label: "Estudiante", icon: User },
+                    { num: 2 as const, label: "Salud", icon: HeartPulse },
+                    { num: 3 as const, label: "Académicos", icon: BookOpen },
+                    { num: 4 as const, label: "Socioeconómicos", icon: MapPin },
+                    { num: 5 as const, label: "Retiro", icon: ClipboardCheck },
+                    { num: 6 as const, label: "Padres / Apod.", icon: ShieldCheck },
+                    { num: 7 as const, label: "Autorizaciones", icon: FileCheck2 },
                   ].map((s) => {
                     const StepIcon = s.icon;
                     const isActive = paso === s.num;
@@ -813,24 +816,22 @@ function PublicMatriculaPortal() {
                       <button
                         key={s.num}
                         type="button"
-                        onClick={() => {
-                          if (isDone) setPaso(s.num as any);
-                        }}
-                        className={`text-left p-3 rounded-2xl border transition-all ${
+                        onClick={() => setPaso(s.num)}
+                        className={`text-left p-2.5 rounded-xl border transition-all cursor-pointer ${
                           isActive
-                            ? "bg-primary/10 border-primary text-primary"
+                            ? "bg-primary/10 border-primary text-primary shadow-sm"
                             : isDone
-                            ? "bg-surface-2 border-border text-foreground hover:bg-surface-3 cursor-pointer"
-                            : "bg-surface border-border/50 text-muted-foreground opacity-60 cursor-not-allowed"
-                        } shadow-card`}
+                            ? "bg-surface-2 border-border text-foreground hover:bg-surface-3"
+                            : "bg-surface border-border/70 text-muted-foreground hover:bg-surface-2 hover:text-foreground"
+                        }`}
                       >
-                        <div className="flex items-center gap-2 mb-1">
-                          <StepIcon className="w-4 h-4" />
-                          <span className="text-[11px] font-bold uppercase tracking-wider">
-                            Paso {s.num}
+                        <div className="flex items-center gap-1.5 mb-0.5">
+                          <StepIcon className="w-3.5 h-3.5 shrink-0" />
+                          <span className="text-[10px] font-bold uppercase tracking-wider">
+                            {s.num}/7
                           </span>
                         </div>
-                        <div className="text-xs font-semibold truncate">{s.label}</div>
+                        <div className="text-[11px] font-semibold truncate">{s.label}</div>
                       </button>
                     );
                   })}
@@ -1036,36 +1037,6 @@ function PublicMatriculaPortal() {
                         </div>
                       </div>
 
-                      {/* Sección Salud del Estudiante (Planilla Excel) */}
-                      <div className="space-y-4 pt-4 border-t border-border">
-                        <div className="flex flex-wrap items-center justify-between gap-2">
-                          <h3 className="text-sm font-bold text-foreground flex items-center gap-2">
-                            <HeartPulse className="w-4 h-4 text-destructive" />
-                            Antecedentes de Salud del Estudiante
-                          </h3>
-                          <div className="w-full sm:w-56">
-                            <select
-                              aria-label="Previsión de Salud"
-                              value={formData.prevision_salud}
-                              onChange={(e) =>
-                                setFormData({ ...formData, prevision_salud: e.target.value })
-                              }
-                              className="w-full bg-surface-2 border border-border rounded-xl px-3 py-2 text-xs text-foreground focus:outline-none focus:ring-1 focus:ring-primary"
-                            >
-                              <option value="FONASA">Previsión: FONASA</option>
-                              <option value="ISAPRE">Previsión: ISAPRE</option>
-                              <option value="DIPRECA / CAPREDENA">Previsión: DIPRECA / CAPREDENA</option>
-                              <option value="Particular / Ninguna">Previsión: Particular / Ninguna</option>
-                            </select>
-                          </div>
-                        </div>
-
-                        <SeccionSaludDetallada
-                          ficha={fichaExtendida}
-                          onChange={setFichaExtendida}
-                        />
-                      </div>
-
                       <div className="flex justify-end pt-4">
                         <button
                           type="button"
@@ -1081,240 +1052,46 @@ function PublicMatriculaPortal() {
                           }}
                           className="px-6 py-2.5 bg-primary text-primary-foreground font-semibold rounded-lg text-xs shadow-md transition-all hover:bg-primary/90 flex items-center gap-2"
                         >
-                          Siguiente: Académico y Socioeconómico <ArrowRight className="w-4 h-4" />
+                          Siguiente: Antecedentes de Salud <ArrowRight className="w-4 h-4" />
                         </button>
                       </div>
                     </div>
                   )}
 
-                  {/* PASO 2: ACADÉMICO, SOCIOECONÓMICO Y RETIRO */}
+                  {/* PASO 2: ANTECEDENTES DE SALUD DEL ESTUDIANTE */}
                   {paso === 2 && (
                     <div className="space-y-6 animate-in fade-in-50">
-                      <div className="border-b border-border pb-4">
-                        <h2 className="text-lg font-bold text-foreground flex items-center gap-2">
-                          <BookOpen className="w-5 h-5 text-primary" />
-                          Paso 2: Antecedentes Académicos, Socioeconómicos y Retiro
-                        </h2>
-                        <p className="text-xs text-muted-foreground mt-1">
-                          Completa el historial escolar, apoyos PIE, situación familiar y personas autorizadas para el retiro.
-                        </p>
-                      </div>
-
-                      {/* Antecedentes Académicos */}
-                      <div className="space-y-4">
-                        <h3 className="text-xs font-bold uppercase tracking-wider text-primary">
-                          Antecedentes Académicos del Estudiante
-                        </h3>
-                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                          <div className="sm:col-span-2">
-                            <label className="block text-xs font-semibold text-foreground mb-1.5">
-                              Curso al que Postula *
-                            </label>
-                            <select
-                              value={formData.curso_postula_id}
-                              onChange={(e) =>
-                                setFormData({ ...formData, curso_postula_id: e.target.value })
-                              }
-                              className="w-full bg-surface-2 border border-border rounded-xl px-3.5 py-2.5 text-xs text-foreground focus:outline-none focus:ring-1 focus:ring-primary font-medium"
-                            >
-                              <option value="">Selecciona el curso</option>
-                              {cursos.map((c) => (
-                                <option key={c.id} value={c.id}>
-                                  {c.nombre} {c.nivel ? `(${c.nivel})` : ""}
-                                </option>
-                              ))}
-                            </select>
-                          </div>
-
-                          <div className="sm:col-span-2">
-                            <label className="block text-xs font-semibold text-foreground mb-1.5">
-                              Establecimiento de Procedencia
-                            </label>
-                            <input
-                              type="text"
-                              placeholder="Ej. Escuela anterior (o indicar continuidad en el establecimiento)"
-                              value={formData.colegio_procedencia}
-                              onChange={(e) =>
-                                setFormData({
-                                  ...formData,
-                                  colegio_procedencia: e.target.value,
-                                })
-                              }
-                              className="w-full bg-surface-2 border border-border rounded-xl px-3.5 py-2.5 text-xs text-foreground focus:outline-none focus:ring-1 focus:ring-primary"
-                            />
-                          </div>
-
-                          <div>
-                            <label className="block text-xs font-semibold text-foreground mb-1.5">
-                              Año de Ingreso al Establecimiento
-                            </label>
-                            <input
-                              type="text"
-                              placeholder="Ej. 2026"
-                              value={fichaExtendida.anio_ingreso}
-                              onChange={(e) =>
-                                setFichaExtendida({
-                                  ...fichaExtendida,
-                                  anio_ingreso: e.target.value,
-                                })
-                              }
-                              className="w-full bg-surface-2 border border-border rounded-xl px-3.5 py-2.5 text-xs text-foreground focus:outline-none focus:ring-1 focus:ring-primary font-mono"
-                            />
-                          </div>
-
-                          <div className="flex items-end">
-                            <label className="w-full flex items-center gap-3 p-2.5 bg-surface-2/40 border border-border rounded-xl cursor-pointer">
-                              <input
-                                type="checkbox"
-                                checked={fichaExtendida.es_estudiante_nuevo}
-                                onChange={(e) =>
-                                  setFichaExtendida({
-                                    ...fichaExtendida,
-                                    es_estudiante_nuevo: e.target.checked,
-                                  })
-                                }
-                                className="rounded border-border text-primary focus:ring-primary w-4 h-4"
-                              />
-                              <span className="text-xs font-semibold text-foreground">
-                                ¿Es estudiante nuevo/a?
-                              </span>
-                            </label>
-                          </div>
+                      <div className="border-b border-border pb-4 flex flex-wrap items-center justify-between gap-3">
+                        <div>
+                          <h2 className="text-lg font-bold text-foreground flex items-center gap-2">
+                            <HeartPulse className="w-5 h-5 text-destructive" />
+                            Paso 2: Antecedentes de Salud del Estudiante
+                          </h2>
+                          <p className="text-xs text-muted-foreground mt-1">
+                            Información de salud, alergias, medicamentos, enfermedades crónicas, diagnóstico médico e impedimento de Educación Física.
+                          </p>
                         </div>
-
-                        {/* Repitencia */}
-                        <div className="p-3.5 bg-surface-2/40 border border-border rounded-xl space-y-2.5">
-                          <label className="flex items-center gap-3 cursor-pointer">
-                            <input
-                              type="checkbox"
-                              checked={formData.repite_grado}
-                              onChange={(e) => {
-                                setFormData({ ...formData, repite_grado: e.target.checked });
-                                if (!e.target.checked) {
-                                  setFichaExtendida((prev) => ({ ...prev, curso_repetido: "" }));
-                                }
-                              }}
-                              className="rounded border-border text-primary focus:ring-primary w-4 h-4"
-                            />
-                            <span className="text-xs font-semibold text-foreground">
-                              ¿Ha repetido de curso alguna vez?
-                            </span>
-                          </label>
-                          {formData.repite_grado && (
-                            <div>
-                              <label className="block text-[11px] font-semibold text-muted-foreground mb-1">
-                                ¿Cuál curso repitió?
-                              </label>
-                              <input
-                                type="text"
-                                placeholder="Ej. 3° Básico"
-                                value={fichaExtendida.curso_repetido}
-                                onChange={(e) =>
-                                  setFichaExtendida({
-                                    ...fichaExtendida,
-                                    curso_repetido: e.target.value,
-                                  })
-                                }
-                                className="w-full bg-surface-2 border border-border rounded-xl px-3.5 py-2 text-xs text-foreground focus:outline-none focus:ring-1 focus:ring-primary"
-                              />
-                            </div>
-                          )}
+                        <div className="w-full sm:w-56">
+                          <select
+                            aria-label="Previsión de Salud"
+                            value={formData.prevision_salud}
+                            onChange={(e) =>
+                              setFormData({ ...formData, prevision_salud: e.target.value })
+                            }
+                            className="w-full bg-surface-2 border border-border rounded-xl px-3 py-2 text-xs text-foreground focus:outline-none focus:ring-1 focus:ring-primary"
+                          >
+                            <option value="FONASA">Previsión: FONASA</option>
+                            <option value="ISAPRE">Previsión: ISAPRE</option>
+                            <option value="DIPRECA / CAPREDENA">Previsión: DIPRECA / CAPREDENA</option>
+                            <option value="Particular / Ninguna">Previsión: Particular / Ninguna</option>
+                          </select>
                         </div>
-
-                        {/* Apoyo PIE + Entrega Carpeta PIE + Credencial Discapacidad */}
-                        <div className="p-3.5 bg-primary/5 border border-primary/20 rounded-xl space-y-3">
-                          <label className="flex items-center gap-3 cursor-pointer">
-                            <input
-                              type="checkbox"
-                              checked={formData.es_pie}
-                              onChange={(e) =>
-                                setFormData({ ...formData, es_pie: e.target.checked })
-                              }
-                              className="rounded border-primary text-primary focus:ring-primary w-4 h-4"
-                            />
-                            <div>
-                              <span className="text-xs font-semibold text-foreground block">
-                                ¿Requiere apoyo PIE? (Programa de Integración Escolar / NEE)
-                              </span>
-                              <span className="text-[11px] text-muted-foreground">
-                                Marcar si el alumno cuenta con evaluación o apoyo PIE (TEA, TDAH, TEL, etc.).
-                              </span>
-                            </div>
-                          </label>
-
-                          {formData.es_pie && (
-                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
-                              <div className="sm:col-span-2">
-                                <label className="block text-xs font-semibold text-primary mb-1">
-                                  Diagnóstico PIE
-                                </label>
-                                <input
-                                  type="text"
-                                  placeholder="Ej. TEA, TDAH, TEL, Dificultad Específica de Aprendizaje…"
-                                  value={formData.diagnostico_pie}
-                                  onChange={(e) =>
-                                    setFormData({
-                                      ...formData,
-                                      diagnostico_pie: e.target.value,
-                                    })
-                                  }
-                                  className="w-full bg-surface-2 border border-primary/30 rounded-xl px-3.5 py-2.5 text-xs text-foreground focus:outline-none focus:ring-1 focus:ring-primary"
-                                />
-                              </div>
-                              <label className="sm:col-span-2 flex items-center gap-2.5 cursor-pointer">
-                                <input
-                                  type="checkbox"
-                                  checked={fichaExtendida.entrega_carpeta_pie}
-                                  onChange={(e) =>
-                                    setFichaExtendida({
-                                      ...fichaExtendida,
-                                      entrega_carpeta_pie: e.target.checked,
-                                    })
-                                  }
-                                  className="rounded border-primary text-primary focus:ring-primary w-4 h-4"
-                                />
-                                <span className="text-xs font-semibold text-foreground">
-                                  Entrega carpeta PIE en el establecimiento
-                                </span>
-                              </label>
-                            </div>
-                          )}
-                        </div>
-
-                        <SelectorSiNoTramite
-                          titulo="¿Tiene credencial de discapacidad?"
-                          valor={fichaExtendida.credencial_discapacidad}
-                          onChange={(v) =>
-                            setFichaExtendida({
-                              ...fichaExtendida,
-                              credencial_discapacidad: v,
-                            })
-                          }
-                        />
                       </div>
 
-                      {/* Antecedentes Socioeconómicos */}
-                      <div className="space-y-4 pt-4 border-t border-border">
-                        <h3 className="text-xs font-bold uppercase tracking-wider text-primary">
-                          Antecedentes Socioeconómicos y Jornada del Estudiante
-                        </h3>
-                        <SeccionSocioeconomica
-                          ficha={fichaExtendida}
-                          onChange={setFichaExtendida}
-                          prioritario={formData.prioritario_preferente}
-                          onChangePrioritario={(v) =>
-                            setFormData({ ...formData, prioritario_preferente: v })
-                          }
-                        />
-                      </div>
-
-                      {/* Personas Autorizadas para Retirar */}
-                      <div className="pt-4 border-t border-border">
-                        <SeccionPersonasAutorizadas
-                          ficha={fichaExtendida}
-                          onChange={setFichaExtendida}
-                        />
-                      </div>
+                      <SeccionSaludDetallada
+                        ficha={fichaExtendida}
+                        onChange={setFichaExtendida}
+                      />
 
                       <div className="flex justify-between pt-4">
                         <button
@@ -1326,13 +1103,162 @@ function PublicMatriculaPortal() {
                         </button>
                         <button
                           type="button"
+                          onClick={() => setPaso(3)}
+                          className="px-6 py-2.5 bg-primary text-primary-foreground font-semibold rounded-lg text-xs shadow-md transition-all hover:bg-primary/90 flex items-center gap-2"
+                        >
+                          Siguiente: Antecedentes Académicos <ArrowRight className="w-4 h-4" />
+                        </button>
+                      </div>
+                    </div>
+                  )}
+
+                  {/* PASO 3: ANTECEDENTES ACADÉMICOS DEL ESTUDIANTE */}
+                  {paso === 3 && (
+                    <div className="space-y-6 animate-in fade-in-50">
+                      <div className="border-b border-border pb-4">
+                        <h2 className="text-lg font-bold text-foreground flex items-center gap-2">
+                          <BookOpen className="w-5 h-5 text-primary" />
+                          Paso 3: Antecedentes Académicos del Estudiante
+                        </h2>
+                        <p className="text-xs text-muted-foreground mt-1">
+                          Curso al que postula, establecimiento de procedencia, año de ingreso, repitencia, apoyo PIE y credencial de discapacidad.
+                        </p>
+                      </div>
+
+                      <div>
+                        <label className="block text-xs font-semibold text-foreground mb-1.5">
+                          Curso al que Postula *
+                        </label>
+                        <select
+                          value={formData.curso_postula_id}
+                          onChange={(e) =>
+                            setFormData({ ...formData, curso_postula_id: e.target.value })
+                          }
+                          className="w-full bg-surface-2 border border-border rounded-xl px-3.5 py-2.5 text-xs text-foreground focus:outline-none focus:ring-1 focus:ring-primary font-medium"
+                        >
+                          <option value="">Selecciona el curso</option>
+                          {cursos.map((c) => (
+                            <option key={c.id} value={c.id}>
+                              {c.nombre} {c.nivel ? `(${c.nivel})` : ""}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+
+                      <SeccionAcademica
+                        colegioProcedencia={formData.colegio_procedencia}
+                        onChangeColegioProcedencia={(v) =>
+                          setFormData({ ...formData, colegio_procedencia: v })
+                        }
+                        repiteGrado={formData.repite_grado}
+                        onChangeRepiteGrado={(v) =>
+                          setFormData({ ...formData, repite_grado: v })
+                        }
+                        esPie={formData.es_pie}
+                        onChangeEsPie={(v) => setFormData({ ...formData, es_pie: v })}
+                        diagnosticoPie={formData.diagnostico_pie}
+                        onChangeDiagnosticoPie={(v) =>
+                          setFormData({ ...formData, diagnostico_pie: v })
+                        }
+                        ficha={fichaExtendida}
+                        onChangeFicha={setFichaExtendida}
+                      />
+
+                      <div className="flex justify-between pt-4">
+                        <button
+                          type="button"
+                          onClick={() => setPaso(2)}
+                          className="px-5 py-2.5 bg-surface-2 hover:bg-surface-3 text-foreground font-semibold rounded-lg text-xs flex items-center gap-2"
+                        >
+                          <ArrowLeft className="w-4 h-4" /> Volver
+                        </button>
+                        <button
+                          type="button"
                           onClick={() => {
                             if (!formData.curso_postula_id) {
                               toast.error("Por favor selecciona el curso al que postula.");
                               return;
                             }
-                            setPaso(3);
+                            setPaso(4);
                           }}
+                          className="px-6 py-2.5 bg-primary text-primary-foreground font-semibold rounded-lg text-xs shadow-md transition-all hover:bg-primary/90 flex items-center gap-2"
+                        >
+                          Siguiente: Antecedentes Socioeconómicos <ArrowRight className="w-4 h-4" />
+                        </button>
+                      </div>
+                    </div>
+                  )}
+
+                  {/* PASO 4: ANTECEDENTES SOCIOECONÓMICOS DEL ESTUDIANTE */}
+                  {paso === 4 && (
+                    <div className="space-y-6 animate-in fade-in-50">
+                      <div className="border-b border-border pb-4">
+                        <h2 className="text-lg font-bold text-foreground flex items-center gap-2">
+                          <MapPin className="w-5 h-5 text-primary" />
+                          Paso 4: Antecedentes Socioeconómicos del Estudiante
+                        </h2>
+                        <p className="text-xs text-muted-foreground mt-1">
+                          Movilización rural, ascendencia y calidad indígena, situación judicial, retiro de jornada, grupo familiar y modalidad de almuerzo.
+                        </p>
+                      </div>
+
+                      <SeccionSocioeconomica
+                        ficha={fichaExtendida}
+                        onChange={setFichaExtendida}
+                        prioritario={formData.prioritario_preferente}
+                        onChangePrioritario={(v) =>
+                          setFormData({ ...formData, prioritario_preferente: v })
+                        }
+                      />
+
+                      <div className="flex justify-between pt-4">
+                        <button
+                          type="button"
+                          onClick={() => setPaso(3)}
+                          className="px-5 py-2.5 bg-surface-2 hover:bg-surface-3 text-foreground font-semibold rounded-lg text-xs flex items-center gap-2"
+                        >
+                          <ArrowLeft className="w-4 h-4" /> Volver
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setPaso(5)}
+                          className="px-6 py-2.5 bg-primary text-primary-foreground font-semibold rounded-lg text-xs shadow-md transition-all hover:bg-primary/90 flex items-center gap-2"
+                        >
+                          Siguiente: Personas Autorizadas para Retirar <ArrowRight className="w-4 h-4" />
+                        </button>
+                      </div>
+                    </div>
+                  )}
+
+                  {/* PASO 5: PERSONAS AUTORIZADAS PARA RETIRAR AL ESTUDIANTE */}
+                  {paso === 5 && (
+                    <div className="space-y-6 animate-in fade-in-50">
+                      <div className="border-b border-border pb-4">
+                        <h2 className="text-lg font-bold text-foreground flex items-center gap-2">
+                          <ClipboardCheck className="w-5 h-5 text-primary" />
+                          Paso 5: Personas Autorizadas para Retirar al Estudiante
+                        </h2>
+                        <p className="text-xs text-muted-foreground mt-1">
+                          Registra el nombre completo y número de teléfono de las personas autorizadas para retirar al estudiante del establecimiento.
+                        </p>
+                      </div>
+
+                      <SeccionPersonasAutorizadas
+                        ficha={fichaExtendida}
+                        onChange={setFichaExtendida}
+                      />
+
+                      <div className="flex justify-between pt-4">
+                        <button
+                          type="button"
+                          onClick={() => setPaso(4)}
+                          className="px-5 py-2.5 bg-surface-2 hover:bg-surface-3 text-foreground font-semibold rounded-lg text-xs flex items-center gap-2"
+                        >
+                          <ArrowLeft className="w-4 h-4" /> Volver
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setPaso(6)}
                           className="px-6 py-2.5 bg-primary text-primary-foreground font-semibold rounded-lg text-xs shadow-md transition-all hover:bg-primary/90 flex items-center gap-2"
                         >
                           Siguiente: Padres y Apoderados <ArrowRight className="w-4 h-4" />
@@ -1341,13 +1267,13 @@ function PublicMatriculaPortal() {
                     </div>
                   )}
 
-                  {/* PASO 3: PADRES, APODERADO TITULAR Y SUPLENTE */}
-                  {paso === 3 && (
+                  {/* PASO 6: PADRES, APODERADO TITULAR Y SUPLENTE */}
+                  {paso === 6 && (
                     <div className="space-y-6 animate-in fade-in-50">
                       <div className="border-b border-border pb-4">
                         <h2 className="text-lg font-bold text-foreground flex items-center gap-2">
                           <ShieldCheck className="w-5 h-5 text-primary" />
-                          Paso 3: Antecedentes Padres, Apoderados / Tutor Legal
+                          Paso 6: Antecedentes Padres, Apoderados / Tutor Legal
                         </h2>
                         <p className="text-xs text-muted-foreground mt-1">
                           Registra los datos de la madre, del padre y confirma quién actuará como apoderado titular ante el establecimiento.
@@ -1644,7 +1570,7 @@ function PublicMatriculaPortal() {
                       <div className="flex justify-between pt-4">
                         <button
                           type="button"
-                          onClick={() => setPaso(2)}
+                          onClick={() => setPaso(5)}
                           className="px-5 py-2.5 bg-surface-2 hover:bg-surface-3 text-foreground font-semibold rounded-lg text-xs flex items-center gap-2"
                         >
                           <ArrowLeft className="w-4 h-4" /> Volver
@@ -1668,23 +1594,23 @@ function PublicMatriculaPortal() {
                                 nombre_apoderado_firma: `${formData.apoderado_titular_nombres} ${formData.apoderado_titular_apellidos}`.trim(),
                               }));
                             }
-                            setPaso(4);
+                            setPaso(7);
                           }}
                           className="px-6 py-2.5 bg-primary text-primary-foreground font-semibold rounded-lg text-xs shadow-md transition-all hover:bg-primary/90 flex items-center gap-2"
                         >
-                          Siguiente: Documentos y Autorizaciones <ArrowRight className="w-4 h-4" />
+                          Siguiente: Autorizaciones y Documentos <ArrowRight className="w-4 h-4" />
                         </button>
                       </div>
                     </div>
                   )}
 
-                  {/* PASO 4: DOCUMENTOS, AUTORIZACIONES Y CONFIRMACIÓN */}
-                  {paso === 4 && (
+                  {/* PASO 7: AUTORIZACIONES, DECLARACIÓN Y DOCUMENTOS */}
+                  {paso === 7 && (
                     <div className="space-y-6 animate-in fade-in-50">
                       <div className="border-b border-border pb-4">
                         <h2 className="text-lg font-bold text-foreground flex items-center gap-2">
                           <FileCheck2 className="w-5 h-5 text-primary" />
-                          Paso 4: Documentos, Autorizaciones y Firma
+                          Paso 7: Autorizaciones, Declaración y Documentos
                         </h2>
                         <p className="text-xs text-muted-foreground mt-1">
                           Adjunta los certificados disponibles (PDF o imagen), revisa las autorizaciones institucionales y confirma tu adhesión al PEI, RICE y proceso SAE.
@@ -1815,7 +1741,7 @@ function PublicMatriculaPortal() {
                       <div className="flex justify-between pt-4">
                         <button
                           type="button"
-                          onClick={() => setPaso(3)}
+                          onClick={() => setPaso(6)}
                           className="px-5 py-2.5 bg-surface-2 hover:bg-surface-3 text-foreground font-semibold rounded-lg text-xs flex items-center gap-2"
                         >
                           <ArrowLeft className="w-4 h-4" /> Volver
