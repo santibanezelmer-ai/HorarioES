@@ -24,6 +24,7 @@ import {
   Upload,
   AlertCircle,
   Sparkles,
+  PencilLine,
 } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
@@ -35,7 +36,17 @@ import {
 } from "@/lib/secretaria-documentos.functions";
 import { MIMES_PERMITIDOS, TAMANO_MAXIMO_DOCUMENTO } from "@/lib/matricula-documentos.shared";
 import { PageHeader } from "@/components/PageHeader";
-import { printFit } from "@/lib/print";
+import { FichaMatriculaVista } from "@/components/matricula/FichaMatriculaVista";
+import { VerificacionPanel } from "@/components/matricula/VerificacionPanel";
+import { AntecedentesDialog } from "@/components/matricula/AntecedentesDialog";
+import { CorregirMatriculaDialog } from "@/components/matricula/CorregirMatriculaDialog";
+import { usePermisosMatricula } from "@/lib/use-permisos-matricula";
+import { useUserRoles } from "@/lib/use-role";
+import {
+  leerVerificacion,
+  mensajeErrorMatricula,
+  sePuedeOficializar,
+} from "@/lib/matricula-revision";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import type {
   Matricula,
@@ -80,6 +91,13 @@ const ESTADO_BADGE: Record<
     border: "border-warning/30",
     icon: AlertTriangle,
   },
+  verificada: {
+    label: "Verificada",
+    bg: "bg-primary/10",
+    text: "text-primary",
+    border: "border-primary/30",
+    icon: ShieldCheck,
+  },
   aprobada: {
     label: "Matriculado / Aprobado",
     bg: "bg-success/10",
@@ -106,7 +124,15 @@ const ESTADO_BADGE: Record<
 function FichaMatriculaAdminPage() {
   const { id } = Route.useParams();
   const navigate = useNavigate();
-  const { user, profile, session } = useAuth();
+  const { profile, session } = useAuth();
+  const { permisos } = usePermisosMatricula();
+  // Quien solo tiene el rol «viewer» no puede modificar (política RLS c1_viewer_sin_modificacion):
+  // no se le muestran acciones que la base de datos rechazaría.
+  const { data: rolesUsuario = [] } = useUserRoles();
+  const soloLectura = rolesUsuario.length > 0 && rolesUsuario.every((r) => r === "viewer");
+  const [verFicha, setVerFicha] = useState(false);
+  const [editarAntecedentes, setEditarAntecedentes] = useState(false);
+  const [corregir, setCorregir] = useState(false);
   const colegioId = profile?.colegio_id;
   const queryClient = useQueryClient();
 
@@ -234,20 +260,6 @@ function FichaMatriculaAdminPage() {
     },
   });
 
-  // Cargar colegio info para la impresión
-  const { data: colegioData } = useQuery({
-    queryKey: ["colegio-info", colegioId],
-    enabled: !!colegioId,
-    queryFn: async () => {
-      const { data } = await supabase
-        .from("colegios")
-        .select("id, nombre, slug, logo_url")
-        .eq("id", colegioId!)
-        .maybeSingle();
-      return data;
-    },
-  });
-
   // Cargar documentos asociados a esta matrícula
   const { data: documentos = [], refetch: refetchDocs } = useQuery({
     queryKey: ["matricula-docs", id],
@@ -303,10 +315,10 @@ function FichaMatriculaAdminPage() {
   // Mutación: Aprobar Matrícula (RPC atómica)
   const mutationAprobar = useMutation({
     mutationFn: async ({ cursoId }: { cursoId: string }) => {
+      // El revisor es siempre el usuario de la sesión: lo determina la base de datos.
       const { data, error } = await supabase.rpc("aprobar_matricula", {
         p_matricula_id: id,
         p_curso_id: cursoId,
-        p_revisor_id: user?.id || null,
       });
       if (error) throw error;
       return data;
@@ -321,8 +333,31 @@ function FichaMatriculaAdminPage() {
       queryClient.invalidateQueries({ queryKey: ["matriculas-stats"] });
       refetch();
     },
-    onError: (err: any) => {
-      toast.error(`Error al aprobar matrícula: ${err.message}`);
+    onError: (err: unknown) => {
+      toast.error(mensajeErrorMatricula(err, "No se pudo oficializar la matrícula"));
+      // La verificación que hizo la base de datos puede haber cambiado
+      queryClient.invalidateQueries({ queryKey: ["matricula-detail", id] });
+    },
+  });
+
+  // Mutación: Verificar ficha (RUN, duplicados, año, curso, cupo, obligatorios, apoderado)
+  const mutationVerificar = useMutation({
+    mutationFn: async () => {
+      const { data, error } = await supabase.rpc("verificar_matricula", {
+        p_matricula_id: id,
+        p_curso_id: selectedCursoId || undefined,
+      });
+      if (error) throw error;
+      return leerVerificacion(data);
+    },
+    onSuccess: (r) => {
+      if (r?.ok) toast.success("Ficha verificada: lista para oficializar");
+      else toast.warning("La ficha tiene observaciones que impiden oficializar");
+      queryClient.invalidateQueries({ queryKey: ["matricula-detail", id] });
+      queryClient.invalidateQueries({ queryKey: ["matriculas-list"] });
+    },
+    onError: (err: unknown) => {
+      toast.error(mensajeErrorMatricula(err, "No se pudo verificar la ficha"));
     },
   });
 
@@ -358,8 +393,8 @@ function FichaMatriculaAdminPage() {
       queryClient.invalidateQueries({ queryKey: ["matriculas-list"] });
       refetch();
     },
-    onError: (err: any) => {
-      toast.error(`Error al actualizar estado: ${err.message}`);
+    onError: (err: unknown) => {
+      toast.error(mensajeErrorMatricula(err, "No se pudo actualizar el estado"));
     },
   });
 
@@ -386,10 +421,6 @@ function FichaMatriculaAdminPage() {
       toast.error(`Error en documento: ${err.message}`);
     },
   });
-
-  const handlePrint = () => {
-    printFit("ficha-matricula-print", "portrait");
-  };
 
   if (isLoading) {
     return (
@@ -424,6 +455,7 @@ function FichaMatriculaAdminPage() {
   const motivoPublico = (matricula as { motivo_observacion_publico?: string | null })
     .motivo_observacion_publico;
 
+  const verificacion = leerVerificacion(matricula.verificacion);
   const badge = ESTADO_BADGE[matricula.estado] || ESTADO_BADGE.solicitada;
   const BadgeIcon = badge.icon;
   const cursoActual =
@@ -445,22 +477,52 @@ function FichaMatriculaAdminPage() {
         {/* Acciones de Cabecera */}
         <div className="flex items-center gap-2.5">
           <button
-            onClick={handlePrint}
+            onClick={() => setVerFicha(true)}
             className="inline-flex items-center gap-2 px-3.5 py-2 bg-surface hover:bg-surface-2 text-foreground border border-border rounded-lg text-xs font-semibold shadow-sm transition-all"
           >
-            <Printer className="w-4 h-4 text-primary" /> Imprimir Ficha Oficial
+            <Printer className="w-4 h-4 text-primary" /> Ficha: imprimir / PDF
           </button>
 
-          {matricula.estado !== "aprobada" && (
+          {!soloLectura && (permisos.verificar || matricula.estado !== "aprobada") && (
+            <button
+              onClick={() => setEditarAntecedentes(true)}
+              className="inline-flex items-center gap-2 px-3.5 py-2 bg-surface hover:bg-surface-2 text-foreground border border-border rounded-lg text-xs font-semibold shadow-sm transition-all"
+            >
+              <FileText className="w-4 h-4 text-primary" /> Antecedentes
+            </button>
+          )}
+
+          {permisos.verificar && (matricula.estado === "aprobada" || matricula.estado === "retirada") && (
+            <button
+              onClick={() => setCorregir(true)}
+              className="inline-flex items-center gap-2 px-3.5 py-2 bg-surface hover:bg-surface-2 text-foreground border border-border rounded-lg text-xs font-semibold shadow-sm transition-all"
+            >
+              <PencilLine className="w-4 h-4 text-primary" />
+              {permisos.aprobar ? "Corregir datos" : "Correcciones"}
+            </button>
+          )}
+
+          {permisos.verificar && sePuedeOficializar(matricula.estado) && (
+            <button
+              onClick={() => mutationVerificar.mutate()}
+              disabled={mutationVerificar.isPending}
+              className="inline-flex items-center gap-2 px-3.5 py-2 bg-primary/10 text-primary hover:bg-primary/20 border border-primary/30 rounded-lg text-xs font-semibold transition-all disabled:opacity-50"
+            >
+              <ShieldCheck className="w-4 h-4" />
+              {mutationVerificar.isPending ? "Verificando…" : "Verificar"}
+            </button>
+          )}
+
+          {permisos.aprobar && sePuedeOficializar(matricula.estado) && (
             <button
               onClick={() => setIsApprovingModalOpen(true)}
               className="inline-flex items-center gap-2 px-4 py-2 bg-success hover:bg-success text-success-foreground rounded-lg text-xs font-bold shadow-md shadow-success/20 transition-all"
             >
-              <CheckCircle2 className="w-4 h-4" /> Aprobar Matrícula
+              <CheckCircle2 className="w-4 h-4" /> Aprobar y oficializar
             </button>
           )}
 
-          {matricula.estado !== "observada" && (
+          {!soloLectura && sePuedeOficializar(matricula.estado) && matricula.estado !== "observada" && (
             <button
               onClick={() => setIsObservarModalOpen(true)}
               className="inline-flex items-center gap-2 px-3.5 py-2 bg-warning/10 text-warning hover:bg-warning/20 border border-warning/30 rounded-lg text-xs font-semibold transition-all"
@@ -469,7 +531,7 @@ function FichaMatriculaAdminPage() {
             </button>
           )}
 
-          {matricula.estado === "solicitada" && (
+          {!soloLectura && matricula.estado === "solicitada" && (
             <button
               onClick={() =>
                 mutationCambiarEstado.mutate({ nuevoEstado: "en_revision" })
@@ -560,6 +622,21 @@ function FichaMatriculaAdminPage() {
           </div>
         </div>
       </div>
+
+      {/* Verificación antes de oficializar */}
+      {matricula.estado !== "aprobada" && (
+        <div className="bg-surface border border-border rounded-2xl p-5 shadow-sm space-y-3">
+          <h2 className="text-sm font-bold text-foreground flex items-center gap-2">
+            <ShieldCheck className="w-4 h-4 text-primary" /> Verificación de la ficha
+          </h2>
+          <VerificacionPanel resultado={verificacion} />
+          {!permisos.aprobar && sePuedeOficializar(matricula.estado) && (
+            <p className="text-[11px] text-muted-foreground">
+              Oficializar corresponde a Administración, Dirección o a quien ellas autoricen.
+            </p>
+          )}
+        </div>
+      )}
 
       {/* Grid Principal de Datos */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
@@ -994,7 +1071,7 @@ function FichaMatriculaAdminPage() {
 
             <button
               onClick={() => mutationObs.mutate(obsInterna)}
-              disabled={mutationObs.isPending || !obsModificada}
+              disabled={soloLectura || mutationObs.isPending || !obsModificada}
               className="w-full py-2 bg-primary hover:bg-primary/90 text-primary-foreground font-semibold rounded-lg text-xs shadow-sm transition-all disabled:opacity-50"
             >
               {mutationObs.isPending ? "Guardando…" : "Guardar Observaciones"}
@@ -1010,7 +1087,7 @@ function FichaMatriculaAdminPage() {
             <div className="flex items-center justify-between">
               <DialogTitle asChild><h3 className="text-base font-bold text-foreground flex items-center gap-2">
                 <CheckCircle2 className="w-5 h-5 text-success" />
-                Confirmar Aprobación de Matrícula
+                Aprobar y oficializar matrícula
               </h3></DialogTitle>
               <button
                 aria-label="Cerrar"
@@ -1022,10 +1099,14 @@ function FichaMatriculaAdminPage() {
             </div>
 
             <p className="text-xs text-muted-foreground">
-              Al aprobar esta matrícula, el sistema asignará el correlativo oficial{" "}
-              <strong>N° de Matrícula</strong> para el período 2026 y registrará
-              automáticamente al estudiante en la nómina oficial del curso.
+              Antes de oficializar se vuelve a verificar la ficha. Si no hay errores, se asigna el
+              correlativo oficial <strong>N° de Matrícula</strong> del año{" "}
+              {matricula.periodos_matricula?.anio ?? ""}, se incorpora al estudiante a la nómina del
+              curso (sin duplicarlo si ya existe) y queda registrado quién aprobó, con fecha y hora.
             </p>
+            {verificacion && !verificacion.ok && (
+              <VerificacionPanel resultado={verificacion} />
+            )}
 
             <div className="space-y-3">
               <label className="block text-xs font-semibold text-foreground">
@@ -1061,7 +1142,7 @@ function FichaMatriculaAdminPage() {
                 }
                 className="px-5 py-2 bg-success hover:bg-success text-success-foreground rounded-lg text-xs font-bold shadow-md shadow-success/20 disabled:opacity-50"
               >
-                {mutationAprobar.isPending ? "Aprobando…" : "Confirmar y Matricular"}
+                {mutationAprobar.isPending ? "Oficializando…" : "Oficializar"}
               </button>
             </div>
           </DialogContent>
@@ -1125,253 +1206,28 @@ function FichaMatriculaAdminPage() {
       </Dialog>
     )}
 
-      {/* ========================================================================= */}
-      {/* FICHA OFICIAL IMPRIMIBLE (#ficha-matricula-print / #print-area)           */}
-      {/* Formato ministerial estricto para impresión escolar chilena              */}
-      {/* ========================================================================= */}
-      <div
-        id="ficha-matricula-print"
-        className="hidden print:block text-black bg-white p-8 max-w-[760px] mx-auto text-[10pt] font-sans leading-tight"
-        style={{ color: "#000" }}
-      >
-        {/* Cabecera Oficial */}
-        <div className="border-b-2 border-black pb-3 mb-4">
-          <div className="flex items-center justify-between">
-            <div>
-              <p className="text-[8pt] font-bold uppercase tracking-widest text-neutral-600">
-                República de Chile — Ministerio de Educación
-              </p>
-              <h2 className="text-xl font-bold uppercase tracking-tight text-black">
-                {colegioData?.nombre || "Establecimiento Educacional"}
-              </h2>
-              <p className="text-[9pt] text-neutral-800">
-                Libro de Matrícula y Registro Escolar Oficial
-              </p>
-            </div>
-            <div className="text-right border border-black p-2 rounded">
-              <div className="text-[8pt] uppercase font-bold text-neutral-700">
-                N° de Matrícula
-              </div>
-              <div className="text-lg font-bold font-mono text-black">
-                {matricula.numero_matricula ? `#${matricula.numero_matricula}` : "PENDIENTE"}
-              </div>
-              <div className="text-[7.5pt] font-mono text-neutral-600 mt-0.5">
-                Cód: {matricula.codigo_seguimiento}
-              </div>
-            </div>
-          </div>
-        </div>
-
-        <div className="text-center font-bold text-sm uppercase underline mb-4">
-          Ficha Única de Matrícula — Año Escolar{" "}
-          {matricula.periodos_matricula?.anio || 2026}
-        </div>
-
-        {/* I. Antecedentes del Estudiante */}
-        <div className="mb-4">
-          <div className="bg-neutral-200 font-bold px-2 py-1 text-[9pt] border border-black uppercase">
-            I. Identificación del Estudiante
-          </div>
-          <table className="w-full border-collapse border border-black text-[9pt]">
-            <tbody>
-              <tr>
-                <td className="border border-black p-1.5 font-bold w-1/3">Apellidos:</td>
-                <td className="border border-black p-1.5" colSpan={3}>
-                  {matricula.estudiante_apellidos}
-                </td>
-              </tr>
-              <tr>
-                <td className="border border-black p-1.5 font-bold">Nombres:</td>
-                <td className="border border-black p-1.5" colSpan={3}>
-                  {matricula.estudiante_nombres}
-                </td>
-              </tr>
-              <tr>
-                <td className="border border-black p-1.5 font-bold">RUN / IPE:</td>
-                <td className="border border-black p-1.5 font-mono">
-                  {matricula.estudiante_rut || "Sin RUN (IPE registrado)"}
-                </td>
-                <td className="border border-black p-1.5 font-bold w-1/4">F. Nacimiento:</td>
-                <td className="border border-black p-1.5">
-                  {matricula.estudiante_fecha_nacimiento || "—"}
-                </td>
-              </tr>
-              <tr>
-                <td className="border border-black p-1.5 font-bold">Sexo / Género:</td>
-                <td className="border border-black p-1.5 capitalize">
-                  {matricula.estudiante_genero || "—"}
-                </td>
-                <td className="border border-black p-1.5 font-bold">Nacionalidad:</td>
-                <td className="border border-black p-1.5">
-                  {matricula.estudiante_nacionalidad || "Chilena"}
-                </td>
-              </tr>
-              <tr>
-                <td className="border border-black p-1.5 font-bold">Domicilio:</td>
-                <td className="border border-black p-1.5" colSpan={3}>
-                  {matricula.estudiante_direccion || "—"},{" "}
-                  {matricula.estudiante_comuna || ""}
-                </td>
-              </tr>
-              <tr>
-                <td className="border border-black p-1.5 font-bold">Vive con:</td>
-                <td className="border border-black p-1.5" colSpan={3}>
-                  {matricula.estudiante_vive_con || "Ambos Padres"}
-                </td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
-
-        {/* II. Antecedentes Académicos */}
-        <div className="mb-4">
-          <div className="bg-neutral-200 font-bold px-2 py-1 text-[9pt] border border-black uppercase">
-            II. Antecedentes Académicos
-          </div>
-          <table className="w-full border-collapse border border-black text-[9pt]">
-            <tbody>
-              <tr>
-                <td className="border border-black p-1.5 font-bold w-1/3">Curso Asignado:</td>
-                <td className="border border-black p-1.5 font-bold">
-                  {matricula.cursos_asignado?.nombre || matricula.cursos_postula?.nombre}
-                </td>
-                <td className="border border-black p-1.5 font-bold w-1/4">Repitente:</td>
-                <td className="border border-black p-1.5">
-                  {matricula.repite_grado ? "SÍ" : "NO"}
-                </td>
-              </tr>
-              <tr>
-                <td className="border border-black p-1.5 font-bold">Colegio Procedencia:</td>
-                <td className="border border-black p-1.5" colSpan={3}>
-                  {matricula.colegio_procedencia || "Establecimiento actual (Continuidad)"}
-                </td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
-
-        {/* III. Antecedentes de Salud y PIE */}
-        <div className="mb-4">
-          <div className="bg-neutral-200 font-bold px-2 py-1 text-[9pt] border border-black uppercase">
-            III. Antecedentes de Salud y Apoyo Escolar
-          </div>
-          <table className="w-full border-collapse border border-black text-[9pt]">
-            <tbody>
-              <tr>
-                <td className="border border-black p-1.5 font-bold w-1/3">Previsión Médica:</td>
-                <td className="border border-black p-1.5">
-                  {matricula.prevision_salud || "FONASA"}
-                </td>
-                <td className="border border-black p-1.5 font-bold w-1/4">Pertenece a PIE:</td>
-                <td className="border border-black p-1.5 font-bold">
-                  {matricula.es_pie ? "SÍ" : "NO"}
-                </td>
-              </tr>
-              {matricula.es_pie && (
-                <tr>
-                  <td className="border border-black p-1.5 font-bold">Diagnóstico PIE:</td>
-                  <td className="border border-black p-1.5" colSpan={3}>
-                    {matricula.diagnostico_pie || "En proceso de diagnóstico"}
-                  </td>
-                </tr>
-              )}
-              <tr>
-                <td className="border border-black p-1.5 font-bold">Alergias / Patologías:</td>
-                <td className="border border-black p-1.5" colSpan={3}>
-                  {matricula.alergias_enfermedades || "Ninguna declarada"}
-                </td>
-              </tr>
-              <tr>
-                <td className="border border-black p-1.5 font-bold">Medicamentos habituales:</td>
-                <td className="border border-black p-1.5" colSpan={3}>
-                  {matricula.medicamentos || "Ninguno declarado"}
-                </td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
-
-        {/* IV. Datos de los Apoderados */}
-        <div className="mb-4">
-          <div className="bg-neutral-200 font-bold px-2 py-1 text-[9pt] border border-black uppercase">
-            IV. Identificación de Apoderados
-          </div>
-          <table className="w-full border-collapse border border-black text-[9pt]">
-            <tbody>
-              <tr>
-                <td className="border border-black p-1.5 font-bold w-1/3">Apoderado Titular:</td>
-                <td className="border border-black p-1.5" colSpan={3}>
-                  {matricula.apoderado_titular_nombres} {matricula.apoderado_titular_apellidos}
-                </td>
-              </tr>
-              <tr>
-                <td className="border border-black p-1.5 font-bold">RUN Titular:</td>
-                <td className="border border-black p-1.5 font-mono">
-                  {matricula.apoderado_titular_rut}
-                </td>
-                <td className="border border-black p-1.5 font-bold w-1/4">Parentesco:</td>
-                <td className="border border-black p-1.5">
-                  {matricula.apoderado_titular_parentesco}
-                </td>
-              </tr>
-              <tr>
-                <td className="border border-black p-1.5 font-bold">Teléfono de Contacto:</td>
-                <td className="border border-black p-1.5 font-mono">
-                  {matricula.apoderado_titular_telefono}
-                </td>
-                <td className="border border-black p-1.5 font-bold">Correo Electrónico:</td>
-                <td className="border border-black p-1.5">
-                  {matricula.apoderado_titular_email || "—"}
-                </td>
-              </tr>
-              {matricula.apoderado_suplente_nombres && (
-                <>
-                  <tr>
-                    <td className="border border-black p-1.5 font-bold">Apoderado Suplente:</td>
-                    <td className="border border-black p-1.5" colSpan={3}>
-                      {matricula.apoderado_suplente_nombres} (
-                      {matricula.apoderado_suplente_parentesco || "Suplente"}) — Fono:{" "}
-                      {matricula.apoderado_suplente_telefono || "—"}
-                    </td>
-                  </tr>
-                </>
-              )}
-            </tbody>
-          </table>
-        </div>
-
-        {/* V. Declaración y Compromiso */}
-        <div className="border border-black p-2.5 text-[8pt] text-justify mb-8 leading-snug">
-          <strong>DECLARACIÓN JURADA Y COMPROMISO:</strong> El apoderado que suscribe declara bajo
-          juramento que todos los datos contenidos en el presente documento son fidedignos y
-          actualizados. Asimismo, declara tomar conocimiento y aceptar el Proyecto Educativo
-          Institucional (PEI) y el Reglamento Interno de Convivencia Escolar (RICE), comprometiéndose
-          a velar por la asistencia regular, puntualidad y cumplimiento escolar del estudiante.
-        </div>
-
-        {/* Cuadro de Firmas */}
-        <div className="grid grid-cols-2 gap-12 pt-8 text-center text-[9pt]">
-          <div className="border-t border-black pt-2">
-            <p className="font-bold">
-              {matricula.apoderado_titular_nombres} {matricula.apoderado_titular_apellidos}
-            </p>
-            <p className="font-mono text-[8pt]">RUN: {matricula.apoderado_titular_rut}</p>
-            <p className="text-[8pt] text-neutral-600">Firma Apoderado Titular</p>
-          </div>
-          <div className="border-t border-black pt-2">
-            <p className="font-bold">Dirección / Encargado de Matrícula</p>
-            <p className="text-[8pt] text-neutral-600">
-              {colegioData?.nombre || "Establecimiento Educacional"}
-            </p>
-            <p className="text-[8pt] text-neutral-600">Firma y Timbre Oficial</p>
-          </div>
-        </div>
-
-        <div className="text-center text-[7pt] text-neutral-500 mt-6 pt-2 border-t border-neutral-300">
-          Documento generado por HorarioES — Fecha de emisión:{" "}
-          {new Date().toLocaleDateString("es-CL")} {new Date().toLocaleTimeString("es-CL")}
-        </div>
-      </div>
+      {verFicha && (
+        <FichaMatriculaVista
+          matricula={matricula}
+          anio={matricula.periodos_matricula?.anio ?? null}
+          onClose={() => setVerFicha(false)}
+        />
+      )}
+      {corregir && (
+        <CorregirMatriculaDialog
+          matricula={matricula as unknown as Record<string, unknown> & { id: string }}
+          soloLectura={!permisos.aprobar}
+          onClose={() => setCorregir(false)}
+        />
+      )}
+      {editarAntecedentes && (
+        <AntecedentesDialog
+          matriculaId={matricula.id}
+          valor={matricula.ficha_complementaria}
+          oficializada={matricula.estado === "aprobada"}
+          onClose={() => setEditarAntecedentes(false)}
+        />
+      )}
     </div>
   );
 }

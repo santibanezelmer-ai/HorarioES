@@ -163,7 +163,7 @@ function useMetricasColegio(habilitado: boolean) {
             .from("matriculas")
             .select("id", { count: "exact", head: true })
             .eq("colegio_id", c)
-            .in("estado", ["solicitada", "en_revision", "observada"]),
+            .in("estado", ["solicitada", "en_revision", "observada", "verificada"]),
         ),
         contar(() =>
           supabase

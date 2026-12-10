@@ -20,6 +20,8 @@ import {
   Calendar,
   Settings2,
   Power,
+  Printer,
+  ShieldCheck,
 } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
@@ -43,6 +45,19 @@ import { Cargando, DataTable, StatCard } from "@/components/institucional";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { useColegioActual } from "@/lib/use-colegio-actual";
 import { slugPortalPublico } from "@/lib/portal-publico";
+import { FichaMatriculaVista } from "@/components/matricula/FichaMatriculaVista";
+import { AprobadoresDialog } from "@/components/matricula/AprobadoresDialog";
+import { usePermisosMatricula } from "@/lib/use-permisos-matricula";
+import {
+  ESTADOS_PENDIENTES,
+  erroresParaGuardar,
+  filtrarMatriculas,
+  leerVerificacion,
+  mensajeErrorMatricula,
+  observacionesParaOficializar,
+  sePuedeOficializar,
+  type FiltrosMatricula,
+} from "@/lib/matricula-revision";
 export const Route = createFileRoute("/matricula")({
   head: () => ({ meta: [{ title: "Matrícula — HorarioES" }] }),
   component: MatriculaAdminRuta,
@@ -85,6 +100,12 @@ const ESTADO_BADGE: Record<
     text: "text-warning",
     border: "border-warning/30",
   },
+  verificada: {
+    label: "Verificada",
+    bg: "bg-primary/10",
+    text: "text-primary",
+    border: "border-primary/30",
+  },
   aprobada: {
     label: "Matriculado(a)",
     bg: "bg-success/10",
@@ -106,7 +127,10 @@ const ESTADO_BADGE: Record<
 };
 
 function MatriculaAdminPage() {
-  const { profile, user, session } = useAuth();
+  const { profile, session } = useAuth();
+  const { permisos } = usePermisosMatricula();
+  const [fichaVista, setFichaVista] = useState<{ m: Matricula | null; anio: number | null } | null>(null);
+  const [verAprobadores, setVerAprobadores] = useState(false);
   // Portal público del colegio de la sesión; sin slug válido el botón no se muestra.
   const { data: colegioActual } = useColegioActual();
   const slugPortal = slugPortalPublico(colegioActual, profile?.colegio_id);
@@ -117,7 +141,8 @@ function MatriculaAdminPage() {
 
   const [q, setQ] = useState("");
   const [cursoFilter, setCursoFilter] = useState("");
-  const [estadoFilter, setEstadoFilter] = useState<string>("todas");
+  const [estadoFilter, setEstadoFilter] = useState<FiltrosMatricula["estado"]>("pendientes");
+  const [anioFilter, setAnioFilter] = useState<number | null>(null);
   const [approvingMatricula, setApprovingMatricula] = useState<Matricula | null>(null);
   const [selectedCursoId, setSelectedCursoId] = useState("");
   const [isPeriodosModalOpen, setIsPeriodosModalOpen] = useState(false);
@@ -209,7 +234,8 @@ function MatriculaAdminPage() {
         .select(`
           *,
           cursos_postula:curso_postula_id(id, nombre, nivel),
-          cursos_asignado:curso_asignado_id(id, nombre, nivel)
+          cursos_asignado:curso_asignado_id(id, nombre, nivel),
+          periodos_matricula:periodo_id(id, anio, nombre)
         `)
         .eq("colegio_id", colegioId!)
         .order("numero_matricula", { nullsFirst: false })
@@ -222,22 +248,23 @@ function MatriculaAdminPage() {
   // Mutación para aprobar matrícula mediante función RPC
   const aprobarMutation = useMutation({
     mutationFn: async ({ matId, cursoId }: { matId: string; cursoId: string }) => {
+      // El aprobador es el usuario de la sesión: lo determina la base de datos.
       const { data, error } = await supabase.rpc("aprobar_matricula", {
         p_matricula_id: matId,
         p_curso_id: cursoId,
-        p_revisor_id: user?.id,
       });
       if (error) throw error;
-      return data;
+      return data as { numero_matricula?: number } | null;
     },
-    onSuccess: () => {
-      toast.success("¡Matrícula aprobada exitosamente y alumno sincronizado!");
+    onSuccess: (data) => {
+      toast.success(`Matrícula oficializada con el N° ${data?.numero_matricula ?? ""}`);
       setApprovingMatricula(null);
       queryClient.invalidateQueries({ queryKey: ["matriculas-list"] });
       queryClient.invalidateQueries({ queryKey: ["alumnos-all"] });
     },
     onError: (err: unknown) => {
-      toast.error(err instanceof Error ? err.message : "Error al aprobar matrícula");
+      toast.error(mensajeErrorMatricula(err, "No se pudo oficializar la matrícula"));
+      queryClient.invalidateQueries({ queryKey: ["matriculas-list"] });
     },
   });
 
@@ -260,7 +287,7 @@ function MatriculaAdminPage() {
     apoderado_titular_parentesco: "Madre",
     apoderado_titular_telefono: "",
     apoderado_titular_email: "",
-    aprobar_inmediato: true,
+    aprobar_inmediato: false,
   });
 
   // Mutación: Crear Matrícula Presencial (Operadores/Secretaría/Docentes)
@@ -268,15 +295,9 @@ function MatriculaAdminPage() {
     mutationFn: async () => {
       if (!colegioId) throw new Error("Colegio no identificado");
       if (!periodoActivo) throw new Error("No hay un período de matrícula activo configurado");
-      if (!nuevaForm.estudiante_nombres.trim() || !nuevaForm.estudiante_apellidos.trim()) {
-        throw new Error("Debe ingresar los nombres y apellidos del estudiante");
-      }
-      if (!nuevaForm.curso_id) {
-        throw new Error("Debe seleccionar el curso a inscribir");
-      }
-      if (!nuevaForm.apoderado_titular_nombres.trim() || !nuevaForm.apoderado_titular_rut.trim()) {
-        throw new Error("Debe ingresar el nombre y RUN del apoderado titular");
-      }
+      const faltan = erroresParaGuardar(nuevaForm);
+      if (faltan.length) throw new Error(faltan.join(". "));
+      const oficializar = nuevaForm.aprobar_inmediato && permisos.aprobar;
 
       const cleanRutEst = nuevaForm.estudiante_rut.trim()
         ? formatRut(nuevaForm.estudiante_rut.trim())
@@ -289,8 +310,8 @@ function MatriculaAdminPage() {
           colegio_id: colegioId,
           periodo_id: periodoActivo.id,
           curso_postula_id: nuevaForm.curso_id,
-          curso_asignado_id: nuevaForm.aprobar_inmediato ? nuevaForm.curso_id : null,
-          estado: nuevaForm.aprobar_inmediato ? ("en_revision" as MatriculaEstado) : ("solicitada" as MatriculaEstado),
+          // Ficha presencial: queda en revisión; el curso definitivo lo fija la oficialización.
+          estado: "en_revision" as MatriculaEstado,
           estudiante_nombres: nuevaForm.estudiante_nombres.trim(),
           estudiante_apellidos: nuevaForm.estudiante_apellidos.trim(),
           estudiante_rut: cleanRutEst,
@@ -313,22 +334,33 @@ function MatriculaAdminPage() {
 
       if (insertError) throw insertError;
 
-      if (nuevaForm.aprobar_inmediato) {
+      if (oficializar) {
+        // La ficha ya quedó guardada; si la oficialización falla, se informa sin perderla.
         const { data: aprobado, error: rpcError } = await supabase.rpc("aprobar_matricula", {
           p_matricula_id: nuevaMat.id,
           p_curso_id: nuevaForm.curso_id,
-          p_revisor_id: user?.id,
         });
-        if (rpcError) throw rpcError;
-        return { nuevaMat, aprobado };
+        if (rpcError) {
+          return {
+            nuevaMat,
+            aprobado: null,
+            errorOficializar: mensajeErrorMatricula(rpcError, "No se pudo oficializar"),
+          };
+        }
+        return { nuevaMat, aprobado, errorOficializar: null };
       }
 
-      return { nuevaMat, aprobado: null };
+      return { nuevaMat, aprobado: null, errorOficializar: null };
     },
     onSuccess: (data) => {
-      if (data.aprobado) {
+      if (data.errorOficializar) {
+        toast.warning(
+          `La ficha quedó guardada en revisión, pero no se oficializó: ${data.errorOficializar}`,
+          { duration: 10000 },
+        );
+      } else if (data.aprobado) {
         toast.success(
-          `¡Matrícula aprobada exitosamente! Asignado N° ${(data.aprobado as any).numero_matricula || ""}`
+          `Matrícula oficializada con el N° ${(data.aprobado as { numero_matricula?: number }).numero_matricula ?? ""}`
         );
       } else {
         toast.success("Ficha de matrícula presencial guardada en el sistema");
@@ -352,53 +384,42 @@ function MatriculaAdminPage() {
         apoderado_titular_parentesco: "Madre",
         apoderado_titular_telefono: "",
         apoderado_titular_email: "",
-        aprobar_inmediato: true,
+        aprobar_inmediato: false,
       });
       queryClient.invalidateQueries({ queryKey: ["matriculas-list"] });
       queryClient.invalidateQueries({ queryKey: ["alumnos-all"] });
     },
-    onError: (err: any) => {
-      if (err.message?.includes("uq_matricula_estudiante_periodo") || err.code === "23505") {
-        toast.error("Este estudiante ya cuenta con una matrícula activa en este período escolar");
-      } else {
-        toast.error(err.message || "Error al registrar matrícula presencial");
-      }
+    onError: (err: unknown) => {
+      toast.error(mensajeErrorMatricula(err, "Error al registrar matrícula presencial"));
     },
   });
 
-  // Filtrado
-  const filtered = useMemo(() => {
-    return matriculas.filter((m) => {
-      if (estadoFilter !== "todas" && m.estado !== estadoFilter) return false;
-      const cId = m.curso_asignado_id || m.curso_postula_id;
-      if (cursoFilter && cId !== cursoFilter) return false;
+  // Años disponibles (de los períodos de las fichas)
+  const anios = useMemo(
+    () =>
+      [...new Set(matriculas.map((m) => m.periodos_matricula?.anio).filter((a): a is number => !!a))].sort(
+        (a, b) => b - a,
+      ),
+    [matriculas],
+  );
 
-      if (q.trim()) {
-        const term = q.trim().toLowerCase();
-        const fullEst = `${m.estudiante_nombres} ${m.estudiante_apellidos}`.toLowerCase();
-        const rutEst = (m.estudiante_rut || "").toLowerCase();
-        const cod = (m.codigo_seguimiento || "").toLowerCase();
-        const apoderado = `${m.apoderado_titular_nombres} ${m.apoderado_titular_apellidos}`.toLowerCase();
-        if (
-          !fullEst.includes(term) &&
-          !rutEst.includes(term) &&
-          !cod.includes(term) &&
-          !apoderado.includes(term)
-        ) {
-          return false;
-        }
-      }
-      return true;
-    });
-  }, [matriculas, estadoFilter, cursoFilter, q]);
+  // Filtrado: curso, año, estado (incluye «pendientes») y búsqueda por nombre o RUN
+  const filtered = useMemo(
+    () =>
+      filtrarMatriculas(matriculas, {
+        consulta: q,
+        cursoId: cursoFilter,
+        estado: estadoFilter,
+        anio: anioFilter,
+      }),
+    [matriculas, estadoFilter, cursoFilter, anioFilter, q],
+  );
 
   // Contadores estadísticos
   const stats = useMemo(() => {
     const total = matriculas.length;
     const aprobadas = matriculas.filter((m) => m.estado === "aprobada").length;
-    const pendientes = matriculas.filter((m) =>
-      ["solicitada", "en_revision"].includes(m.estado)
-    ).length;
+    const pendientes = matriculas.filter((m) => ESTADOS_PENDIENTES.includes(m.estado)).length;
     const observadas = matriculas.filter((m) => m.estado === "observada").length;
     return { total, aprobadas, pendientes, observadas };
   }, [matriculas]);
@@ -642,8 +663,8 @@ function MatriculaAdminPage() {
       <div className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
         <StatCard icon={CheckCircle2} label="Matriculados oficiales" value={stats.aprobadas}
           description="Con número correlativo asignado" tono="exito" />
-        <StatCard icon={Clock} label="Nuevas solicitudes" value={stats.pendientes}
-          description="Pendientes de revisión" tono={stats.pendientes ? "info" : "neutral"}
+        <StatCard icon={Clock} label="Pendientes" value={stats.pendientes}
+          description="Por verificar u oficializar" tono={stats.pendientes ? "info" : "neutral"}
           interpretacion={stats.pendientes ? "Revisar en el listado" : "Sin solicitudes pendientes"} />
         <StatCard icon={AlertTriangle} label="Observadas o con documentos" value={stats.observadas}
           description="Requieren regularización" tono={stats.observadas ? "advertencia" : "exito"}
@@ -658,7 +679,7 @@ function MatriculaAdminPage() {
           <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
           <input
             type="text"
-            placeholder="Buscar por alumno, RUT, apoderado o código MAT-2026…"
+            placeholder="Buscar por nombre, RUN (con o sin puntos), apoderado o código…"
             value={q}
             onChange={(e) => setQ(e.target.value)}
             className="w-full pl-9 pr-3 py-2 bg-surface border border-border rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-ring"
@@ -679,17 +700,59 @@ function MatriculaAdminPage() {
         </select>
 
         <select
-          value={estadoFilter}
-          onChange={(e) => setEstadoFilter(e.target.value)}
+          aria-label="Año escolar"
+          value={anioFilter ?? ""}
+          onChange={(e) => setAnioFilter(e.target.value ? Number(e.target.value) : null)}
           className="bg-surface border border-border rounded-xl px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-ring"
         >
-          <option value="todas">Todos los estados</option>
-          <option value="solicitada">Nuevas solicitudes</option>
-          <option value="en_revision">En revisión</option>
-          <option value="aprobada">Matriculados (Aprobadas)</option>
-          <option value="observada">Observadas</option>
-          <option value="retirada">Retiradas</option>
+          <option value="">Todos los años</option>
+          {anios.map((a) => (
+            <option key={a} value={a}>
+              {a}
+            </option>
+          ))}
         </select>
+
+        <select
+          aria-label="Estado"
+          value={estadoFilter}
+          onChange={(e) => setEstadoFilter(e.target.value as FiltrosMatricula["estado"])}
+          className="bg-surface border border-border rounded-xl px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-ring"
+        >
+          <option value="pendientes">Pendientes (sin oficializar)</option>
+          <option value="todas">Todos los estados</option>
+          <option value="solicitada">Pendiente (nueva)</option>
+          <option value="en_revision">En revisión</option>
+          <option value="observada">Observada</option>
+          <option value="verificada">Verificada</option>
+          <option value="aprobada">Matriculada</option>
+          <option value="rechazada">Rechazada</option>
+          <option value="retirada">Retirada</option>
+        </select>
+      </div>
+
+      <div className="flex flex-wrap items-center gap-2">
+        <button
+          type="button"
+          onClick={() => setFichaVista({ m: null, anio: periodoActivo?.anio ?? anioFilter })}
+          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-surface border border-border hover:bg-surface-2 text-foreground"
+        >
+          <Printer className="w-3.5 h-3.5 text-primary" /> Ficha en blanco
+        </button>
+        {permisos.delegar && colegioId && (
+          <button
+            type="button"
+            onClick={() => setVerAprobadores(true)}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-surface border border-border hover:bg-surface-2 text-foreground"
+          >
+            <ShieldCheck className="w-3.5 h-3.5 text-primary" /> Autorizaciones para oficializar
+          </button>
+        )}
+        {!permisos.aprobar && (
+          <span className="text-[11px] text-muted-foreground">
+            Puedes revisar y gestionar fichas; oficializar corresponde a Administración, Dirección o a quien ellas autoricen.
+          </span>
+        )}
       </div>
 
       {/* Tabla del Libro de Matrícula */}
@@ -778,18 +841,25 @@ function MatriculaAdminPage() {
                 className: "md:text-right",
                 celda: (m) => (
                   <div className="flex flex-wrap items-center justify-end gap-1.5">
-                    {m.estado !== "aprobada" && (
+                    {permisos.aprobar && sePuedeOficializar(m.estado) && (
                       <button
                         onClick={() => {
                           setApprovingMatricula(m);
                           setSelectedCursoId(m.curso_asignado_id || m.curso_postula_id || cursos[0]?.id || "");
                         }}
-                        title="Aprobar matrícula"
+                        title="Aprobar y oficializar"
                         className="inline-flex min-h-8 items-center gap-1 rounded-lg bg-success/10 px-2.5 py-1 text-[11px] font-semibold text-success transition-colors hover:bg-success/20"
                       >
-                        <Check className="h-3.5 w-3.5" /> Aprobar
+                        <Check className="h-3.5 w-3.5" /> Oficializar
                       </button>
                     )}
+                    <button
+                      onClick={() => setFichaVista({ m, anio: m.periodos_matricula?.anio ?? null })}
+                      title="Vista previa, imprimir o descargar PDF"
+                      className="inline-flex min-h-8 items-center gap-1 rounded-lg bg-surface-2 px-2.5 py-1 text-[11px] font-semibold text-foreground transition-colors hover:bg-surface-3 hover:text-primary"
+                    >
+                      <Printer className="h-3.5 w-3.5" /> Ficha
+                    </button>
                     <Link
                       to="/matricula/$id"
                       params={{ id: m.id }}
@@ -811,7 +881,7 @@ function MatriculaAdminPage() {
         <DialogContent ocultarCerrar aria-describedby={undefined} className="bg-surface border border-border rounded-2xl max-w-md w-full p-6 space-y-4">
             <div className="flex items-center justify-between border-b border-border pb-3">
               <DialogTitle asChild><h3 className="font-bold text-base text-foreground flex items-center gap-2">
-                <CheckCircle2 className="w-5 h-5 text-success" /> Aprobar Matrícula Oficial
+                <CheckCircle2 className="w-5 h-5 text-success" /> Aprobar y oficializar matrícula
               </h3></DialogTitle>
               <button
                 aria-label="Cerrar"
@@ -827,9 +897,20 @@ function MatriculaAdminPage() {
               <strong className="text-foreground">
                 {approvingMatricula.estudiante_nombres} {approvingMatricula.estudiante_apellidos}
               </strong>
-              . Se le asignará automáticamente el siguiente número correlativo en el libro y se
-              sincronizará con la nómina de estudiantes.
+              . Antes de oficializar se verifica la ficha (RUN, duplicados, año, curso, cupo y datos
+              obligatorios). Si está correcta, se asigna el siguiente número correlativo y el
+              estudiante se incorpora a la nómina del curso sin duplicarse.
             </p>
+            {(() => {
+              const v = leerVerificacion(approvingMatricula.verificacion);
+              return v && !v.ok ? (
+                <ul className="space-y-1 text-[11px] text-destructive">
+                  {v.errores.map((h, i) => (
+                    <li key={i}>• {h.mensaje}</li>
+                  ))}
+                </ul>
+              ) : null;
+            })()}
 
             <div>
               <label className="block text-xs font-semibold text-muted-foreground mb-1">
@@ -867,7 +948,7 @@ function MatriculaAdminPage() {
                 }
                 className="px-4 py-2 bg-success hover:bg-success text-success-foreground rounded-lg text-xs font-semibold shadow-sm disabled:opacity-50 flex items-center gap-1.5"
               >
-                {aprobarMutation.isPending ? "Aprobando…" : "Confirmar y Matricular"}
+                {aprobarMutation.isPending ? "Oficializando…" : "Oficializar"}
               </button>
             </div>
           </DialogContent>
@@ -1238,7 +1319,21 @@ function MatriculaAdminPage() {
                 </div>
               </div>
 
-              {/* Opción de Aprobación Inmediata */}
+              {/* Observaciones que impedirán oficializar (aviso previo; la base de datos vuelve a verificar) */}
+              {(() => {
+                const obs = observacionesParaOficializar(nuevaForm, new Date().toISOString().slice(0, 10));
+                return obs.length > 0 ? (
+                  <div className="p-3 bg-warning/10 border border-warning/30 rounded-xl text-[11px] text-foreground space-y-0.5">
+                    <p className="font-semibold text-warning">Antes de oficializar habrá que corregir:</p>
+                    {obs.map((o) => (
+                      <p key={o}>• {o}</p>
+                    ))}
+                  </div>
+                ) : null;
+              })()}
+
+              {/* Opción de oficialización inmediata (solo quien puede oficializar) */}
+              {permisos.aprobar && (
               <div className="p-3.5 bg-success/10 border border-success/30 rounded-xl">
                 <label className="flex items-start gap-2.5 cursor-pointer">
                   <input
@@ -1257,12 +1352,14 @@ function MatriculaAdminPage() {
                       Aprobar e Inscribir de Inmediato en el Libro Oficial
                     </span>
                     <span className="text-[11px] text-muted-foreground block mt-0.5">
-                      Asigna automáticamente el siguiente N° correlativo de matrícula y
-                      sincroniza al estudiante en la nómina de alumnos del curso.
+                      Verifica la ficha y, si no tiene errores, asigna el siguiente N° correlativo
+                      e incorpora al estudiante a la nómina del curso. Si hay errores, la ficha
+                      queda guardada en revisión.
                     </span>
                   </div>
                 </label>
               </div>
+              )}
 
               {/* Botones de Acción */}
               <div className="pt-2 border-t border-border flex justify-end gap-2.5">
@@ -1283,8 +1380,8 @@ function MatriculaAdminPage() {
                   ) : (
                     <>
                       <CheckCircle2 className="w-4 h-4" />
-                      {nuevaForm.aprobar_inmediato
-                        ? "Matricular y Oficializar"
+                      {nuevaForm.aprobar_inmediato && permisos.aprobar
+                        ? "Guardar y oficializar"
                         : "Guardar Solicitud"}
                     </>
                   )}
@@ -1294,6 +1391,16 @@ function MatriculaAdminPage() {
           </DialogContent>
       </Dialog>
     )}
+      {fichaVista && (
+        <FichaMatriculaVista
+          matricula={fichaVista.m}
+          anio={fichaVista.anio}
+          onClose={() => setFichaVista(null)}
+        />
+      )}
+      {verAprobadores && colegioId && (
+        <AprobadoresDialog colegioId={colegioId} onClose={() => setVerAprobadores(false)} />
+      )}
       {accessToken && (
         <PeriodosMatriculaDialog
           open={isPeriodosModalOpen}

@@ -87,6 +87,14 @@ const ESTADO_INFO: Record<
     border: "border-warning/30",
     icon: AlertTriangle,
   },
+  verificada: {
+    label: "Antecedentes Verificados",
+    desc: "Los antecedentes fueron revisados sin observaciones. La matrícula está pendiente de oficialización por el establecimiento.",
+    bg: "bg-info/10",
+    text: "text-info",
+    border: "border-info/30",
+    icon: CheckCircle2,
+  },
   aprobada: {
     label: "¡Matrícula Aprobada y Oficializada!",
     desc: "El estudiante se encuentra formalmente matriculado e inscrito en los registros oficiales del establecimiento.",

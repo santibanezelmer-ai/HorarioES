@@ -144,10 +144,24 @@ function ConfiguracionPage() {
                 onChange={(e) => updInforme("decreto", e.target.value)}
               />
             </Field>
+            <Field label="Dirección del establecimiento">
+              <Input
+                value={cfg.informes.direccion}
+                placeholder="Ej. Av. Los Aromos 123"
+                onChange={(e) => updInforme("direccion", e.target.value)}
+              />
+            </Field>
+            <Field label="Teléfono del establecimiento">
+              <Input
+                value={cfg.informes.telefono}
+                placeholder="Ej. 41 222 3333"
+                onChange={(e) => updInforme("telefono", e.target.value)}
+              />
+            </Field>
           </div>
           <p className="text-xs text-muted-foreground">
-            Aparecen en el encabezado y en el texto oficial de cada ficha. El logotipo es el del
-            colegio.
+            Aparecen en el encabezado y en el texto oficial de cada ficha (informes de notas y ficha
+            de matrícula). El logotipo es el del colegio.
           </p>
         </Section>
       </div>

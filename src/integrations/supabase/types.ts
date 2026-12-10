@@ -983,6 +983,30 @@ export type Database = {
           },
         ]
       }
+      matricula_correcciones: {
+        Row: {
+          alumno_antes: Json | null
+          alumno_despues: Json | null
+          alumno_id: string | null
+          antes: Json
+          campos: string[]
+          colegio_id: string
+          corregido_en: string
+          corregido_por: string
+          despues: Json
+          id: string
+          matricula_id: string
+          motivo: string
+        }
+        // Solo inserción desde corregir_matricula_oficializada (la API no tiene permiso de escritura).
+        Insert: {
+          [_ in never]: never
+        }
+        Update: {
+          [_ in never]: never
+        }
+        Relationships: []
+      }
       matriculas: {
         Row: {
           alergias_enfermedades: string | null
@@ -1021,6 +1045,11 @@ export type Database = {
           estudiante_rut: string | null
           estudiante_vive_con: string | null
           fecha_aprobacion: string | null
+          ficha_complementaria: Json
+          motivo_observacion_publico: string | null
+          verificacion: Json | null
+          verificado_en: string | null
+          verificado_por: string | null
           id: string
           medicamentos: string | null
           numero_matricula: number | null
@@ -1070,6 +1099,11 @@ export type Database = {
           estudiante_rut?: string | null
           estudiante_vive_con?: string | null
           fecha_aprobacion?: string | null
+          ficha_complementaria?: Json
+          motivo_observacion_publico?: string | null
+          verificacion?: Json | null
+          verificado_en?: string | null
+          verificado_por?: string | null
           id?: string
           medicamentos?: string | null
           numero_matricula?: number | null
@@ -1119,6 +1153,11 @@ export type Database = {
           estudiante_rut?: string | null
           estudiante_vive_con?: string | null
           fecha_aprobacion?: string | null
+          ficha_complementaria?: Json
+          motivo_observacion_publico?: string | null
+          verificacion?: Json | null
+          verificado_en?: string | null
+          verificado_por?: string | null
           id?: string
           medicamentos?: string | null
           numero_matricula?: number | null
@@ -1785,6 +1824,38 @@ export type Database = {
         }
         Returns: Json
       }
+      listar_aprobadores_matricula: {
+        Args: { p_colegio_id: string }
+        Returns: {
+          autorizado: boolean
+          email: string | null
+          nombre: string
+          otorgado_en: string | null
+          por_rol: boolean
+          roles: string[]
+          user_id: string
+        }[]
+      }
+      mis_permisos_matricula: {
+        Args: { p_colegio_id: string }
+        Returns: Json
+      }
+      otorgar_aprobador_matricula: {
+        Args: { p_colegio_id: string; p_user_id: string; p_motivo?: string | null }
+        Returns: undefined
+      }
+      revocar_aprobador_matricula: {
+        Args: { p_colegio_id: string; p_user_id: string }
+        Returns: undefined
+      }
+      corregir_matricula_oficializada: {
+        Args: { p_matricula_id: string; p_cambios: Json; p_motivo: string }
+        Returns: Json
+      }
+      verificar_matricula: {
+        Args: { p_matricula_id: string; p_curso_id?: string | null; p_registrar?: boolean }
+        Returns: Json
+      }
       has_any_role: {
         Args: { _colegio_id: string; _user_id: string }
         Returns: boolean
@@ -1836,6 +1907,7 @@ export type Database = {
         | "solicitada"
         | "en_revision"
         | "observada"
+        | "verificada"
         | "aprobada"
         | "rechazada"
         | "retirada"

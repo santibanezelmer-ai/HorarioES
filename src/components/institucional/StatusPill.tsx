@@ -12,6 +12,7 @@ const MAPA: Record<DominioEstado, Record<string, { tono: Tono; etiqueta: string 
     solicitada: { tono: "info", etiqueta: "Solicitada" },
     en_revision: { tono: "advertencia", etiqueta: "En revisión" },
     observada: { tono: "advertencia", etiqueta: "Observada" },
+    verificada: { tono: "info", etiqueta: "Verificada" },
     aprobada: { tono: "exito", etiqueta: "Aprobada" },
     rechazada: { tono: "peligro", etiqueta: "Rechazada" },
     retirada: { tono: "neutral", etiqueta: "Retirada" },

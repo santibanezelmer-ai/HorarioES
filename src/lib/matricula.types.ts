@@ -3,6 +3,7 @@ export type MatriculaEstado =
   | 'solicitada'
   | 'en_revision'
   | 'observada'
+  | 'verificada'
   | 'aprobada'
   | 'rechazada'
   | 'retirada';
@@ -78,6 +79,12 @@ export interface Matricula {
   // Auditoría
   revisado_por: string | null;
   fecha_aprobacion: string | null;
+  verificacion?: unknown;
+  verificado_por?: string | null;
+  verificado_en?: string | null;
+  /** Antecedentes de la ficha impresa sin columna propia (ver src/lib/matricula-ficha.ts). */
+  ficha_complementaria?: unknown;
+  motivo_observacion_publico?: string | null;
   created_at: string;
   updated_at: string;
 

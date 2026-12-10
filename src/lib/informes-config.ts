@@ -14,6 +14,9 @@ export interface ConfigInformes {
   rbd: string;
   /** Decreto de reconocimiento oficial, p. ej. «N° 1234 DE 1990». */
   decreto: string;
+  /** Dirección y teléfono del establecimiento (encabezado de la ficha de matrícula). */
+  direccion: string;
+  telefono: string;
 }
 
 const LARGO_MAXIMO: Record<keyof ConfigInformes, number> = {
@@ -22,6 +25,8 @@ const LARGO_MAXIMO: Record<keyof ConfigInformes, number> = {
   comuna: 80,
   rbd: 20,
   decreto: 80,
+  direccion: 120,
+  telefono: 40,
 };
 
 export const CONFIG_INFORMES_VACIA: ConfigInformes = {
@@ -30,6 +35,8 @@ export const CONFIG_INFORMES_VACIA: ConfigInformes = {
   comuna: "",
   rbd: "",
   decreto: "",
+  direccion: "",
+  telefono: "",
 };
 
 /** Lee config.informes sin fallar: valores ausentes o inválidos quedan vacíos. */
