@@ -25,6 +25,10 @@ import {
   type SeguimientoPublico,
   type TipoDocumentoPublico,
 } from "@/lib/matricula-publica.shared";
+import {
+  empaquetarObservacionesConFicha,
+  limpiarFichaParaGuardar,
+} from "@/lib/ficha-matricula-datos";
 
 function admin(): AdminEstricto {
   try {
@@ -84,12 +88,18 @@ function datosParaSql(d: DatosPostulacion): Record<string, unknown> {
     const cuerpo = n.slice(0, -1).replace(/\B(?=(\d{3})+(?!\d))/g, ".");
     return `${cuerpo}-${n.slice(-1)}`;
   };
+  const fichaLimpia = d.datos_ficha ? limpiarFichaParaGuardar(d.datos_ficha) : undefined;
+  const observacionesFinal = fichaLimpia
+    ? empaquetarObservacionesConFicha(d.observaciones_apoderado, fichaLimpia)
+    : d.observaciones_apoderado;
   return {
     ...d,
     estudiante_rut: d.estudiante_rut ? fmtRut(d.estudiante_rut) : "",
     apoderado_titular_rut: fmtRut(d.apoderado_titular_rut),
     apoderado_suplente_rut: d.apoderado_suplente_rut ? fmtRut(d.apoderado_suplente_rut) : "",
     diagnostico_pie: d.es_pie ? d.diagnostico_pie : "",
+    observaciones_apoderado: observacionesFinal,
+    ...(fichaLimpia ? { datos_ficha: fichaLimpia } : {}),
   };
 }
 

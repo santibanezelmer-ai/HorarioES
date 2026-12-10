@@ -1,3 +1,5 @@
+import type { FichaMatriculaExtendida } from "@/lib/ficha-matricula-datos";
+
 export type MatriculaEstado =
   | 'borrador'
   | 'solicitada'
@@ -74,6 +76,7 @@ export interface Matricula {
   prioritario_preferente: boolean;
   observaciones_apoderado: string | null;
   observaciones_internas: string | null;
+  datos_ficha?: FichaMatriculaExtendida | Record<string, unknown> | null;
 
   // Auditoría
   revisado_por: string | null;
