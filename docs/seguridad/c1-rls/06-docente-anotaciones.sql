@@ -1,6 +1,6 @@
 -- ════════════════════════════════════════════════════════════════════════════════════════
--- HorarioES · C2 · 06 · ANOTACIONES ACOTADAS A LOS CURSOS DEL DOCENTE
--- ⚠ CREA UN ESQUEMA, TRES FUNCIONES Y CUATRO POLÍTICAS RLS. NO EJECUTAR SIN AUTORIZACIÓN EXPRESA.
+-- HorarioES · C2 · 06 · ANOTACIONES ACOTADAS A LOS CURSOS DEL DOCENTE (CON REEMPLAZOS)
+-- ⚠ CREA UN ESQUEMA, SIETE FUNCIONES Y SIETE POLÍTICAS RLS. NO EJECUTAR SIN AUTORIZACIÓN EXPRESA.
 --   Requiere 01 y 04 aplicadas e intactas. Reversión: 07-rollback-docente-anotaciones.sql
 --   (orden completo de reversión: 07 → 05 → 02).
 --
@@ -13,8 +13,16 @@
 --      con todo su historial, aunque la anotación se registrara en otro curso o año.
 --   C. Cursos asignados: profesor jefe (cursos.prof_jefe_id) y bloques de horario como titular
 --      (schedule_slots.docente_id) o asistente (schedule_slots.asistente_id).
---   D. Reemplazos: mientras el reemplazo está vigente (fecha de Chile entre fecha_inicio y
---      fecha_fin), el reemplazante recibe los cursos del titular (horario y jefatura).
+--   D. Reemplazos (public.reemplazantes): mientras el reemplazo está vigente (fecha de Chile
+--      entre fecha_inicio y fecha_fin, ambas incluidas) el reemplazante (docente_id) recibe la
+--      carga del titular (titular_id) en el mismo colegio (colegio_id):
+--        · reemplazantes.asignaturas vacío ([] o {}) o nulo → toda la carga: bloques del titular
+--          (titular o asistente) y su jefatura;
+--        · arreglo de UUID → solo los bloques del titular de esas asignaturas
+--          (schedule_slots.asignatura_id), sin jefatura;
+--        · cualquier otro formato → nada (falla cerrado).
+--      Sin titular, titular de otro colegio, titular = el propio docente, reemplazo futuro o
+--      vencido → nada.
 --   E. Solo docente: puede consultar (B) y registrar anotaciones de sus alumnos, con curso_id
 --      nulo o de uno de sus cursos y registrado_por = su cuenta; no puede modificar ni eliminar.
 --   F. Gestión, superadmin, familia y viewer: sin cambios (C1 sigue igual).
@@ -22,12 +30,17 @@
 -- Cómo
 --   · Esquema nuevo c2_rls, sin USAGE para nadie salvo postgres: las políticas pueden usar sus
 --     funciones; nadie puede llamarlas por nombre ni por /rpc.
---   · Tres funciones SECURITY DEFINER, STABLE, search_path vacío, sin argumentos (se evalúan
---     una vez por consulta), solo sobre auth.uid():
---       c2_colegios_docente_solo() · c2_mis_cursos_docente() · c2_mis_alumnos_docente()
---   · Cuatro políticas RESTRICTIVE en public.anotaciones para authenticated. RESTRICTIVE se
---     combina con AND: solo pueden QUITAR acceso, nunca darlo. Fuera de los colegios donde la
---     cuenta es solo docente, las cuatro son verdaderas y no cambian nada.
+--   · Funciones SECURITY DEFINER, STABLE, search_path vacío, sin argumentos (se evalúan una vez
+--     por consulta), solo sobre auth.uid(): c2_colegios_docente_solo · c2_slots_reemplazo ·
+--     c2_cursos_reemplazo · c2_alumnos_reemplazo · c2_mis_cursos_docente · c2_mis_alumnos_docente;
+--     más c2_asignaturas_reemplazo (IMMUTABLE, interpreta reemplazantes.asignaturas).
+--   · Cuatro políticas RESTRICTIVE en public.anotaciones (solo QUITAN acceso; fuera de los
+--     colegios donde la cuenta es solo docente no cambian nada).
+--   · Tres políticas PERMISSIVE de solo lectura que AÑADEN exclusivamente lo que da un reemplazo
+--     vigente, para que el reemplazante vea esos alumnos, cursos y bloques (las políticas
+--     members_select_* actuales solo reconocen jefatura y bloques propios):
+--       c2_reemplazo_alumnos (alumnos) · c2_reemplazo_cursos (cursos) · c2_reemplazo_horario
+--       (schedule_slots). Solo SELECT: no dan alta, modificación ni borrado.
 --
 -- Qué NO hace: no modifica ninguna política existente (lo verifica con la huella de todas), no
 --   toca las 108 c1_* ni las funciones c1_rls, private o public, ni datos, cuentas o roles.
@@ -87,7 +100,8 @@ begin
                ('anotaciones','registrado_por','uuid'), ('docentes','id','uuid'), ('docentes','user_id','uuid'),
                ('docentes','colegio_id','uuid'), ('user_roles','user_id','uuid'), ('user_roles','colegio_id','uuid'),
                ('schedule_slots','colegio_id','uuid'), ('schedule_slots','curso_id','uuid'), ('schedule_slots','docente_id','uuid'),
-               ('schedule_slots','asistente_id','uuid'), ('cursos','id','uuid'), ('cursos','colegio_id','uuid'),
+               ('schedule_slots','asistente_id','uuid'), ('schedule_slots','asignatura_id','uuid'),
+               ('schedule_slots','id','uuid'), ('reemplazantes','id','uuid'), ('cursos','id','uuid'), ('cursos','colegio_id','uuid'),
                ('cursos','prof_jefe_id','uuid'), ('reemplazantes','docente_id','uuid'), ('reemplazantes','titular_id','uuid'),
                ('reemplazantes','colegio_id','uuid'), ('reemplazantes','fecha_inicio','date'), ('reemplazantes','fecha_fin','date'),
                ('alumnos','id','uuid'), ('alumnos','colegio_id','uuid'), ('alumnos','curso_id','uuid')) v(t, c, tipo)
@@ -103,8 +117,16 @@ begin
   if falta is not null then
     raise exception 'C2 06: public.app_role no tiene los valores: %', falta;
   end if;
-  if not (select relrowsecurity from pg_class where oid = 'public.anotaciones'::regclass) then
-    raise exception 'C2 06: public.anotaciones no tiene RLS activado';
+  if not exists (select 1 from pg_attribute a
+                 where a.attrelid = 'public.reemplazantes'::regclass and a.attname = 'asignaturas' and not a.attisdropped
+                   and format_type(a.atttypid, a.atttypmod) in ('json', 'jsonb')) then
+    raise exception 'C2 06: public.reemplazantes.asignaturas no existe o no es json/jsonb';
+  end if;
+  select string_agg(t, ', ') into falta
+  from unnest(array['anotaciones', 'alumnos', 'cursos', 'schedule_slots']) t
+  where not (select relrowsecurity from pg_class where oid = ('public.' || t)::regclass);
+  if falta is not null then
+    raise exception 'C2 06: tablas sin RLS activado: %', falta;
   end if;
   if to_regprocedure('public.is_superadmin(uuid)') is null
      or to_regprocedure('auth.uid()') is null then
@@ -140,26 +162,79 @@ $$
                       and g.role in ('admin', 'direccion', 'inspectoria', 'utp', 'editor'))
 $$;
 
--- Cursos asignados en esos colegios (C y D). La vigencia del reemplazo usa la fecha de Chile.
-create function c2_rls.c2_mis_cursos_docente() returns uuid[]
+-- reemplazantes.asignaturas (D): NULL = toda la carga; uuid[] = esas asignaturas; '{}' = nada.
+create function c2_rls.c2_asignaturas_reemplazo(_a jsonb) returns uuid[]
+  language sql immutable set search_path = '' as
+$$
+  select case
+    when _a is null or jsonb_typeof(_a) = 'null' or _a = '[]'::jsonb or _a = '{}'::jsonb then null
+    when jsonb_typeof(_a) = 'array'
+         and not exists (select 1 from jsonb_array_elements(_a) e
+                         where jsonb_typeof(e) <> 'string'
+                            or (e #>> '{}') !~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$')
+      then (select array_agg(distinct (e #>> '{}')::uuid) from jsonb_array_elements(_a) e)
+    else '{}'::uuid[]
+  end
+$$;
+
+-- Bloques de horario que da un reemplazo vigente (D), limitados al colegio, titular,
+-- período (fecha de Chile) y, si corresponde, asignaturas del reemplazo.
+create function c2_rls.c2_slots_reemplazo() returns uuid[]
   language sql stable security definer set search_path = '' as
 $$
   with yo as (
     select d.id, d.colegio_id from public.docentes d
     where d.user_id = auth.uid() and d.colegio_id = any (c2_rls.c2_colegios_docente_solo())
   ),
-  como as (                         -- yo mismo y, durante un reemplazo vigente, el titular
-    select yo.id, yo.colegio_id from yo
-    union
-    select r.titular_id, r.colegio_id from yo
-    join public.reemplazantes r on r.docente_id = yo.id and r.colegio_id = yo.colegio_id and r.titular_id is not null
-     and (now() at time zone 'America/Santiago')::date between r.fecha_inicio and r.fecha_fin
+  vig as (
+    select r.titular_id, r.colegio_id, c2_rls.c2_asignaturas_reemplazo(r.asignaturas::jsonb) asig
+    from yo
+    join public.reemplazantes r on r.docente_id = yo.id and r.colegio_id = yo.colegio_id
+    join public.docentes t on t.id = r.titular_id and t.colegio_id = r.colegio_id and t.id <> yo.id
+    where (now() at time zone 'America/Santiago')::date between r.fecha_inicio and r.fecha_fin
+  )
+  select coalesce(array_agg(distinct s.id), '{}'::uuid[])
+  from vig join public.schedule_slots s
+    on s.colegio_id = vig.colegio_id
+   and (s.docente_id = vig.titular_id or s.asistente_id = vig.titular_id)
+   and (vig.asig is null or s.asignatura_id = any (vig.asig))
+$$;
+
+-- Cursos que da un reemplazo vigente: los de esos bloques y, con toda la carga, la jefatura.
+create function c2_rls.c2_cursos_reemplazo() returns uuid[]
+  language sql stable security definer set search_path = '' as
+$$
+  with yo as (
+    select d.id, d.colegio_id from public.docentes d
+    where d.user_id = auth.uid() and d.colegio_id = any (c2_rls.c2_colegios_docente_solo())
   )
   select coalesce(array_agg(distinct x.curso_id), '{}'::uuid[]) from (
-    select s.curso_id from como join public.schedule_slots s
-      on s.colegio_id = como.colegio_id and (s.docente_id = como.id or s.asistente_id = como.id)
+    select s.curso_id from public.schedule_slots s where s.id = any (c2_rls.c2_slots_reemplazo())
     union
-    select c.id from como join public.cursos c on c.colegio_id = como.colegio_id and c.prof_jefe_id = como.id
+    select c.id from yo
+    join public.reemplazantes r on r.docente_id = yo.id and r.colegio_id = yo.colegio_id
+    join public.docentes t on t.id = r.titular_id and t.colegio_id = r.colegio_id and t.id <> yo.id
+    join public.cursos c on c.colegio_id = r.colegio_id and c.prof_jefe_id = r.titular_id
+    where (now() at time zone 'America/Santiago')::date between r.fecha_inicio and r.fecha_fin
+      and c2_rls.c2_asignaturas_reemplazo(r.asignaturas::jsonb) is null
+  ) x
+$$;
+
+-- Cursos asignados (C y D): propios (jefatura y bloques) más los del reemplazo vigente.
+create function c2_rls.c2_mis_cursos_docente() returns uuid[]
+  language sql stable security definer set search_path = '' as
+$$
+  with yo as (
+    select d.id, d.colegio_id from public.docentes d
+    where d.user_id = auth.uid() and d.colegio_id = any (c2_rls.c2_colegios_docente_solo())
+  )
+  select coalesce(array_agg(distinct x.curso_id), '{}'::uuid[]) from (
+    select s.curso_id from yo join public.schedule_slots s
+      on s.colegio_id = yo.colegio_id and (s.docente_id = yo.id or s.asistente_id = yo.id)
+    union
+    select c.id from yo join public.cursos c on c.colegio_id = yo.colegio_id and c.prof_jefe_id = yo.id
+    union
+    select unnest(c2_rls.c2_cursos_reemplazo())
   ) x
 $$;
 
@@ -172,10 +247,22 @@ $$
     and a.colegio_id = any (c2_rls.c2_colegios_docente_solo())
 $$;
 
-revoke all on function c2_rls.c2_colegios_docente_solo(), c2_rls.c2_mis_cursos_docente(),
-                       c2_rls.c2_mis_alumnos_docente() from public, anon;
-grant execute on function c2_rls.c2_colegios_docente_solo(), c2_rls.c2_mis_cursos_docente(),
-                          c2_rls.c2_mis_alumnos_docente() to authenticated;
+-- Alumnos de los cursos que da un reemplazo vigente (para la política de lectura de alumnos).
+create function c2_rls.c2_alumnos_reemplazo() returns uuid[]
+  language sql stable security definer set search_path = '' as
+$$
+  select coalesce(array_agg(a.id), '{}'::uuid[]) from public.alumnos a
+  where a.curso_id = any (c2_rls.c2_cursos_reemplazo())
+    and a.colegio_id = any (c2_rls.c2_colegios_docente_solo())
+$$;
+
+revoke all on function c2_rls.c2_asignaturas_reemplazo(jsonb) from public, anon, authenticated;
+revoke all on function c2_rls.c2_colegios_docente_solo(), c2_rls.c2_slots_reemplazo(), c2_rls.c2_cursos_reemplazo(),
+                       c2_rls.c2_mis_cursos_docente(), c2_rls.c2_mis_alumnos_docente(), c2_rls.c2_alumnos_reemplazo()
+  from public, anon;
+grant execute on function c2_rls.c2_colegios_docente_solo(), c2_rls.c2_slots_reemplazo(), c2_rls.c2_cursos_reemplazo(),
+                          c2_rls.c2_mis_cursos_docente(), c2_rls.c2_mis_alumnos_docente(), c2_rls.c2_alumnos_reemplazo()
+  to authenticated;
 
 -- ── 2 · Políticas RESTRICTIVE en public.anotaciones ──────────────────────────────────────
 -- «not coalesce(colegio_id = any (F), false)» deja pasar las filas de cualquier otro colegio.
@@ -197,14 +284,25 @@ create policy c2_docente_sin_modificacion on public.anotaciones as restrictive f
 create policy c2_docente_sin_borrado on public.anotaciones as restrictive for delete to authenticated
   using (not coalesce(colegio_id = any ((select c2_rls.c2_colegios_docente_solo())::uuid[]), false));
 
+-- ── 2b · Lectura por reemplazo vigente (PERMISSIVE, solo SELECT) ─────────────────────────
+-- Añaden únicamente las filas que da un reemplazo vigente; las demás cuentas reciben arrays
+-- vacíos y no ganan nada. Las RESTRICTIVE existentes (C1) siguen aplicando.
+create policy c2_reemplazo_alumnos on public.alumnos as permissive for select to authenticated
+  using (id = any ((select c2_rls.c2_alumnos_reemplazo())::uuid[]));
+create policy c2_reemplazo_cursos on public.cursos as permissive for select to authenticated
+  using (id = any ((select c2_rls.c2_cursos_reemplazo())::uuid[]));
+create policy c2_reemplazo_horario on public.schedule_slots as permissive for select to authenticated
+  using (id = any ((select c2_rls.c2_slots_reemplazo())::uuid[]));
+
 -- Huellas para que 07 verifique la integridad y la restauración exacta
 do $huella$
 begin
   execute format('comment on function c2_rls.c2_colegios_docente_solo() is %L',
     format('c2rls huella=%s politicas=%s c2=%s', md5(current_setting('c2.huella')), current_setting('c2.n_politicas'),
-      (select md5(string_agg(format('%s|%s|%s|%s|%s|%s', p.polname, p.polcmd, p.polpermissive, p.polroles::regrole[]::text,
-                                    coalesce(pg_get_expr(p.polqual, p.polrelid), '∅'), coalesce(pg_get_expr(p.polwithcheck, p.polrelid), '∅')),
-                             E'\n' order by p.polname))
+      (select md5(string_agg(format('%s|%s|%s|%s|%s|%s|%s', p.polrelid::regclass, p.polname, p.polcmd, p.polpermissive,
+                                    p.polroles::regrole[]::text, coalesce(pg_get_expr(p.polqual, p.polrelid), '∅'),
+                                    coalesce(pg_get_expr(p.polwithcheck, p.polrelid), '∅')),
+                             E'\n' order by p.polrelid::regclass::text, p.polname))
        from pg_policy p where p.polname like 'c2\_%')));
 end
 $huella$;
@@ -223,15 +321,21 @@ begin
   from pg_policy p join pg_class c on c.oid = p.polrelid join pg_namespace n on n.oid = c.relnamespace
   where p.polname not like 'c2\_%';
   if coalesce(huella, '') <> current_setting('c2.huella')
-     or (select count(*) from pg_policy) <> current_setting('c2.n_politicas')::int + 4 then
-    raise exception 'C2 06: las políticas existentes cambiaron o no se crearon exactamente 4 nuevas';
+     or (select count(*) from pg_policy) <> current_setting('c2.n_politicas')::int + 7 then
+    raise exception 'C2 06: las políticas existentes cambiaron o no se crearon exactamente 7 nuevas';
   end if;
-  -- b) Las 4 c2_* son RESTRICTIVE, de public.anotaciones, solo para authenticated
+  -- b) 4 RESTRICTIVE en anotaciones y 3 PERMISSIVE de solo lectura; todas solo para authenticated
   if (select count(*) from pg_policy p
       where p.polname in ('c2_docente_lectura', 'c2_docente_alta', 'c2_docente_sin_modificacion', 'c2_docente_sin_borrado')
         and p.polrelid = 'public.anotaciones'::regclass and not p.polpermissive
         and p.polroles = array['authenticated'::regrole::oid]) <> 4
-     or (select count(*) from pg_policy where polname like 'c2\_%') <> 4 then
+     or (select count(*) from pg_policy p
+         where (p.polname, p.polrelid) in (('c2_reemplazo_alumnos', 'public.alumnos'::regclass),
+                                           ('c2_reemplazo_cursos', 'public.cursos'::regclass),
+                                           ('c2_reemplazo_horario', 'public.schedule_slots'::regclass))
+           and p.polpermissive and p.polcmd = 'r' and p.polwithcheck is null
+           and p.polroles = array['authenticated'::regrole::oid]) <> 3
+     or (select count(*) from pg_policy where polname like 'c2\_%') <> 7 then
     raise exception 'C2 06: las políticas c2_* no quedaron como se esperaba';
   end if;
   -- c) Las 108 c1_* siguen idénticas a la huella de 01
@@ -244,11 +348,17 @@ begin
      or (select count(*) from pg_proc where pronamespace = to_regnamespace('c1_rls')) <> 11 then
     raise exception 'C2 06: cambió alguna política c1_* o función de c1_rls';
   end if;
-  -- d) Funciones: exactamente 3, SECURITY DEFINER, search_path fijo, authenticated sí, PUBLIC y anon no
-  if (select count(*) from pg_proc where pronamespace = to_regnamespace('c2_rls')) <> 3 then
-    raise exception 'C2 06: c2_rls no tiene exactamente 3 funciones';
+  -- d) Funciones: exactamente 7; las 6 de políticas SECURITY DEFINER, search_path fijo,
+  --    authenticated sí, PUBLIC y anon no; la de asignaturas sin EXECUTE para nadie salvo postgres
+  if (select count(*) from pg_proc where pronamespace = to_regnamespace('c2_rls')) <> 7 then
+    raise exception 'C2 06: c2_rls no tiene exactamente 7 funciones';
   end if;
-  foreach f in array array['c2_rls.c2_colegios_docente_solo()', 'c2_rls.c2_mis_cursos_docente()', 'c2_rls.c2_mis_alumnos_docente()'] loop
+  if has_function_privilege('authenticated', 'c2_rls.c2_asignaturas_reemplazo(jsonb)'::regprocedure, 'EXECUTE')
+     or has_function_privilege('anon', 'c2_rls.c2_asignaturas_reemplazo(jsonb)'::regprocedure, 'EXECUTE') then
+    raise exception 'C2 06: c2_asignaturas_reemplazo no debe tener EXECUTE para anon ni authenticated';
+  end if;
+  foreach f in array array['c2_rls.c2_colegios_docente_solo()', 'c2_rls.c2_slots_reemplazo()', 'c2_rls.c2_cursos_reemplazo()',
+                           'c2_rls.c2_mis_cursos_docente()', 'c2_rls.c2_mis_alumnos_docente()', 'c2_rls.c2_alumnos_reemplazo()'] loop
     if not exists (select 1 from pg_proc p where p.oid = to_regprocedure(f) and p.prosecdef and p.provolatile = 's'
                      and exists (select 1 from unnest(p.proconfig) cfg where cfg like 'search_path=%'))
        or not has_function_privilege('authenticated', to_regprocedure(f), 'EXECUTE')
@@ -263,10 +373,11 @@ begin
     raise exception 'C2 06: el esquema c2_rls tiene USAGE para anon o authenticated';
   end if;
   -- f) Las funciones se ejecutan (sin sesión: arrays vacíos)
-  if cardinality(c2_rls.c2_colegios_docente_solo()) <> 0 or cardinality(c2_rls.c2_mis_alumnos_docente()) <> 0 then
+  if cardinality(c2_rls.c2_colegios_docente_solo()) <> 0 or cardinality(c2_rls.c2_mis_alumnos_docente()) <> 0
+     or cardinality(c2_rls.c2_alumnos_reemplazo()) <> 0 or cardinality(c2_rls.c2_slots_reemplazo()) <> 0 then
     raise exception 'C2 06: sin sesión las funciones deberían devolver arrays vacíos';
   end if;
-  raise notice 'C2 06: correcto. Esquema c2_rls con 3 funciones y 4 políticas RESTRICTIVE en public.anotaciones.';
+  raise notice 'C2 06: correcto. Esquema c2_rls con 7 funciones, 4 políticas RESTRICTIVE en anotaciones y 3 de lectura por reemplazo.';
 end
 $verificacion$;
 

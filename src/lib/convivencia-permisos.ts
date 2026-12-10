@@ -5,6 +5,9 @@
 //   · Solo docente (C2, migración 06): rol docente en el colegio activo, ninguno de gestión
 //     (admin, direccion, inspectoria, utp, editor) y no superadmin. Solo puede registrar
 //     anotaciones de alumnos de sus cursos: profesor jefe o bloques de horario (titular o asistente).
+//   · Reemplazo vigente (C2, decisión D): el docente reemplazante toma temporalmente los cursos
+//     del titular durante el período del reemplazo. Mismo criterio que c2_rls.c2_slots_reemplazo()
+//     y c2_rls.c2_cursos_reemplazo(); la base de datos es la que decide, esto solo ordena la UI.
 import type { AppRole } from "@/lib/roles";
 
 export interface FilaRol {
@@ -40,17 +43,116 @@ export function puedeEliminarAnotaciones(roles: AppRole[]): boolean {
   return roles.includes("superadmin") || roles.some((r) => BORRAN.includes(r));
 }
 
+interface CursoJefe {
+  id: string;
+  prof_jefe_id: string | null;
+}
+interface BloqueCurso {
+  curso_id: string;
+  docente_id: string | null;
+  asistente_id: string | null;
+  asignatura_id?: string | null;
+}
+
 /** Cursos asignados: profesor jefe o bloques de horario como titular o asistente. */
 export function cursosAsignados(
   docenteId: string | null | undefined,
-  cursos: Array<{ id: string; prof_jefe_id: string | null }>,
-  bloques: Array<{ curso_id: string; docente_id: string | null; asistente_id: string | null }>,
+  cursos: CursoJefe[],
+  bloques: BloqueCurso[],
 ): Set<string> {
   const out = new Set<string>();
   if (!docenteId) return out;
   for (const c of cursos) if (c.prof_jefe_id === docenteId) out.add(c.id);
   for (const b of bloques)
     if (b.docente_id === docenteId || b.asistente_id === docenteId) out.add(b.curso_id);
+  return out;
+}
+
+/** Fila de public.reemplazantes (columnas reales). */
+export interface FilaReemplazo {
+  docente_id: string;
+  titular_id: string | null;
+  colegio_id: string;
+  fecha_inicio: string;
+  fecha_fin: string;
+  asignaturas: unknown;
+}
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/**
+ * Asignaturas cubiertas por un reemplazo (mismo criterio que c2_rls.c2_asignaturas_reemplazo):
+ *   · null, [] o {} → null = toda la carga del titular (incluida la jefatura).
+ *   · lista de UUID → solo esas asignaturas (sin jefatura).
+ *   · cualquier otro formato → [] = nada (se cierra por seguridad).
+ */
+export function asignaturasReemplazo(valor: unknown): string[] | null {
+  if (valor === null || valor === undefined) return null;
+  if (Array.isArray(valor)) {
+    if (valor.length === 0) return null;
+    if (valor.every((e) => typeof e === "string" && UUID.test(e)))
+      return [...new Set((valor as string[]).map((e) => e.toLowerCase()))];
+    return [];
+  }
+  if (typeof valor === "object" && Object.keys(valor as object).length === 0) return null;
+  return [];
+}
+
+/** Fecha de hoy en Chile (AAAA-MM-DD), igual que (now() at time zone 'America/Santiago')::date. */
+export function fechaChile(ahora: Date = new Date()): string {
+  return new Intl.DateTimeFormat("en-CA", {
+    timeZone: "America/Santiago",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(ahora);
+}
+
+/**
+ * Reemplazos vigentes del docente en el colegio activo: período inclusivo según la fecha de Chile,
+ * mismo colegio, con titular y titular distinto del propio docente. (Que el titular pertenezca al
+ * mismo colegio lo comprueba RLS: si no, la base de datos no entrega sus bloques ni cursos.)
+ */
+export function reemplazosVigentes<T extends FilaReemplazo>(
+  docenteId: string | null | undefined,
+  colegioId: string | null | undefined,
+  reemplazos: T[],
+  hoy: string,
+): T[] {
+  if (!docenteId || !colegioId) return [];
+  return reemplazos.filter(
+    (r) =>
+      r.docente_id === docenteId &&
+      r.colegio_id === colegioId &&
+      !!r.titular_id &&
+      r.titular_id !== docenteId &&
+      r.fecha_inicio <= hoy &&
+      hoy <= r.fecha_fin,
+  );
+}
+
+/**
+ * Cursos que da un reemplazo vigente: bloques del titular (como titular o asistente), filtrados
+ * por asignatura si el reemplazo las indica, y su jefatura solo cuando cubre toda la carga.
+ * Recibe reemplazos ya filtrados con reemplazosVigentes().
+ */
+export function cursosReemplazo(
+  vigentes: FilaReemplazo[],
+  cursos: CursoJefe[],
+  bloques: BloqueCurso[],
+): Set<string> {
+  const out = new Set<string>();
+  for (const r of vigentes) {
+    const titular = r.titular_id;
+    if (!titular) continue;
+    const asig = asignaturasReemplazo(r.asignaturas);
+    for (const b of bloques) {
+      if (b.docente_id !== titular && b.asistente_id !== titular) continue;
+      if (asig === null || (!!b.asignatura_id && asig.includes(b.asignatura_id.toLowerCase())))
+        out.add(b.curso_id);
+    }
+    if (asig === null) for (const c of cursos) if (c.prof_jefe_id === titular) out.add(c.id);
+  }
   return out;
 }
 

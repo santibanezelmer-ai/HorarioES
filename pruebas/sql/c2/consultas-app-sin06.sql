@@ -1,0 +1,13 @@
+-- Consultas reales de la pantalla /convivencia (reemplazantes, ficha, bloques, cursos, alumnos) sin 06 (estado actual de producción).
+-- Cada fila: prueba.app(n) ejecuta las mismas consultas que la página como el usuario n y compara.
+begin; select case when prueba.app(31) = $e$31 reemplazos=1 bloques=- cursos=- alumnos=-$e$ then 'OK     ' else 'FALLO  esperado: 31 reemplazos=1 bloques=- cursos=- alumnos=- · obtenido: ' end || prueba.app(31); rollback;
+begin; select case when prueba.app(32) = $e$32 reemplazos=1 bloques=- cursos=- alumnos=-$e$ then 'OK     ' else 'FALLO  esperado: 32 reemplazos=1 bloques=- cursos=- alumnos=- · obtenido: ' end || prueba.app(32); rollback;
+begin; select case when prueba.app(33) = $e$33 reemplazos=0 bloques=- cursos=- alumnos=-$e$ then 'OK     ' else 'FALLO  esperado: 33 reemplazos=0 bloques=- cursos=- alumnos=- · obtenido: ' end || prueba.app(33); rollback;
+begin; select case when prueba.app(34) = $e$34 reemplazos=0 bloques=- cursos=- alumnos=-$e$ then 'OK     ' else 'FALLO  esperado: 34 reemplazos=0 bloques=- cursos=- alumnos=- · obtenido: ' end || prueba.app(34); rollback;
+begin; select case when prueba.app(35) = $e$35 reemplazos=0 bloques=- cursos=- alumnos=-$e$ then 'OK     ' else 'FALLO  esperado: 35 reemplazos=0 bloques=- cursos=- alumnos=- · obtenido: ' end || prueba.app(35); rollback;
+begin; select case when prueba.app(36) = $e$36 reemplazos=1 bloques=- cursos=- alumnos=-$e$ then 'OK     ' else 'FALLO  esperado: 36 reemplazos=1 bloques=- cursos=- alumnos=- · obtenido: ' end || prueba.app(36); rollback;
+begin; select case when prueba.app(37) = $e$37 reemplazos=1 bloques=- cursos=- alumnos=-$e$ then 'OK     ' else 'FALLO  esperado: 37 reemplazos=1 bloques=- cursos=- alumnos=- · obtenido: ' end || prueba.app(37); rollback;
+begin; select case when prueba.app(38) = $e$38 reemplazos=1 bloques=- cursos=- alumnos=-$e$ then 'OK     ' else 'FALLO  esperado: 38 reemplazos=1 bloques=- cursos=- alumnos=- · obtenido: ' end || prueba.app(38); rollback;
+begin; select case when prueba.app(39) = $e$39 reemplazos=1 bloques=- cursos=- alumnos=-$e$ then 'OK     ' else 'FALLO  esperado: 39 reemplazos=1 bloques=- cursos=- alumnos=- · obtenido: ' end || prueba.app(39); rollback;
+begin; select case when prueba.app(40) = $e$40 reemplazos=1 bloques=- cursos=- alumnos=-$e$ then 'OK     ' else 'FALLO  esperado: 40 reemplazos=1 bloques=- cursos=- alumnos=- · obtenido: ' end || prueba.app(40); rollback;
+begin; select case when prueba.app(41) = $e$41 reemplazos=1 bloques=- cursos=- alumnos=-$e$ then 'OK     ' else 'FALLO  esperado: 41 reemplazos=1 bloques=- cursos=- alumnos=- · obtenido: ' end || prueba.app(41); rollback;
