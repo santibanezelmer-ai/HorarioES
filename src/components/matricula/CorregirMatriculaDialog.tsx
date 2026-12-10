@@ -105,9 +105,12 @@ export function HistorialCorrecciones({ matriculaId }: { matriculaId: string }) 
 export function CorregirMatriculaDialog({
   matricula,
   soloLectura = false,
+  oficializada = true,
   onClose,
 }: {
   matricula: Record<string, unknown> & { id: string };
+  /** Matrícula aprobada o retirada; si es false, es una ficha pendiente (sin nómina todavía). */
+  oficializada?: boolean;
   /** Quien puede verificar pero no oficializar ve solo el historial. */
   soloLectura?: boolean;
   onClose: () => void;
@@ -190,7 +193,9 @@ export function CorregirMatriculaDialog({
               <PencilLine className="w-4 h-4 text-primary" />{" "}
               {soloLectura
                 ? "Correcciones de la matrícula"
-                : "Corregir datos de la matrícula oficializada"}
+                : oficializada
+                  ? "Corregir datos de la matrícula oficializada"
+                  : "Corrección auditada de la ficha"}
             </h3>
           </DialogTitle>
           <button
@@ -203,9 +208,12 @@ export function CorregirMatriculaDialog({
         </div>
         {!soloLectura && (
           <p className="text-xs text-muted-foreground">
-            Para errores administrativos (RUN, nombres, fechas, contacto). El número de matrícula,
-            el curso, el estado y quién oficializó no cambian. Queda registrado el valor anterior,
-            el nuevo, el motivo y quién corrigió.
+            Para errores administrativos (RUN, nombres, fechas, contacto), según el documento que
+            los respalda.{" "}
+            {oficializada
+              ? "El número de matrícula, el curso, el estado y quién oficializó no cambian."
+              : "Si la ficha estaba verificada, vuelve a «en revisión» y debe verificarse otra vez."}{" "}
+            Queda registrado el valor anterior, el nuevo, el motivo y quién corrigió.
           </p>
         )}
 
@@ -251,7 +259,7 @@ export function CorregirMatriculaDialog({
                       </li>
                     ))}
                   </ul>
-                  {nomina.length > 0 && (
+                  {oficializada && nomina.length > 0 && (
                     <p className="text-muted-foreground">
                       También se actualizará la nómina del curso ({nomina.join(", ")}).
                     </p>

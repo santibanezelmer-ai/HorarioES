@@ -123,17 +123,24 @@ Correcciones hechas durante la comparación:
 - la fecha de nacimiento y el año de ingreso van a la derecha, como los números en Excel;
 - el establecimiento de procedencia desborda hacia las celdas vacías.
 
-## 4. Corregir una matrícula ya oficializada sin perder el historial
+## 4. Corrección auditada (matrículas oficializadas y fichas pendientes)
 
 La ficha oficializada sigue sin poder editarse directamente: el trigger lo impide. La corrección es
 una acción explícita, en `supabase/migrations/20261210120200_matricula_correcciones.sql`:
 
 - `corregir_matricula_oficializada(matrícula, cambios, motivo)`:
-  - la usan quienes pueden oficializar;
+  - en una matrícula oficializada (aprobada o retirada) la usan quienes pueden oficializar;
+  - en una ficha pendiente (solicitada, en revisión, observada o verificada) la usan quienes pueden
+    verificar (Administración, Dirección, UTP, editor). Una ficha «verificada» corregida vuelve a
+    «en revisión» y debe verificarse otra vez. No toca la nómina, porque aún no hay estudiante
+    vinculado;
+  - una ficha rechazada no admite correcciones;
   - exige un motivo de 10 a 500 caracteres;
   - acepta solo 33 datos personales, de apoderados y antecedentes. **Nunca** cambia número, colegio,
     período, curso, estado, estudiante vinculado, fecha de aprobación ni quién aprobó;
-  - valida el RUN e impide que quede repetido en el período o en la nómina;
+  - valida el RUN e impide que quede repetido en el período. En una matrícula oficializada también
+    impide que coincida con otro estudiante de la nómina; en una ficha pendiente un RUN que ya está
+    en la nómina es una rematrícula y la oficialización reutiliza a ese estudiante;
   - registra solo lo que realmente cambia;
   - corrige en la ficha del estudiante (`alumnos`) solo los datos que la oficialización copió allí
     (nombres, apellidos, RUN, fecha de nacimiento, apoderado, teléfono). No crea otro alumno.
@@ -146,8 +153,12 @@ una acción explícita, en `supabase/migrations/20261210120200_matricula_correcc
 - En la pantalla:
   - con permiso de oficializar: botón «Corregir datos». Muestra los cambios marcados, el resumen
     «antes → después», el aviso de que también se actualiza la nómina y el historial;
-  - UTP y editor: botón «Correcciones», que solo muestra el historial.
-- Una ficha que aún no está oficializada se sigue corrigiendo directamente, como antes.
+  - UTP y editor: botón «Correcciones», que solo muestra el historial;
+  - en una ficha pendiente, quien puede verificar ve «Corrección auditada» (mismo formulario y
+    mismo historial). Docente y viewer no lo ven.
+- La edición directa de una ficha pendiente sigue existiendo para completar datos, pero **no queda
+  auditada campo a campo** (el registro histórico solo anota cambios de estado). Para corregir un
+  dato con respaldo documental, como un RUN, se usa la corrección auditada.
 - Rollback: `supabase/rollback/matricula_correcciones_down.sql`. Quita la función. No deshace
   correcciones legítimas y conserva el historial como `matricula_correcciones_rollback`, sin acceso
   desde la API.
@@ -167,8 +178,9 @@ números de lista del 1° Básico. Los nombres y RUN son seudónimos.
   está bien formado y no son dígitos repetidos;
 - no hay nadie en la nómina ni en otras fichas con ese RUN o ese nombre.
 
-Por eso **no se puede oficializar tal como está**. Hay que corregir ambos RUN; como la ficha aún
-está en revisión, se editan directamente.
+Por eso **no se puede oficializar tal como está**. Hay que corregir ambos RUN, exclusivamente con
+los valores de los documentos (certificado de nacimiento del estudiante y cédula del apoderado) y
+mediante la corrección auditada (sección 8.6).
 
 Resultado en la réplica (41/41 casos):
 - **Antes de la migración:** se reproduce el error, «No autorizado para aprobar matrículas de este
@@ -215,7 +227,8 @@ Hallazgo de datos en producción, solo informativo y no se modificó:
   que lo crea.
 - `supabase/migrations/20261210120100_matricula_oficializacion.sql`: permisos, verificación,
   oficialización, autorizaciones y protección, con prechecks.
-- `supabase/migrations/20261210120200_matricula_correcciones.sql`: corrección auditada.
+- `supabase/migrations/20261210120200_matricula_correcciones.sql`: corrección auditada de
+  matrículas oficializadas y de fichas pendientes.
 - `supabase/rollback/matricula_correcciones_down.sql`: rollback de la corrección. Si se revierten
   ambas, se aplica primero este.
 - `supabase/rollback/matricula_oficializacion_down.sql`: rollback de la oficialización.
@@ -224,6 +237,14 @@ Hallazgo de datos en producción, solo informativo y no se modificó:
   - Las fichas `verificada` vuelven a `en_revision`.
   - Conserva las columnas nuevas, el valor de enum y las autorizaciones (renombradas a
     `matricula_aprobadores_rollback`).
+
+**Publicación y respaldo (`scripts/respaldo/`, ver secciones 8 y 9):**
+- `huella.sql`: huella de solo lectura (filas y md5 por tabla, más estructura) para comparar.
+- `respaldar_y_verificar.sh`: respaldo externo con la CLI de Supabase y restauración de prueba.
+- `instantanea_interna.sql` y `restaurar_instantanea.sql`: copia en la propia base de las tablas
+  que toca la publicación, y su restauración por tabla.
+- `ventana_inicio.sql` y `ventana_fin.sql`: ventana de mantenimiento de Matrícula.
+- `pruebas_post_despliegue.sql`: pruebas por perfil con usuarios reales, todas con ROLLBACK.
 
 **Aplicación:**
 - `src/lib/matricula-revision.ts`: estados, permisos, verificación, revisión previa, búsqueda y
@@ -259,89 +280,230 @@ Hallazgo de datos en producción, solo informativo y no se modificó:
 | SQL, migración 0100 (réplica con datos ficticios) | 75/75 |
 | SQL, corrección auditada | 24/24 |
 | SQL, usuarios reales de Porvenir y ficha pendiente | 41/41 |
+| SQL, corrección auditada de la ficha pendiente (usuarios reales, flujo completo hasta N° 4002) | 21/21 |
+| Regresión SQL tras extender la corrección a fichas pendientes | 75/75 idénticos; 24/24 (casos 86 y 92 actualizados al nuevo comportamiento); 41/41 idénticos |
+| Respaldo: huella → `pg_dump` → restauración en base vacía → huella | idénticas (38 líneas); un cambio de 1 carácter se detecta |
+| Ensayo completo: respaldo, ventana, 3 migraciones, cierre, rollbacks, comparación | solo cambian los objetos previstos (sección 9.2) |
+| Instantánea interna: copia, daño simulado, rollbacks y restauración | alumnos idénticos; matrículas idénticas en sus columnas originales |
+| Ventana de mantenimiento: bloqueos y reapertura | aprobar, verificar, corregir y editar quedan bloqueados para la aplicación; las migraciones pasan; al cerrar vuelve el estado previo |
+| `pruebas_post_despliegue.sql` en réplica de Porvenir | resultados esperados en los 6 perfiles y las 10 negativas; huella sin cambios |
+| Navegador: corrección auditada de la ficha pendiente como UTP; docente sin el botón | correcto; 0 errores; 0 peticiones a Supabase |
 | Rollback de la corrección, rollback de la oficialización y reaplicación (dos veces) | rc=0; el historial se conserva |
 | Navegador por perfil (5 perfiles, 14 pasos) | sin errores; 0 peticiones a Supabase |
 | Comparación visual con Cuarto.xlsx | ver la sección 3 |
 
-## 8. Pasos para producción (cuando se autorice)
+## 8. Publicación en producción: procedimiento definitivo
 
-1. Respaldar la base según la sección 9.1.
-2. Aplicar `20261210120000_matricula_estado_verificada.sql`.
-3. Aplicar `20261210120100_matricula_oficializacion.sql`. Si un precheck falla, la transacción
-   completa se revierte.
-4. Aplicar `20261210120200_matricula_correcciones.sql`.
-5. Desplegar la aplicación de la rama.
-6. En Configuración, completar la dirección y el teléfono del establecimiento para el encabezado de
-   la ficha.
-7. Ficha `e02e0bc7…`:
-   - corregir los dos RUN con el documento del estudiante y del apoderado;
-   - verificarla (UTP o editor);
-   - oficializarla (Administración). Se le asignará el N° 4002 si nadie oficializa antes.
-8. Si secretaría o UTP deben oficializar, un admin o Dirección las autoriza en Matrícula →
-   «Autorizaciones para oficializar».
-9. Rollback, en este orden: `matricula_correcciones_down.sql` y luego
-   `matricula_oficializacion_down.sql`.
+Nada de esta sección se ha ejecutado en producción. Cada paso dice quién lo hace, cómo se comprueba
+y cuándo detenerse. Si un paso falla, se sigue la sección 9.3 y no se continúa.
+
+### 8.1 Antes del día de publicación
+
+- **Preview de Vercel.** Cada push a `matricula-oficializacion` crea una Preview que usa la base de
+  producción. Las Preview del proyecto exigen inicio de sesión en Vercel (SSO, «todas salvo dominios
+  propios»). Aun así, cada Preview de esta rama creada antes de las migraciones se cancela en cuanto
+  aparece. La del commit `5a37318` se canceló el 10-12-2026.
+- **Aviso al personal** de Colegio Porvenir (4 Administración, 2 UTP, 2 editor, 4 docente,
+  1 viewer): durante la ventana no podrán registrar, verificar ni oficializar matrículas, y el
+  portal público mostrará «mantenimiento».
+- **Documentos de la ficha `e02e0bc7…`:** certificado de nacimiento del estudiante y cédula del
+  apoderado, en poder de quien hará la corrección.
+
+### 8.2 Ventana de mantenimiento
+
+Fuera del horario escolar; duración estimada 45 a 60 minutos. Se abre con
+`scripts/respaldo/ventana_inicio.sql` y se cierra con `scripts/respaldo/ventana_fin.sql`:
+
+- el portal público pasa a «mantenimiento» con un mensaje (interruptor existente
+  `portal_matricula_control`); al cerrar vuelve exactamente al modo y mensaje previos;
+- un trigger temporal en `matriculas` rechaza INSERT, UPDATE y DELETE hechos con sesiones de la
+  aplicación (anon o authenticated), también a través de `aprobar_matricula`, `verificar_matricula`
+  y la corrección. Mensaje: «Matrícula en mantenimiento: intente nuevamente en unos minutos»;
+- las migraciones y los scripts (rol postgres) no se bloquean; RLS no se toca; no cambia ninguna
+  fila de matrículas ni alumnos;
+- abrirla dos veces o cerrarla sin abrir falla con un mensaje claro.
+
+Mientras la ventana está abierta, la aplicación anterior y la nueva siguen funcionando para todo lo
+demás (horarios, notas, asistencia, Inspectoría).
+
+### 8.3 Paso de la rama a `main` sin Convivencia
+
+Los cambios de Convivencia existen solo como cambios **sin commit** en el clon principal, rama
+`publicar-c2`. No están en ningún commit, así que no pueden viajar en un push. La publicación se
+hace desde el worktree de Matrícula, con avance rápido y sin `--force`:
+
+```bash
+cd /home/user/HorarioES-matricula            # worktree; rama matricula-oficializacion
+git fetch origin main matricula-oficializacion
+git status --porcelain                       # debe estar vacío
+test "$(git rev-parse HEAD)" = "$(git rev-parse origin/matricula-oficializacion)"
+git merge-base --is-ancestor origin/main HEAD    # main no avanzó: avance rápido posible
+git diff --name-only origin/main HEAD | grep -iE 'convivencia|buscar-alumnos' && echo DETENER
+git push origin HEAD:main                    # avance rápido; Vercel despliega producción
+```
+
+- Si `main` avanzó desde `6199887`, **no** se fusiona: se detiene y se consulta, porque sería un
+  commit nuevo que no se ha revisado.
+- Después se comprueba que `git diff --name-only 6199887 origin/main` lista solo archivos de
+  Matrícula, y que `/home/user/HorarioES` sigue en `publicar-c2` con sus 3 archivos sin commit.
+
+### 8.4 Pruebas después del despliegue
+
+`scripts/respaldo/pruebas_post_despliegue.sql` toma un usuario real de cada rol desde `user_roles` (no
+inventa UUID) y cada prueba termina en ROLLBACK, así que no deja cambios. Comprueba:
+
+1. Que están publicados las funciones nuevas y el trigger de protección, y que la ventana está
+   cerrada.
+2. Los permisos de cada perfil:
+
+   | Perfil | Oficializar | Verificar | Autorizar a otros |
+   |---|---|---|---|
+   | Administración | sí | sí | sí |
+   | Dirección | sí | sí | sí |
+   | UTP | no | sí | no |
+   | Editor | no | sí | no |
+   | Docente | no | no | no |
+   | Viewer | no | no | no |
+
+   **Porvenir no tiene usuarios de Dirección**: esa fila sale «sin usuarios». Dirección se validó
+   en la réplica con usuarios ficticios. No se crean cuentas ni roles en producción para probarla.
+3. Diez intentos que deben fallar:
+   - el docente oficializa, verifica, hace un UPDATE directo a «aprobada» o corrige;
+   - el editor o UTP oficializan;
+   - UTP autoriza a otra persona;
+   - el viewer edita;
+   - anon inserta una ficha aprobada;
+   - anon consulta el seguimiento por RUN.
+4. Que UTP verifica sin guardar y que Administración lista las autorizaciones.
+
+A continuación, prueba en pantalla con cuentas reales, hecha por las mismas personas:
+
+- **Administración:**
+  - en la lista, ve el filtro «Pendientes», «Ficha en blanco» y «Autorizaciones para oficializar»;
+  - abre la ficha pendiente y ve «Corrección auditada», «Verificar» y «Aprobar y oficializar»;
+  - descarga el PDF de la ficha, carta de 2 páginas.
+- **UTP y editor:**
+  - ven «Corrección auditada» y «Verificar»;
+  - no ven «Aprobar y oficializar».
+- **Docente:**
+  - ve Ficha, Antecedentes y Observar;
+  - no ve verificar, oficializar ni corregir.
+- **Viewer:** solo Ficha.
+
+### 8.5 Lista de operaciones
+
+| # | Operación | Quién | Comprobación / criterio de detención |
+|---|---|---|---|
+| 1 | Respaldo externo verificado: `bash scripts/respaldo/respaldar_y_verificar.sh <carpeta segura>` | Responsable del proyecto, en su equipo (este entorno no tiene conexión directa a la base) | «RESPALDO VERIFICADO». Si no, detener. |
+| 2 | Instantánea interna: `scripts/respaldo/instantanea_interna.sql` | Claude (SQL en producción) | Las 5 tablas «idéntica». |
+| 3 | Huella previa: `scripts/respaldo/huella.sql` | Claude | Se guarda para comparar en el paso 6. |
+| 4 | Abrir la ventana: `ventana_inicio.sql` | Claude | «Ventana abierta. Portal: mantenimiento». |
+| 5 | Migraciones en orden: `20261210120000`, `20261210120100`, `20261210120200` | Claude | Cada una termina sin error. Un precheck que falla revierte su transacción completa: detener. |
+| 6 | Verificación de la base (9.2): huella, objetos nuevos, `aprobar_matricula`, avisos de seguridad | Claude | Solo cambian los objetos previstos. |
+| 7 | Paso a `main` (8.3) y despliegue automático de Vercel | Claude | Deployment de producción READY con el commit esperado; sin errores de ejecución. |
+| 8 | Pruebas posteriores (8.4, SQL) | Claude | Todo según lo esperado. Si algo no coincide: rollback (9.3). |
+| 9 | Cerrar la ventana: `ventana_fin.sql` | Claude | «Ventana cerrada. Portal: activo». |
+| 10 | Prueba en pantalla por perfil (8.4) | Personal de Porvenir | Botones según la tabla. |
+| 11 | Configuración → dirección y teléfono del establecimiento | Administración | Aparecen en el encabezado de la ficha. |
+| 12 | Ficha `e02e0bc7…`: corrección auditada de los dos RUN | UTP o Administración, con los documentos en la mano | El historial muestra antes y después, motivo y autor. |
+| 13 | Verificar la ficha | UTP o editor | Verificación sin errores; estado «Verificada». |
+| 14 | Oficializar | Administración | N° 4002 si nadie oficializó antes; un solo alumno con ese RUN; nómina del 1° Básico +1. |
+| 15 | Comprobación final (solo lectura) y eliminación de la instantánea interna cuando se dé por cerrada la publicación (con autorización aparte) | Claude | Informe al responsable. |
+
+### 8.6 Ficha pendiente `e02e0bc7…`
+
+- Hoy: en revisión, 1° Básico, sin alumno ni número, con el dígito verificador incorrecto en el
+  RUN del estudiante y en el del apoderado. No coincide con nadie de la nómina ni de otras fichas.
+- **Los RUN se corrigen exclusivamente con los valores de los documentos** (certificado de
+  nacimiento y cédula), **mediante la corrección auditada**: botón «Corrección auditada», motivo
+  obligatorio con el documento usado (ejemplo: «RUN del estudiante según certificado de
+  nacimiento; RUN del apoderado según cédula»).
+- Nadie inventa ni «arregla» el dígito verificador: si el documento no está disponible, la ficha
+  queda en revisión.
+- La función rechaza un RUN mal formado o repetido en el período. Guarda el antes, el después, el
+  motivo y el autor en un historial que no se puede editar ni borrar, y anota la corrección en
+  `change_log`.
+- No se edita la ficha directamente para este fin, porque esa vía no registra el valor anterior.
+- En la réplica con los UUID reales, este mismo flujo dio 21/21:
+  - corrección auditada;
+  - verificación;
+  - nueva corrección que devolvió la ficha a revisión;
+  - nueva verificación;
+  - oficialización con N° 4002, alumno nuevo, sin duplicados, y las otras fichas intactas.
 
 ## 9. Respaldo y recuperación de Supabase
 
-Las tres migraciones no modifican filas existentes: agregan columnas, tablas, funciones, un índice,
-un trigger y políticas. Aun así, antes de aplicarlas se toma un respaldo verificable, y otro
-inmediatamente antes de cada rollback.
+### 9.1 Situación real de los respaldos
 
-### 9.1 Antes de aplicar
+- El proyecto `horarioes` está en el **plan Free**. Según la documentación de Supabase, ese plan no
+  tiene respaldos automáticos diarios ni recuperación a un punto en el tiempo, que son de los
+  planes Pro en adelante. Por eso **no hay un respaldo de plataforma que verificar**: el respaldo
+  tiene que ser lógico y hecho por nosotros.
+- Este entorno no tiene conexión directa a la base: solo sale HTTPS, y su `pg_dump` es la versión
+  16, mientras que producción usa Postgres 17. Por eso el respaldo externo lo ejecuta el responsable
+  en su equipo con `respaldar_y_verificar.sh`.
+- Alternativa: pasar temporalmente al plan Pro antes de la ventana activa los respaldos diarios.
+  No reemplaza la verificación.
 
-1. **Respaldo de la plataforma.** En el panel de Supabase, Database → Backups: confirmar que existe
-   un respaldo diario de hoy o que Point-in-Time Recovery está activo, y anotar la hora exacta
-   (UTC) de inicio de la ventana. Si no hay ninguno de los dos, no continuar sin el respaldo
-   lógico del paso 2.
-2. **Respaldo lógico propio**, desde un equipo con `pg_dump` 15 o superior y la cadena de conexión
-   directa del proyecto. La contraseña se ingresa al ejecutar y no se guarda en archivos:
-   ```bash
-   F=$(date -u +%Y%m%dT%H%MZ)
-   # Esquema completo: funciones, políticas, triggers y tipos
-   pg_dump "$DB_URL" --schema-only --schema=public --no-owner -f esquema_$F.sql
-   # Datos de las tablas que leen o escriben las funciones de matrícula
-   pg_dump "$DB_URL" --data-only --no-owner -Fc -f datos_matricula_$F.dump \
-     -t public.matriculas -t public.alumnos -t public.change_log \
-     -t public.periodos_matricula -t public.cursos -t public.user_roles
-   ```
-   Guardar ambos archivos fuera del repositorio: contienen datos personales.
-3. **Fotografía de control** (consulta de solo lectura; guardar el resultado):
-   ```sql
-   select (select count(*) from public.matriculas)                       as matriculas,
-          (select count(*) from public.alumnos)                          as alumnos,
-          (select max(updated_at) from public.matriculas)                as ult_matricula,
-          (select md5(string_agg(m::text, '' order by id)) from public.matriculas m) as md5_matriculas,
-          (select md5(string_agg(a::text, '' order by id)) from public.alumnos a)    as md5_alumnos,
-          (select md5(prosrc) from pg_proc
-            where oid = 'public.aprobar_matricula(uuid,uuid,uuid)'::regprocedure)    as md5_aprobar;
-   ```
-   Valor esperado hoy de `md5_aprobar`: `ae98cfee52eaee787ade45af24c6e035`. Si es otro, detenerse:
-   el precheck de la migración 2 también lo rechazará.
+### 9.2 Cómo se verifica que el respaldo sirve
 
-### 9.2 Después de aplicar (sin usar la aplicación todavía)
+`scripts/respaldo/huella.sql` es una única consulta SELECT. No escribe nada y no muestra datos
+personales. Para cada tabla de `public` devuelve filas y md5 del contenido, y además una huella de
+funciones, políticas, triggers y permisos. La misma huella tomada en producción y en la copia
+restaurada debe coincidir línea por línea.
 
-- Repetir la consulta 9.1.3: `matriculas`, `alumnos`, `ult_matricula` y `md5_alumnos` deben ser
-  iguales. `md5_matriculas` cambia, porque cada fila gana las columnas nuevas con
-  `ficha_complementaria = '{}'`, y `md5_aprobar` cambia por la versión nueva.
-- Comprobar que existen `trg_proteger_matricula`, `matricula_aprobadores`, `matricula_correcciones`
-  y las funciones `verificar_matricula`, `mis_permisos_matricula` y
-  `corregir_matricula_oficializada`.
-- Ejecutar `get_advisors` (seguridad) y confirmar que no hay avisos nuevos de RLS.
+`respaldar_y_verificar.sh` hace todo el ciclo:
+
+1. huella de producción;
+2. `supabase db dump` de roles, estructura y datos (procedimiento oficial);
+3. nueva huella, para detectar escrituras ocurridas durante el respaldo;
+4. restauración en un Supabase local vacío con Postgres 17;
+5. huella de la copia restaurada y comparación.
+
+Si no coinciden, termina con error y no se publica.
+
+Qué se probó aquí, en la réplica local:
+
+- huella → `pg_dump` → restauración en una base vacía → huella: idénticas, 38 líneas;
+- un cambio de un solo carácter en un nombre se detecta en la tabla correcta;
+- respaldo → ventana → 3 migraciones → cierre → rollbacks → comparación con el respaldo:
+  - alumnos y el resto de las tablas quedan idénticos;
+  - `matriculas` difiere solo por las 4 columnas nuevas que el rollback conserva a propósito;
+  - en funciones, solo cambia que anon ya no ejecuta `consultar_seguimiento_matricula`;
+  - las tablas renombradas `*_rollback` se excluyen de la huella;
+- instantánea interna → daño simulado (5 alumnos borrados y nombres alterados) → rollbacks →
+  `restaurar_instantanea.sql`: alumnos idénticos y matrículas idénticas en sus columnas
+  originales.
+
+La parte que usa la CLI de Supabase (`db dump` y `supabase start`) no se pudo ejecutar aquí por
+falta de conexión y de Docker. Su verificación es el propio resultado del script en el paso 1.
+
+Huella de referencia de producción, tomada el 10-12-2026 a las ~19:40 UTC (solo hashes):
+- 38 tablas en `public`;
+- `matriculas` 3 filas, `1daf444650de008998bd760e0981f30c`;
+- `alumnos` 174 filas, `94781543c41e2ebcfd6c11e1d767a2d4`;
+- funciones 50, `63597bb1e808982948be64dc6fbdf786`;
+- políticas 222, `9c11b501498cc579bc651967f8264804`.
+
+Las tablas con actividad diaria (asistencia, notas) cambian, así que la huella válida es la del
+día de la ventana.
 
 ### 9.3 Recuperación
 
 | Situación | Acción |
 |---|---|
-| Un precheck falla al aplicar | Nada que hacer: la migración es una sola transacción y no deja cambios. Revisar el mensaje. |
-| La aplicación nueva falla, pero los datos están bien | Volver a desplegar la versión anterior en Vercel (Instant Rollback) **y** revertir la base (fila siguiente). Con la base nueva, la aplicación anterior no puede registrar fichas presenciales con «aprobar inmediato» (su opción por defecto), porque el trigger rechaza `curso_asignado_id` al insertar. Por eso la base y la aplicación se publican y se revierten juntas. |
-| Hay que quitar las reglas nuevas | 1) `matricula_correcciones_down.sql`. 2) `matricula_oficializacion_down.sql`. 3) Volver a desplegar la aplicación anterior. Cada script verifica su precondición y es una sola transacción. |
-| Daño en datos (no esperado) | Restaurar desde el respaldo lógico solo las tablas afectadas (`pg_restore --data-only -t ...` sobre una base de prueba, comparar y luego copiar las filas). Usar la restauración completa o PITR de Supabase solo como último recurso, porque reemplaza toda la base, incluidos los cambios posteriores de Inspectoría y notas. |
+| Un precheck de una migración falla | No queda ningún cambio, porque cada migración es una transacción. Cerrar la ventana (`ventana_fin.sql`) y revisar. |
+| Falla una prueba posterior o el despliegue | 1) Instant Rollback en Vercel al deployment anterior de producción (`dpl_F4JD…`, commit `6199887`). 2) `matricula_correcciones_down.sql`. 3) `matricula_oficializacion_down.sql`. 4) Cerrar la ventana. La base y la aplicación se revierten juntas, porque con la base nueva la aplicación anterior no registra fichas presenciales con «aprobar inmediato». |
+| Error de datos (no esperado) | Con la ventana abierta: rollbacks si corresponde y luego `restaurar_instantanea.sql -v tabla=<tabla>` para la tabla afectada; comparar con la huella previa. |
+| Pérdida o daño general (no esperado) | Restaurar el respaldo externo en un proyecto nuevo (procedimiento oficial «Backup and Restore using the CLI») o, si se contrató Pro, desde Database → Backups. Afecta a toda la base: último recurso. |
 
-Los rollback no borran datos: el historial de correcciones y las autorizaciones se renombran a
-`*_rollback`; las columnas nuevas se conservan; las fichas «verificada» vuelven a «en_revision»; las
-matrículas ya oficializadas siguen oficializadas. El valor `verificada` queda en el enum: Postgres
-no permite quitarlo y la aplicación anterior lo ignora.
+### 9.4 Las tres migraciones y sus rollback
+
+| Migración | Qué hace | Rollback | Qué no se deshace, a propósito |
+|---|---|---|---|
+| `20261210120000_matricula_estado_verificada` | Agrega el valor `verificada` al enum `matricula_estado`. | **No tiene.** PostgreSQL no permite quitar un valor de un enum sin reconstruir el tipo y todas las columnas que lo usan. | El valor `verificada` **queda en el enum para siempre**. Es inocuo: tras el rollback 0100 ninguna ficha queda en ese estado, porque las «verificada» vuelven a «en revisión», y la aplicación anterior no lo usa. Comprobado en la réplica: después de ambos rollbacks el enum mantiene `verificada`, sin fichas en ese estado. |
+| `20261210120100_matricula_oficializacion` | Permisos, verificación, oficialización con bloqueo, autorizaciones, trigger de protección, política de inserción, revocación de `consultar_seguimiento_matricula`. Prechecks: requiere 0000, el envoltorio actual de `aprobar_matricula` (md5 `ae98…`), `normalizar_rut` y que no haya números de matrícula repetidos. | `supabase/rollback/matricula_oficializacion_down.sql`: restaura `aprobar_matricula` (md5 `ae98…` comprobado) y la política de inserción original; elimina funciones, trigger e índice; las fichas «verificada» vuelven a «en revisión». | Conserva las columnas `verificacion`, `verificado_por`, `verificado_en` y `ficha_complementaria`; renombra `matricula_aprobadores` a `*_rollback`; no devuelve a anon la consulta por RUN; las matrículas oficializadas siguen oficializadas. |
+| `20261210120200_matricula_correcciones` | Corrección auditada (oficializadas y pendientes) e historial inmutable. Precheck: requiere 0100. | `supabase/rollback/matricula_correcciones_down.sql`: elimina la función, la política y el trigger. **Se ejecuta antes** del rollback 0100, porque este borra el esquema `matricula_priv` del que depende la política del historial. | No deshace correcciones hechas; el historial se renombra a `matricula_correcciones_rollback`, sin acceso desde la API. |
 
 Notas:
 - `supabase/` está en `.gitignore`: los archivos SQL se agregan con `git add -f`.

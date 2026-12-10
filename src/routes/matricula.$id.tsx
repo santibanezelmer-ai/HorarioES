@@ -450,6 +450,8 @@ function FichaMatriculaAdminPage() {
       </div>
     );
   }
+  const oficializada = matricula.estado === "aprobada" || matricula.estado === "retirada";
+
 
   // v7 (D4): motivo de observación visible para el apoderado (columna nueva de M1a)
   const motivoPublico = (matricula as { motivo_observacion_publico?: string | null })
@@ -492,13 +494,14 @@ function FichaMatriculaAdminPage() {
             </button>
           )}
 
-          {permisos.verificar && (matricula.estado === "aprobada" || matricula.estado === "retirada") && (
+          {permisos.verificar && (oficializada || sePuedeOficializar(matricula.estado)) && (
             <button
               onClick={() => setCorregir(true)}
+              title="Corrección con motivo y registro del valor anterior y el nuevo"
               className="inline-flex items-center gap-2 px-3.5 py-2 bg-surface hover:bg-surface-2 text-foreground border border-border rounded-lg text-xs font-semibold shadow-sm transition-all"
             >
               <PencilLine className="w-4 h-4 text-primary" />
-              {permisos.aprobar ? "Corregir datos" : "Correcciones"}
+              {!oficializada ? "Corrección auditada" : permisos.aprobar ? "Corregir datos" : "Correcciones"}
             </button>
           )}
 
@@ -1216,7 +1219,8 @@ function FichaMatriculaAdminPage() {
       {corregir && (
         <CorregirMatriculaDialog
           matricula={matricula as unknown as Record<string, unknown> & { id: string }}
-          soloLectura={!permisos.aprobar}
+          oficializada={oficializada}
+          soloLectura={oficializada ? !permisos.aprobar : !permisos.verificar}
           onClose={() => setCorregir(false)}
         />
       )}

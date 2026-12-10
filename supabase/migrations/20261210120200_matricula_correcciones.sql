@@ -20,6 +20,11 @@
 --   - guarda el antes y el después en public.matricula_correcciones (solo inserción: no se puede
 --     editar ni borrar desde la API ni con el rol de la aplicación) y una línea en change_log.
 --
+-- También acepta fichas aún no oficializadas (solicitada, en revisión, observada, verificada), para
+-- que una corrección de RUN u otro dato quede con el mismo registro de antes, después, motivo y
+-- responsable. En ese caso la usan quienes pueden verificar; una ficha «verificada» vuelve a
+-- «en revisión»; no se toca la nómina (aún no hay estudiante vinculado).
+--
 -- No modifica datos existentes. Rollback: supabase/rollback/matricula_correcciones_down.sql
 -- Requiere 20261210120100_matricula_oficializacion.sql.
 begin;
@@ -122,6 +127,7 @@ declare
   v_a_antes  jsonb;
   v_a_desp   jsonb;
   v_id       uuid;
+  v_oficial  boolean;
 begin
   if v_uid is null then
     raise exception 'No autorizado para corregir matrículas' using errcode = '42501';
@@ -135,13 +141,20 @@ begin
   if not found then
     raise exception 'Matrícula no encontrada' using errcode = 'P0002';
   end if;
-  if not matricula_priv.puede_aprobar_usuario(v_uid, m.colegio_id) then
-    raise exception 'No autorizado para corregir matrículas oficializadas. Solo pueden hacerlo Administración, Dirección o usuarios autorizados para oficializar.'
-      using errcode = '42501';
-  end if;
-  if m.estado::text not in ('aprobada', 'retirada') then
-    raise exception 'Esta acción es para matrículas oficializadas; una ficha en revisión se edita directamente'
-      using errcode = '22023';
+  v_oficial := m.estado::text in ('aprobada', 'retirada');
+  if v_oficial then
+    if not matricula_priv.puede_aprobar_usuario(v_uid, m.colegio_id) then
+      raise exception 'No autorizado para corregir matrículas oficializadas. Solo pueden hacerlo Administración, Dirección o usuarios autorizados para oficializar.'
+        using errcode = '42501';
+    end if;
+  elsif m.estado::text in ('solicitada', 'en_revision', 'observada', 'verificada') then
+    -- Ficha aún no oficializada: la corrigen quienes pueden verificarla, con el mismo registro.
+    if not matricula_priv.puede_verificar_usuario(v_uid, m.colegio_id) then
+      raise exception 'No autorizado para corregir esta ficha. Solo pueden hacerlo quienes verifican u oficializan matrículas.'
+        using errcode = '42501';
+    end if;
+  else
+    raise exception 'Esta ficha no admite correcciones en su estado actual (%)', m.estado using errcode = '22023';
   end if;
   if char_length(v_motivo) < 10 or char_length(v_motivo) > 500 then
     raise exception 'Indique el motivo de la corrección (entre 10 y 500 caracteres)' using errcode = '22023';
@@ -200,9 +213,11 @@ begin
     if found then
       raise exception 'Ya existe otra ficha del período con ese RUN (%)', v_dup using errcode = '23505';
     end if;
+    -- En una ficha pendiente, un RUN que ya está en la nómina es un estudiante que se rematricula:
+    -- la oficialización lo reutiliza sin duplicarlo. Solo se rechaza en una matrícula oficializada.
     select a2.apellidos || ', ' || a2.nombres into v_dup
       from public.alumnos a2
-     where a2.colegio_id = m.colegio_id and public.normalizar_rut(a2.rut) = v_run
+     where v_oficial and a2.colegio_id = m.colegio_id and public.normalizar_rut(a2.rut) = v_run
        and a2.id is distinct from m.alumno_id
      limit 1;
     if found then
@@ -244,6 +259,8 @@ begin
     apoderado_suplente_email = n.apoderado_suplente_email,
     colegio_procedencia = n.colegio_procedencia, repite_grado = n.repite_grado,
     prioritario_preferente = n.prioritario_preferente, observaciones_apoderado = n.observaciones_apoderado,
+    -- Una ficha verificada con datos corregidos debe volver a verificarse (igual que al editarla).
+    estado = case when m.estado::text = 'verificada' then 'en_revision'::public.matricula_estado else estado end,
     updated_at = now()
   where id = m.id;
 
@@ -279,15 +296,17 @@ begin
   returning id into v_id;
 
   insert into public.change_log (colegio_id, user_id, descripcion)
-  values (m.colegio_id, v_uid, format('Corrección de matrícula N° %s (%s): %s. Motivo: %s',
+  values (m.colegio_id, v_uid, format('Corrección de %s N° %s (%s): %s. Motivo: %s',
+          case when v_oficial then 'matrícula' else 'ficha pendiente' end,
           coalesce(m.numero_matricula::text, 's/n'), m.codigo_seguimiento, array_to_string(v_campos, ', '), v_motivo));
 
   return jsonb_build_object('ok', true, 'correccion_id', v_id, 'campos', to_jsonb(v_campos),
-                            'alumno_actualizado', v_a_desp is not null);
+                            'alumno_actualizado', v_a_desp is not null,
+                            'volvio_a_revision', m.estado::text = 'verificada');
 end $$;
 
 comment on function public.corregir_matricula_oficializada(uuid, jsonb, text) is
-  'Corrección auditada de una matrícula oficializada (20261210120200).';
+  'Corrección auditada de una matrícula oficializada o de una ficha pendiente (20261210120200).';
 revoke all on function public.corregir_matricula_oficializada(uuid, jsonb, text) from public, anon;
 grant execute on function public.corregir_matricula_oficializada(uuid, jsonb, text) to authenticated;
 revoke all on function matricula_priv.campos_corregibles(), matricula_priv.historial_inmutable()
