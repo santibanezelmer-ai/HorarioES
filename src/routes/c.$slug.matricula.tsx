@@ -47,7 +47,9 @@ import { MIMES_PERMITIDOS, TAMANO_MAXIMO_DOCUMENTO } from "@/lib/matricula-docum
 import { firmaCoincide } from "@/lib/firma-archivos.shared";
 import {
   calcularEdadDesdeFecha,
+  construirOpcionesCursoMatricula,
   crearFichaExtendidaVacia,
+  resolverCursoSeleccionado,
   resumirSaludLegado,
   resumirViveCon,
   type FichaMatriculaExtendida,
@@ -343,6 +345,8 @@ function PublicMatriculaPortal() {
     },
   });
 
+  const opcionesCursoMatricula = construirOpcionesCursoMatricula(cursos);
+
   // 4. Seguimiento (R2): función de servidor con límites HMAC; responde solo datos mínimos.
   const {
     data: trackingRespuesta,
@@ -384,8 +388,14 @@ function PublicMatriculaPortal() {
         );
       }
 
+      const { cursoId: cursoDbId, label: cursoLabel } = resolverCursoSeleccionado(
+        formData.curso_postula_id,
+        opcionesCursoMatricula
+      );
+
       const fichaFinal: FichaMatriculaExtendida = {
         ...fichaExtendida,
+        curso_postula_nombre: cursoLabel || fichaExtendida.curso_postula_nombre,
         estudiante_edad:
           fichaExtendida.estudiante_edad.trim() ||
           calcularEdadDesdeFecha(formData.estudiante_fecha_nacimiento),
@@ -396,6 +406,7 @@ function PublicMatriculaPortal() {
 
       const datosCompletos = {
         ...formData,
+        curso_postula_id: cursoDbId ?? "",
         estudiante_vive_con:
           fichaFinal.vive_con_opciones.length > 0
             ? resumirViveCon(fichaFinal.vive_con_opciones, fichaFinal.vive_con_otro)
@@ -1138,9 +1149,9 @@ function PublicMatriculaPortal() {
                           className="w-full bg-surface-2 border border-border rounded-xl px-3.5 py-2.5 text-xs text-foreground focus:outline-none focus:ring-1 focus:ring-primary font-medium"
                         >
                           <option value="">Selecciona el curso</option>
-                          {cursos.map((c) => (
-                            <option key={c.id} value={c.id}>
-                              {c.nombre} {c.nivel ? `(${c.nivel})` : ""}
+                          {opcionesCursoMatricula.map((c) => (
+                            <option key={c.value} value={c.value}>
+                              {c.label}
                             </option>
                           ))}
                         </select>
@@ -1757,15 +1768,14 @@ function PublicMatriculaPortal() {
                           <button
                             type="button"
                             onClick={() => {
-                              const cursoSel = cursos.find(
-                                (c) => c.id === formData.curso_postula_id
+                              const { label: cursoLabel } = resolverCursoSeleccionado(
+                                formData.curso_postula_id,
+                                opcionesCursoMatricula
                               );
                               const ok = exportarFichaMatriculaPDF({
                                 colegioNombre: colegio.nombre,
                                 anio: periodoActivo?.anio || 2026,
-                                cursoNombre: cursoSel
-                                  ? `${cursoSel.nombre}${cursoSel.nivel ? ` (${cursoSel.nivel})` : ""}`
-                                  : undefined,
+                                cursoNombre: cursoLabel || undefined,
                                 estudiante: {
                                   nombres: formData.estudiante_nombres,
                                   apellidos: formData.estudiante_apellidos,

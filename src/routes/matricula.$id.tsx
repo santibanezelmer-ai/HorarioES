@@ -793,7 +793,7 @@ function FichaMatriculaAdminPage() {
               <div>
                 <span className="text-muted-foreground block text-[11px]">Curso que Postula</span>
                 <span className="font-semibold text-foreground text-sm">
-                  {matricula.cursos_postula?.nombre || "No especificado"}
+                  {matricula.cursos_postula?.nombre || ficha.curso_postula_nombre || "No especificado"}
                 </span>
               </div>
               <div>
@@ -1678,7 +1678,9 @@ function FichaMatriculaAdminPage() {
                     numeroMatricula: matricula.numero_matricula,
                     codigoSeguimiento: matricula.codigo_seguimiento,
                     cursoNombre:
-                      matricula.cursos_asignado?.nombre || matricula.cursos_postula?.nombre,
+                      matricula.cursos_asignado?.nombre ||
+                      matricula.cursos_postula?.nombre ||
+                      editFicha.curso_postula_nombre,
                     estudiante: {
                       nombres: matricula.estudiante_nombres,
                       apellidos: matricula.estudiante_apellidos,
@@ -1939,7 +1941,10 @@ function FichaMatriculaAdminPage() {
                 </td>
                 <td className="border border-black p-1 font-bold">CURSO</td>
                 <td className="border border-black p-1 font-bold">
-                  {matricula.cursos_asignado?.nombre || matricula.cursos_postula?.nombre || "—"}
+                  {matricula.cursos_asignado?.nombre ||
+                    matricula.cursos_postula?.nombre ||
+                    ficha.curso_postula_nombre ||
+                    "—"}
                 </td>
               </tr>
               <tr>

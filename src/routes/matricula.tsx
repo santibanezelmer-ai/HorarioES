@@ -41,11 +41,13 @@ import { exportarFichaMatriculaPDF } from "@/lib/ficha-matricula-pdf";
 import type { Matricula, MatriculaEstado } from "@/lib/matricula.types";
 import {
   calcularEdadDesdeFecha,
+  construirOpcionesCursoMatricula,
   crearFichaExtendidaVacia,
   empaquetarObservacionesConFicha,
   etiquetaEstadoTramite,
   extraerFichaExtendida,
   limpiarFichaParaGuardar,
+  resolverCursoSeleccionado,
   resumirSaludLegado,
   resumirViveCon,
   type FichaMatriculaExtendida,
@@ -220,6 +222,11 @@ function MatriculaAdminPage() {
     },
   });
 
+  const opcionesCursoMatricula = useMemo(
+    () => construirOpcionesCursoMatricula(cursos),
+    [cursos]
+  );
+
   // Lista de matrículas
   const { data: matriculas = [], isLoading } = useQuery({
     queryKey: ["matriculas-list", colegioId, periodoActivo?.id],
@@ -345,8 +352,15 @@ function MatriculaAdminPage() {
         ? formatRut(nuevaForm.apoderado_suplente_rut.trim())
         : null;
 
+      const { cursoId: cursoDbId, label: cursoLabel } = resolverCursoSeleccionado(
+        nuevaForm.curso_id,
+        opcionesCursoMatricula
+      );
+      const puedeAprobarInmediato = Boolean(nuevaForm.aprobar_inmediato && cursoDbId);
+
       const fichaFinal = limpiarFichaParaGuardar({
         ...nuevaFicha,
+        curso_postula_nombre: cursoLabel || nuevaFicha.curso_postula_nombre,
         estudiante_edad:
           nuevaFicha.estudiante_edad.trim() ||
           calcularEdadDesdeFecha(nuevaForm.estudiante_fecha_nacimiento),
@@ -358,9 +372,9 @@ function MatriculaAdminPage() {
       const basePayload = {
         colegio_id: colegioId,
         periodo_id: periodoActivo.id,
-        curso_postula_id: nuevaForm.curso_id,
-        curso_asignado_id: nuevaForm.aprobar_inmediato ? nuevaForm.curso_id : null,
-        estado: nuevaForm.aprobar_inmediato
+        curso_postula_id: cursoDbId,
+        curso_asignado_id: puedeAprobarInmediato ? cursoDbId : null,
+        estado: puedeAprobarInmediato
           ? ("en_revision" as MatriculaEstado)
           : ("solicitada" as MatriculaEstado),
         estudiante_nombres: nuevaForm.estudiante_nombres.trim(),
@@ -429,22 +443,31 @@ function MatriculaAdminPage() {
         nuevaMat = intentoConFicha.data;
       }
 
-      if (nuevaForm.aprobar_inmediato) {
+      if (puedeAprobarInmediato && cursoDbId) {
         const { data: aprobado, error: rpcError } = await supabase.rpc("aprobar_matricula", {
           p_matricula_id: nuevaMat.id,
-          p_curso_id: nuevaForm.curso_id,
+          p_curso_id: cursoDbId,
           p_revisor_id: user?.id,
         });
         if (rpcError) throw rpcError;
-        return { nuevaMat, aprobado };
+        return { nuevaMat, aprobado, pendienteCurso: false, cursoLabel };
       }
 
-      return { nuevaMat, aprobado: null };
+      return {
+        nuevaMat,
+        aprobado: null,
+        pendienteCurso: Boolean(nuevaForm.aprobar_inmediato && !cursoDbId),
+        cursoLabel,
+      };
     },
     onSuccess: (data) => {
       if (data.aprobado) {
         toast.success(
           `¡Matrícula aprobada exitosamente! Asignado N° ${(data.aprobado as any).numero_matricula || ""}`
+        );
+      } else if (data.pendienteCurso) {
+        toast.success(
+          `Ficha guardada para ${data.cursoLabel || "el curso elegido"}. Crea el curso en el establecimiento para aprobar y oficializar.`
         );
       } else {
         toast.success("Ficha de matrícula presencial guardada en el sistema");
@@ -621,7 +644,12 @@ function MatriculaAdminPage() {
         qEsc(ficha.estudiante_telefono),
         qEsc(m.estudiante_direccion),
         qEsc(m.estudiante_comuna),
-        qEsc(m.cursos_asignado?.nombre || m.cursos_postula?.nombre || ""),
+        qEsc(
+          m.cursos_asignado?.nombre ||
+            m.cursos_postula?.nombre ||
+            ficha.curso_postula_nombre ||
+            ""
+        ),
         qEsc(m.colegio_procedencia),
         qEsc(ficha.anio_ingreso),
         ficha.es_estudiante_nuevo ? "SI" : "NO",
@@ -697,11 +725,14 @@ function MatriculaAdminPage() {
 
   // Exportar la ficha actual del formulario presencial a PDF
   const exportarFormularioPDF = () => {
-    const cursoSel = cursos.find((c) => c.id === nuevaForm.curso_id);
+    const { label: cursoLabel } = resolverCursoSeleccionado(
+      nuevaForm.curso_id,
+      opcionesCursoMatricula
+    );
     const ok = exportarFichaMatriculaPDF({
       colegioNombre: colegioActual?.nombre,
       anio: periodoActivo?.anio || 2026,
-      cursoNombre: cursoSel ? `${cursoSel.nombre}${cursoSel.nivel ? ` (${cursoSel.nivel})` : ""}` : undefined,
+      cursoNombre: cursoLabel || undefined,
       estudiante: {
         nombres: nuevaForm.estudiante_nombres,
         apellidos: nuevaForm.estudiante_apellidos,
@@ -762,7 +793,7 @@ function MatriculaAdminPage() {
               onClick={() => {
                 setNuevaForm((prev) => ({
                   ...prev,
-                  curso_id: cursos[0]?.id || "",
+                  curso_id: prev.curso_id || "",
                 }));
                 setIsNuevaModalOpen(true);
               }}
@@ -1018,7 +1049,11 @@ function MatriculaAdminPage() {
               {
                 id: "curso",
                 encabezado: "Curso",
-                celda: (m) => m.cursos_asignado?.nombre || m.cursos_postula?.nombre || "Sin asignar",
+                celda: (m) =>
+                  m.cursos_asignado?.nombre ||
+                  m.cursos_postula?.nombre ||
+                  extraerFichaExtendida(m).ficha.curso_postula_nombre ||
+                  "Sin asignar",
               },
               {
                 id: "apoderado",
@@ -1411,9 +1446,9 @@ function MatriculaAdminPage() {
                     className="w-full bg-surface-2 border border-border rounded-xl px-3 py-2 text-foreground font-medium focus:outline-none focus:ring-1 focus:ring-primary"
                   >
                     <option value="">Selecciona curso</option>
-                    {cursos.map((c) => (
-                      <option key={c.id} value={c.id}>
-                        {c.nombre} ({c.nivel || "General"})
+                    {opcionesCursoMatricula.map((c) => (
+                      <option key={c.value} value={c.value}>
+                        {c.label}
                       </option>
                     ))}
                   </select>

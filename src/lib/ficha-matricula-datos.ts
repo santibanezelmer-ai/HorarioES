@@ -3,6 +3,90 @@
 // en `observaciones_apoderado` para entornos donde aún no se aplica la migración SQL.
 import { z } from "zod";
 
+export const CURSOS_MATRICULA_ESTANDAR = [
+  "Pre-Kínder",
+  "Kínder",
+  "1°",
+  "2°",
+  "3°",
+  "4°",
+  "5°",
+  "6°",
+  "7°",
+  "8°",
+] as const;
+export type CursoMatriculaEstandar = (typeof CURSOS_MATRICULA_ESTANDAR)[number];
+
+export interface CursoDbBasico {
+  id: string;
+  nombre: string;
+  nivel?: string | null;
+}
+
+export interface OpcionCursoMatricula {
+  value: string;
+  label: CursoMatriculaEstandar;
+  cursoId: string | null;
+}
+
+function normalizarTextoCurso(txt: string): string {
+  return txt
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .trim();
+}
+
+function coincideCursoConEstandar(curso: CursoDbBasico, label: CursoMatriculaEstandar): boolean {
+  const norm = normalizarTextoCurso(curso.nombre);
+  if (norm.includes("opcion 4") || norm.includes("taller") || norm.includes("medio")) {
+    return false;
+  }
+  if (label === "Pre-Kínder") {
+    return /\bpre[\s-]*kinder\b|\bpk\b|\bnt1\b/.test(norm);
+  }
+  if (label === "Kínder") {
+    return !/\bpre[\s-]*kinder\b/.test(norm) && /\bkinder\b|\bnt2\b/.test(norm);
+  }
+  const num = label.replace(/\D/g, "");
+  const regex = new RegExp(`^0?${num}(?:\\s*[°ºo]|ro|do|to|vo)?(?:\\s|$|\\b)`);
+  return regex.test(norm);
+}
+
+/**
+ * Genera exactamente las opciones estándar solicitadas para el formulario de matrícula
+ * (Pre-Kínder, Kínder, 1° a 8°), vinculando automáticamente el UUID real de `public.cursos`
+ * cuando existe coincidencia en el establecimiento.
+ */
+export function construirOpcionesCursoMatricula(
+  cursosDb: readonly CursoDbBasico[]
+): OpcionCursoMatricula[] {
+  const usados = new Set<string>();
+  return CURSOS_MATRICULA_ESTANDAR.map((label) => {
+    const match = cursosDb.find((c) => !usados.has(c.id) && coincideCursoConEstandar(c, label));
+    if (match) {
+      usados.add(match.id);
+      return { value: match.id, label, cursoId: match.id };
+    }
+    return { value: `estandar:${label}`, label, cursoId: null };
+  });
+}
+
+export function resolverCursoSeleccionado(
+  valor: string,
+  opciones: readonly OpcionCursoMatricula[]
+): { cursoId: string | null; label: string } {
+  if (!valor) return { cursoId: null, label: "" };
+  const encontrada = opciones.find((op) => op.value === valor);
+  if (encontrada) {
+    return { cursoId: encontrada.cursoId, label: encontrada.label };
+  }
+  if (valor.startsWith("estandar:")) {
+    return { cursoId: null, label: valor.slice("estandar:".length) };
+  }
+  return { cursoId: valor, label: "" };
+}
+
 export const OPCIONES_VIVE_CON = [
   "PADRE",
   "MADRE",
@@ -82,6 +166,7 @@ export const FichaMatriculaExtendidaSchema = z.object({
   motivo_impedimento_ed_fisica: texto(300).default(""),
 
   // 3. Antecedentes académicos del estudiante
+  curso_postula_nombre: texto(80).default(""),
   anio_ingreso: texto(10).default(""),
   es_estudiante_nuevo: z.boolean().default(false),
   curso_repetido: texto(80).default(""),
@@ -171,6 +256,7 @@ export function crearFichaExtendidaVacia(anioActual = new Date().getFullYear()):
     detalle_diagnostico_medico: "",
     impedimento_ed_fisica: false,
     motivo_impedimento_ed_fisica: "",
+    curso_postula_nombre: "",
     anio_ingreso: String(anioActual),
     es_estudiante_nuevo: false,
     curso_repetido: "",
