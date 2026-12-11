@@ -7,7 +7,7 @@
 // el mismo que usan el formulario presencial, el portal público y la edición de la ficha).
 // Aquí solo se traduce ese modelo a las celdas y casillas de la planilla.
 import type { Matricula } from "@/lib/matricula.types";
-import type { CeldaCasilla, CeldaDato } from "@/lib/matricula-plantilla-cuarto";
+import { CELDAS_AUTORIZADOS, FILAS_AUTORIZADOS, type CeldaCasilla, type CeldaDato } from "@/lib/matricula-plantilla-ficha";
 import { formatRut } from "@/lib/rut";
 import { extraerFichaExtendida, type OpcionViveCon } from "@/lib/ficha-matricula-datos";
 
@@ -73,8 +73,8 @@ export interface AntecedentesPlanilla {
   };
 }
 
-/** Filas para personas autorizadas a retirar en la planilla (B64–B66). */
-export const MAX_AUTORIZADOS = 3;
+/** Personas autorizadas a retirar que caben en la ficha (las seis que admite HorarioES). */
+export const MAX_AUTORIZADOS = FILAS_AUTORIZADOS;
 
 const personaVacia = (): PersonaFamiliar => ({
   nombre_completo: "",
@@ -356,13 +356,8 @@ export function construirFichaMatricula(e: EntradaFicha): FichaMatriculaModelo {
       .filter(Boolean)
       .join(" · "),
   };
-  const filasAut: [CeldaDato, CeldaDato][] = [
-    ["B64", "F64"],
-    ["B65", "F65"],
-    ["B66", "F66"],
-  ];
   c.autorizados_retiro.slice(0, MAX_AUTORIZADOS).forEach((a, i) => {
-    const [n, t] = filasAut[i];
+    const [n, t] = CELDAS_AUTORIZADOS[i];
     datos[n] = a.nombre;
     datos[t] = a.telefono;
   });

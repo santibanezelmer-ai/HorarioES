@@ -38,6 +38,7 @@ import {
 import { MIMES_PERMITIDOS, TAMANO_MAXIMO_DOCUMENTO } from "@/lib/matricula-documentos.shared";
 import { PageHeader } from "@/components/PageHeader";
 import { FichaMatriculaVista } from "@/components/matricula/FichaMatriculaVista";
+import { MAX_AUTORIZADOS } from "@/lib/matricula-ficha";
 import { VerificacionPanel } from "@/components/matricula/VerificacionPanel";
 import { CorregirMatriculaDialog } from "@/components/matricula/CorregirMatriculaDialog";
 import { usePermisosMatricula } from "@/lib/use-permisos-matricula";
@@ -678,12 +679,11 @@ function FichaMatriculaAdminPage() {
     ficha.vive_con_opciones.length > 0
       ? resumirViveCon(ficha.vive_con_opciones, ficha.vive_con_otro)
       : matricula.estudiante_vive_con || "No especificado";
+  // Siempre las seis filas que admite la ficha: las vacías quedan para completar a mano.
   const personasAutorizadasPrint = [
     ...ficha.personas_autorizadas_retiro,
-    { nombre: "", telefono: "" },
-    { nombre: "", telefono: "" },
-    { nombre: "", telefono: "" },
-  ].slice(0, Math.max(3, ficha.personas_autorizadas_retiro.length));
+    ...Array.from({ length: MAX_AUTORIZADOS }, () => ({ nombre: "", telefono: "" })),
+  ].slice(0, MAX_AUTORIZADOS);
 
   const badge = ESTADO_BADGE[matricula.estado] || ESTADO_BADGE.solicitada;
   const BadgeIcon = badge.icon;
@@ -2002,6 +2002,11 @@ function FichaMatriculaAdminPage() {
               </div>
             </div>
           </div>
+          {matricula.estado !== "aprobada" && (
+            <p className="mt-1.5 text-center text-[8pt] font-bold uppercase tracking-wide text-black">
+              FICHA NO OFICIALIZADA
+            </p>
+          )}
         </div>
 
         {/* 1. ANTECEDENTES ESTUDIANTE */}
@@ -2446,19 +2451,24 @@ function FichaMatriculaAdminPage() {
           </table>
         </div>
 
-        {/* Cuadro de Firmas (NOMBRE APODERADO / FIRMA APODERADO) */}
-        <div className="grid grid-cols-2 gap-10 pt-8 text-center text-[8.5pt]">
-          <div className="border-t border-black pt-1.5">
-            <p className="font-bold uppercase">
-              {ficha.nombre_apoderado_firma ||
-                `${matricula.apoderado_titular_nombres} ${matricula.apoderado_titular_apellidos}`}
-            </p>
-            <p className="font-mono text-[7.5pt]">RUN: {matricula.apoderado_titular_rut}</p>
-            <p className="text-[7.5pt] font-bold uppercase text-neutral-700">NOMBRE APODERADO</p>
+        {/* Cuadro de Firmas (NOMBRE APODERADO / FIRMA APODERADO), como el pie de la planilla:
+            dos recuadros, el derecho en blanco para la firma manuscrita. */}
+        <div className="grid grid-cols-2 border border-black text-[8.5pt] break-inside-avoid mt-3">
+          <div className="border-r border-black p-2 flex flex-col justify-between min-h-[30mm]">
+            <div className="pt-2">
+              <p className="font-bold uppercase">
+                {ficha.nombre_apoderado_firma ||
+                  `${matricula.apoderado_titular_nombres} ${matricula.apoderado_titular_apellidos}`}
+              </p>
+              {matricula.apoderado_titular_rut && (
+                <p className="font-mono text-[7.5pt]">RUN: {matricula.apoderado_titular_rut}</p>
+              )}
+            </div>
+            <p className="text-[7.5pt] font-bold uppercase">NOMBRE APODERADO</p>
           </div>
-          <div className="border-t border-black pt-1.5">
-            <p className="font-bold uppercase">&nbsp;</p>
-            <p className="text-[7.5pt] font-bold uppercase text-neutral-700">FIRMA APODERADO</p>
+          <div className="p-2 flex flex-col justify-end min-h-[30mm]">
+            <div className="border-t border-black mx-3 mb-1" />
+            <p className="text-[7.5pt] font-bold uppercase">FIRMA APODERADO</p>
           </div>
         </div>
 

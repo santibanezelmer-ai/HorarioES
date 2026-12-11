@@ -1,17 +1,19 @@
 // Documento PDF de la ficha de matrícula, dibujado sobre la planilla del establecimiento
 // (Cuarto.xlsx, «FICHA MATRICULA ADMISIÓN»): mismas columnas, filas, bordes, rellenos verdes,
-// rótulos, listas y casillas. La geometría viene de src/lib/matricula-plantilla-cuarto.ts.
+// rótulos, listas, casillas y siete bloques. La geometría viene de
+// src/lib/matricula-plantilla-ficha.ts (planilla + seis filas de autorizados + recuadro de firma).
 //
 // Impresión como la planilla: hoja Carta vertical, márgenes 0,25" laterales y 0,75" arriba/abajo,
 // centrada y ajustada al ancho (83 %). La planilla ocupa dos hojas; el corte se hace antes de
 // «PERSONAS AUTORIZADAS PARA RETIRAR AL ESTUDIANTE» (fila 61) para que ninguna sección quede
-// partida entre páginas. El mismo documento sirve para la vista previa, la descarga y la impresión.
+// partida entre páginas. El mismo documento sirve para la vista previa, la descarga y la impresión:
+// el logo del colegio y el recuadro de firma son parte del PDF, así salen iguales en ambos casos.
 import { Document, Font, Image, Line, Page, Polyline, Rect, Svg, Text, View } from "@react-pdf/renderer";
 import type { LogoPdf } from "@/components/informes/FichaInformePdf";
 import type { FichaMatriculaModelo } from "@/lib/matricula-ficha";
 import {
   ANCHOS_HELVETICA,
-  CELDAS_CASILLAS,
+  CELDAS_CASILLAS_FICHA as CELDAS_CASILLAS,
   CELDAS_DATOS,
   CELDAS_ENCABEZADO,
   COLUMNAS_PT,
@@ -21,22 +23,27 @@ import {
   LINEAS_V,
   LOGO,
   PAGINA,
+  PRIMERA_FILA_PAGINA_2,
+  RECUADRO_FIRMA,
   RELLENOS,
   ROTULOS,
   VERDE,
+  type CeldaDato,
   type Rango,
-} from "@/lib/matricula-plantilla-cuarto";
+} from "@/lib/matricula-plantilla-ficha";
 
 Font.registerHyphenationCallback((palabra) => [palabra]);
 
 /** Escala de impresión de la planilla (ajuste al ancho de la hoja Carta, en % entero como Excel). */
 const ANCHO_TOTAL = COLUMNAS_PT.reduce((a, b) => a + b, 0);
 export const ESCALA = Math.floor(((PAGINA.ancho - 2 * PAGINA.margenX) / ANCHO_TOTAL) * 100) / 100;
-/** Filas de cada página (1 a 60 y 61 a 106). */
+/** Filas de cada página (1 a 60 y 61 hasta el recuadro de firma). */
 export const PAGINAS_FILAS: readonly [number, number][] = [
-  [1, 60],
-  [61, FILAS_PT.length],
+  [1, PRIMERA_FILA_PAGINA_2 - 1],
+  [PRIMERA_FILA_PAGINA_2, FILAS_PT.length],
 ];
+/** Marca de las fichas que aún no son matrículas oficializadas (la pone matricula-ficha.ts). */
+export const MARCA_NO_OFICIAL = "FICHA NO OFICIALIZADA";
 export const FORMATO_FICHA = { size: "LETTER" as const, orientation: "portrait" as const };
 
 const X0 = (PAGINA.ancho - ANCHO_TOTAL * ESCALA) / 2;
@@ -93,9 +100,9 @@ interface EstiloCelda {
  * En la planilla, la fecha de nacimiento (G11) y el año de ingreso (C35) son valores numéricos y
  * Excel los alinea a la derecha (alineación «general»); el resto de los datos son texto.
  */
-const ALINEADAS_DERECHA: Partial<Record<keyof typeof CELDAS_DATOS, true>> = { G11: true, C35: true };
+const ALINEADAS_DERECHA: Partial<Record<CeldaDato, true>> = { G11: true, C35: true };
 /** Celdas cuyo texto desborda hacia las celdas vacías de la derecha, como en Excel. */
-const DESBORDE_DATOS: Partial<Record<keyof typeof CELDAS_DATOS, Rango>> = { D33: [33, 4, 33, 9] };
+const DESBORDE_DATOS: Partial<Record<CeldaDato, Rango>> = { D33: [33, 4, 33, 9] };
 
 function TextoCelda({
   r,
@@ -171,6 +178,24 @@ function Casilla({ r, marcada, desde }: { r: Rango; marcada: boolean; desde: num
   );
 }
 
+/**
+ * Línea de firma dentro del recuadro «FIRMA APODERADO»: el recuadro queda en blanco para la firma
+ * manuscrita y la línea marca dónde firmar, justo sobre el rótulo.
+ */
+function LineaFirma({ desde }: { desde: number }) {
+  const k = caja(RECUADRO_FIRMA, desde);
+  const margen = 14 * ESCALA;
+  const y = k.top + k.height - 17 * ESCALA;
+  return (
+    <Svg
+      style={{ position: "absolute", left: 0, top: 0, width: PAGINA.ancho, height: PAGINA.alto }}
+      viewBox={`0 0 ${PAGINA.ancho} ${PAGINA.alto}`}
+    >
+      <Line x1={k.left + margen} x2={k.left + k.width - margen} y1={y} y2={y} stroke="#000000" strokeWidth={0.6} />
+    </Svg>
+  );
+}
+
 function PaginaPlanilla({
   ficha,
   logo,
@@ -185,6 +210,7 @@ function PaginaPlanilla({
   const e = ficha.encabezado;
   const enc = CELDAS_ENCABEZADO;
   const est = ESTILO_ENCABEZADO;
+  const noOficial = e.franja.includes(MARCA_NO_OFICIAL);
   return (
     <Page size={FORMATO_FICHA.size} orientation={FORMATO_FICHA.orientation} style={{ fontFamily: "Helvetica" }}>
       {/* Rellenos verdes */}
@@ -259,14 +285,14 @@ function PaginaPlanilla({
         </>
       )}
       {/* Datos de la matrícula */}
-      {(Object.keys(CELDAS_DATOS) as (keyof typeof CELDAS_DATOS)[])
+      {(Object.keys(CELDAS_DATOS) as CeldaDato[])
         .filter((k) => enPagina(CELDAS_DATOS[k].r[0], filas))
         .map((k) => {
           const c = CELDAS_DATOS[k];
           return (
             <TextoCelda
               key={k}
-              r={c.r as Rango}
+              r={c.r}
               anchoExtra={DESBORDE_DATOS[k]}
               texto={ficha.datos[k] ?? ""}
               desde={desde}
@@ -278,8 +304,27 @@ function PaginaPlanilla({
       {(Object.keys(CELDAS_CASILLAS) as (keyof typeof CELDAS_CASILLAS)[])
         .filter((k) => enPagina(CELDAS_CASILLAS[k].r[0], filas))
         .map((k) => (
-          <Casilla key={k} r={CELDAS_CASILLAS[k].r as Rango} marcada={!!ficha.casillas[k]} desde={desde} />
+          <Casilla key={k} r={CELDAS_CASILLAS[k].r} marcada={!!ficha.casillas[k]} desde={desde} />
         ))}
+      {/* Firma manuscrita: espacio en blanco del recuadro «FIRMA APODERADO» y línea de firma */}
+      {enPagina(RECUADRO_FIRMA[0], filas) && <LineaFirma desde={desde} />}
+      {/* Marca en la segunda hoja, para que no se confunda suelta con una ficha oficial */}
+      {desde > 1 && noOficial && (
+        <Text
+          style={{
+            position: "absolute",
+            left: X0,
+            top: Y0 - 14,
+            width: ANCHO_TOTAL * ESCALA,
+            fontFamily: "Helvetica-Bold",
+            fontSize: 8,
+            color: "#000000",
+            textAlign: "right",
+          }}
+        >
+          {MARCA_NO_OFICIAL}
+        </Text>
+      )}
       {/* Pie de emisión, en el margen inferior (fuera de la planilla) */}
       {ficha.pie ? (
         <Text

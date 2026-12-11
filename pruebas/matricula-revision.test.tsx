@@ -43,6 +43,7 @@ import {
   FILAS_PT,
   ROTULOS,
 } from "@/lib/matricula-plantilla-cuarto";
+import * as fichaGeo from "@/lib/matricula-plantilla-ficha";
 import {
   CAMPOS_CORREGIBLES,
   cambiosCorreccion,
@@ -439,8 +440,25 @@ caso(
 );
 caso(
   "ficha: celdas conocidas por la plantilla",
-  Object.keys(ficha.datos).every((k) => k in CELDAS_DATOS),
+  Object.keys(ficha.datos).every((k) => k in fichaGeo.CELDAS_DATOS),
 );
+{
+  const seis = Array.from({ length: 6 }, (_, i) => ({ nombre: `Autorizado ${i + 1}`, telefono: `90000000${i + 1}` }));
+  const conSeis = construirFichaMatricula({
+    matricula: { ...aprobada, datos_ficha: { ...(aprobada.datos_ficha as object), personas_autorizadas_retiro: seis } } as Matricula,
+    colegio,
+    anio: 2027,
+    emision: "2026-12-10",
+  });
+  caso(
+    "ficha: seis personas autorizadas para retirar, en orden",
+    fichaGeo.CELDAS_AUTORIZADOS.length === 6 &&
+      fichaGeo.CELDAS_AUTORIZADOS.every(
+        ([n, t], i) => conSeis.datos[n] === `Autorizado ${i + 1}` && conSeis.datos[t] === `90000000${i + 1}`,
+      ),
+    JSON.stringify(conSeis.datos),
+  );
+}
 caso(
   "ficha: identifica al apoderado titular (nombre y RUN sobre «NOMBRE APODERADO»)",
   /Ana/.test(ficha.datos.B104 ?? "") && (ficha.datos.B104 ?? "").includes("RUN 12.345.678-5"),
@@ -502,8 +520,48 @@ caso(
 caso("plantilla: 12 casillas de verificación", Object.keys(CELDAS_CASILLAS).length === 12);
 caso(
   "plantilla: corte de página antes de «Personas autorizadas» (fila 61)",
-  PAGINAS_FILAS[0][1] === 60 && PAGINAS_FILAS[1][0] === 61 && PAGINAS_FILAS[1][1] === 106,
+  PAGINAS_FILAS[0][1] === 60 && PAGINAS_FILAS[1][0] === 61 && PAGINAS_FILAS[1][1] === 109,
 );
+
+// 8c. Ficha HorarioES derivada de la planilla: seis autorizados y recuadro de firma
+{
+  const g = fichaGeo;
+  const rot = (t: string) => g.ROTULOS.find((r) => r.t === t)!;
+  caso("ficha: 109 filas (planilla + 3 filas de autorizados)", g.FILAS_PT.length === 109);
+  caso(
+    "ficha: filas de la planilla desplazadas después de los autorizados",
+    rot("ANTECEDENTES PADRES/ APODERADOS/ TUTOR LEGAL").r[0] === 73 &&
+      rot("PERSONAS AUTORIZADAS PARA RETIRAR AL ESTUDIANTE").r[0] === 61 &&
+      g.CELDAS_DATOS.C74.r[0] === 77 &&
+      g.CELDAS_CASILLAS_FICHA.I92.r[0] === 95,
+  );
+  caso(
+    "ficha: tabla de autorizados con 6 filas bordeadas y bordes verticales hasta la fila 69",
+    [64, 65, 66, 67, 68, 69].every((f) => g.LINEAS_H.some(([b, c1, c2]) => b === f && c1 === 2 && c2 === 9)) &&
+      g.LINEAS_V.filter(([, f1, f2]) => f1 === 63 && f2 === 69).length === 3,
+  );
+  caso(
+    "ficha: siete bloques (barras verdes) como en la planilla",
+    g.RELLENOS.filter(([f1]) => f1 > 5).length === 7,
+  );
+  const alto = (a: number, b: number) => g.FILAS_PT.slice(a - 1, b).reduce((x, y) => x + y, 0);
+  const firma = g.RECUADRO_FIRMA;
+  caso(
+    "ficha: recuadro de firma amplio (≥ 85 pt de planilla) a la derecha de «NOMBRE APODERADO»",
+    alto(firma[0], firma[2]) >= 85 &&
+      firma[1] === 6 &&
+      firma[3] === 9 &&
+      rot("FIRMA APODERADO").r[0] === firma[0] &&
+      rot("NOMBRE APODERADO").r[0] === g.RECUADRO_NOMBRE[0],
+  );
+  const util = g.PAGINA.alto - 2 * g.PAGINA.margenY;
+  const escala = Math.floor(((g.PAGINA.ancho - 2 * g.PAGINA.margenX) / COLUMNAS_PT.reduce((a, b) => a + b, 0)) * 100) / 100;
+  caso(
+    "ficha: cada página cabe en la hoja Carta",
+    PAGINAS_FILAS.every(([d, h]) => alto(d, h) * escala <= util),
+    PAGINAS_FILAS.map(([d, h]) => (alto(d, h) * escala).toFixed(0)).join(" / "),
+  );
+}
 
 // 9. PDF real
 for (const [nombre, f] of [
@@ -530,6 +588,20 @@ for (const [nombre, f] of [
   );
   const paginas = (buf.toString("latin1").match(/\/Type\s*\/Page[^s]/g) ?? []).length;
   caso("PDF de varias fichas: 2 páginas por ficha", paginas === 4, `${paginas} páginas`);
+}
+{
+  // Logo del colegio (PNG de 1×1) incrustado en la primera hoja del PDF que se imprime y descarga.
+  const png =
+    "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
+  const buf = await renderToBuffer(
+    createElement(DocumentoFichaMatricula, {
+      fichas: [pend],
+      logo: { src: png, ancho: 1, alto: 1 },
+      titulo: "logo",
+    }) as never,
+  );
+  const texto = buf.toString("latin1");
+  caso("PDF con logo: imagen incrustada", /\/Subtype\s*\/Image/.test(texto));
 }
 
 // 10. Corrección auditada de una matrícula oficializada
