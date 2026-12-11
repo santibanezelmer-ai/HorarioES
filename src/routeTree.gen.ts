@@ -60,6 +60,7 @@ import { Route as InspectoriaConvivenciaRouteImport } from './routes/inspectoria
 import { Route as InvitacionTokenRouteImport } from './routes/invitacion.$token'
 import { Route as MatriculaIdRouteImport } from './routes/matricula.$id'
 import { Route as SuperadminIdRouteImport } from './routes/superadmin.$id'
+import { Route as UnirseTokenRouteImport } from './routes/unirse.$token'
 import { Route as ApiCronMatriculasRouteImport } from './routes/api/cron.matriculas'
 import { Route as CSlugLoginRouteImport } from './routes/c.$slug.login'
 import { Route as CSlugMatriculaRouteImport } from './routes/c.$slug.matricula'
@@ -319,6 +320,11 @@ const SuperadminIdRoute = SuperadminIdRouteImport.update({
   path: '/$id',
   getParentRoute: () => SuperadminRoute,
 } as any)
+const UnirseTokenRoute = UnirseTokenRouteImport.update({
+  id: '/unirse/$token',
+  path: '/unirse/$token',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiCronMatriculasRoute = ApiCronMatriculasRouteImport.update({
   id: '/api/cron/matriculas',
   path: '/api/cron/matriculas',
@@ -386,6 +392,7 @@ export interface FileRoutesByFullPath {
   '/invitacion/$token': typeof InvitacionTokenRoute
   '/matricula/$id': typeof MatriculaIdRoute
   '/superadmin/$id': typeof SuperadminIdRoute
+  '/unirse/$token': typeof UnirseTokenRoute
   '/inspectoria/': typeof InspectoriaIndexRoute
   '/api/cron/matriculas': typeof ApiCronMatriculasRoute
   '/c/$slug/login': typeof CSlugLoginRoute
@@ -442,6 +449,7 @@ export interface FileRoutesByTo {
   '/invitacion/$token': typeof InvitacionTokenRoute
   '/matricula/$id': typeof MatriculaIdRoute
   '/superadmin/$id': typeof SuperadminIdRoute
+  '/unirse/$token': typeof UnirseTokenRoute
   '/inspectoria': typeof InspectoriaIndexRoute
   '/api/cron/matriculas': typeof ApiCronMatriculasRoute
   '/c/$slug/login': typeof CSlugLoginRoute
@@ -499,6 +507,7 @@ export interface FileRoutesById {
   '/invitacion/$token': typeof InvitacionTokenRoute
   '/matricula/$id': typeof MatriculaIdRoute
   '/superadmin/$id': typeof SuperadminIdRoute
+  '/unirse/$token': typeof UnirseTokenRoute
   '/inspectoria/': typeof InspectoriaIndexRoute
   '/api/cron/matriculas': typeof ApiCronMatriculasRoute
   '/c/$slug/login': typeof CSlugLoginRoute
@@ -557,6 +566,7 @@ export interface FileRouteTypes {
     | '/invitacion/$token'
     | '/matricula/$id'
     | '/superadmin/$id'
+    | '/unirse/$token'
     | '/inspectoria/'
     | '/api/cron/matriculas'
     | '/c/$slug/login'
@@ -613,6 +623,7 @@ export interface FileRouteTypes {
     | '/invitacion/$token'
     | '/matricula/$id'
     | '/superadmin/$id'
+    | '/unirse/$token'
     | '/inspectoria'
     | '/api/cron/matriculas'
     | '/c/$slug/login'
@@ -669,6 +680,7 @@ export interface FileRouteTypes {
     | '/invitacion/$token'
     | '/matricula/$id'
     | '/superadmin/$id'
+    | '/unirse/$token'
     | '/inspectoria/'
     | '/api/cron/matriculas'
     | '/c/$slug/login'
@@ -723,6 +735,7 @@ export interface RootRouteChildren {
   InspectoriaAtrasosRoute: typeof InspectoriaAtrasosRoute
   InspectoriaConvivenciaRoute: typeof InspectoriaConvivenciaRoute
   InvitacionTokenRoute: typeof InvitacionTokenRoute
+  UnirseTokenRoute: typeof UnirseTokenRoute
   InspectoriaIndexRoute: typeof InspectoriaIndexRoute
   ApiCronMatriculasRoute: typeof ApiCronMatriculasRoute
   CSlugLoginRoute: typeof CSlugLoginRoute
@@ -1088,6 +1101,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof SuperadminIdRouteImport
       parentRoute: typeof SuperadminRoute
     }
+    '/unirse/$token': {
+      id: '/unirse/$token'
+      path: '/unirse/$token'
+      fullPath: '/unirse/$token'
+      preLoaderRoute: typeof UnirseTokenRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/cron/matriculas': {
       id: '/api/cron/matriculas'
       path: '/api/cron/matriculas'
@@ -1196,6 +1216,7 @@ const rootRouteChildren: RootRouteChildren = {
   InspectoriaAtrasosRoute: InspectoriaAtrasosRoute,
   InspectoriaConvivenciaRoute: InspectoriaConvivenciaRoute,
   InvitacionTokenRoute: InvitacionTokenRoute,
+  UnirseTokenRoute: UnirseTokenRoute,
   InspectoriaIndexRoute: InspectoriaIndexRoute,
   ApiCronMatriculasRoute: ApiCronMatriculasRoute,
   CSlugLoginRoute: CSlugLoginRoute,

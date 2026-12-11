@@ -3,7 +3,8 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
-import { ImagePlus, Save, Trash2 as QuitarIcono } from "lucide-react";
+import { ImagePlus, Save, Trash2 as QuitarIcono, UserPlus } from "lucide-react";
+import { InvitarDocentesPanel } from "@/components/InvitarDocentesPanel";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/lib/auth-context";
 import { getColegioData, subirLogoColegio, updateColegio } from "@/lib/school.functions";
@@ -186,6 +187,19 @@ function AjustesPage() {
             </Button>
           </div>
         </section>
+
+        {colegioId && accessToken && (
+          <section className="bg-surface border border-border rounded-2xl p-5 shadow-card">
+            <h2 className="text-sm font-semibold mb-3 flex items-center gap-2">
+              <UserPlus className="w-4 h-4" /> Invitar docentes
+            </h2>
+            <InvitarDocentesPanel
+              colegioId={colegioId}
+              colegioNombre={colegio?.nombre ?? nombre}
+              accessToken={accessToken}
+            />
+          </section>
+        )}
 
         {colegioId && accessToken && (
           <InvitacionesSection colegioId={colegioId} accessToken={accessToken} />

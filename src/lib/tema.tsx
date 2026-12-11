@@ -20,12 +20,13 @@ export function rutaSiempreClara(path: string): boolean {
     path === "/intranet" ||
     path.startsWith("/apoderados") ||
     path.startsWith("/c/") ||
-    path.startsWith("/invitacion/")
+    path.startsWith("/invitacion/") ||
+    path.startsWith("/unirse/")
   );
 }
 
 /** Se ejecuta antes del primer pintado: evita el destello de tema incorrecto. */
-export const SCRIPT_TEMA_INICIAL = `(function(){try{var p=location.pathname;var clara=p==='/'||p==='/login'||p==='/register'||p==='/admin/login'||p==='/restablecer-clave'||p==='/recuperar-clave'||p==='/intranet'||p.indexOf('/apoderados')===0||p.indexOf('/c/')===0||p.indexOf('/invitacion/')===0;if(!clara&&localStorage.getItem('${CLAVE}')==='oscuro'){document.documentElement.classList.add('dark');}}catch(e){}})();`;
+export const SCRIPT_TEMA_INICIAL = `(function(){try{var p=location.pathname;var clara=p==='/'||p==='/login'||p==='/register'||p==='/admin/login'||p==='/restablecer-clave'||p==='/recuperar-clave'||p==='/intranet'||p.indexOf('/apoderados')===0||p.indexOf('/c/')===0||p.indexOf('/invitacion/')===0||p.indexOf('/unirse/')===0;if(!clara&&localStorage.getItem('${CLAVE}')==='oscuro'){document.documentElement.classList.add('dark');}}catch(e){}})();`;
 
 function leerPreferencia(): PreferenciaTema {
   if (typeof window === "undefined") return "claro";

@@ -158,7 +158,8 @@ function AuthGate() {
     path === "/restablecer-clave" ||
     path === "/recuperar-clave" ||
     path.startsWith("/c/") ||
-    path.startsWith("/invitacion/");
+    path.startsWith("/invitacion/") ||
+    path.startsWith("/unirse/");
 
   if (isPublic) {
     return (

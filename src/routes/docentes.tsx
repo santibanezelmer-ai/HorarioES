@@ -3,7 +3,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { toast } from "sonner";
-import { Plus, Pencil, Trash2, Users, Link2, Unlink, MailQuestion, Mail } from "lucide-react";
+import { Plus, Pencil, Trash2, Users, Link2, Unlink, MailQuestion, Mail, UserPlus } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { withRetry } from "@/lib/db-retry";
 import { useAuth } from "@/lib/auth-context";
@@ -12,6 +12,9 @@ import { PageHeader } from "@/components/PageHeader";
 import { ColorPicker } from "@/components/ColorPicker";
 import { EmptyState } from "@/components/EmptyState";
 import { InvitacionMasivaDialog } from "@/components/InvitacionMasivaDialog";
+import { InvitarDocentesPanel } from "@/components/InvitarDocentesPanel";
+import { useUserRoles } from "@/lib/use-role";
+import { useColegioActual } from "@/lib/use-colegio-actual";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -56,6 +59,10 @@ function DocentesPage() {
   const [linking, setLinking] = useState<Docente | null>(null);
   const [linkEmail, setLinkEmail] = useState("");
   const [bulkInviteOpen, setBulkInviteOpen] = useState(false);
+  const [enlaceOpen, setEnlaceOpen] = useState(false);
+  const { data: misRoles = [] } = useUserRoles();
+  const esAdmin = misRoles.includes("admin") || misRoles.includes("superadmin");
+  const { data: colegioActual } = useColegioActual();
 
   const { data: items = [], isLoading } = useQuery({
     queryKey: ["docentes", colegioId],
@@ -168,6 +175,17 @@ function DocentesPage() {
         subtitle="Profesores y profesoras del colegio"
         actions={
           <div className="flex items-center gap-2">
+            {esAdmin && (
+              <Button
+                variant="outline"
+                onClick={() => setEnlaceOpen(true)}
+                className="gap-2"
+                title="Generar un enlace del colegio para compartir por WhatsApp o correo"
+              >
+                <UserPlus className="w-4 h-4 text-primary" />
+                Invitar docentes
+              </Button>
+            )}
             <Button
               variant="outline"
               onClick={() => setBulkInviteOpen(true)}
@@ -332,6 +350,21 @@ function DocentesPage() {
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
+
+      {esAdmin && enlaceOpen && colegioId && session?.access_token && (
+        <Dialog open onOpenChange={(o) => !o && setEnlaceOpen(false)}>
+          <DialogContent className="max-w-xl max-h-[90vh] overflow-y-auto" aria-describedby={undefined}>
+            <DialogTitle className="flex items-center gap-2">
+              <UserPlus className="w-5 h-5 text-primary" /> Invitar docentes
+            </DialogTitle>
+            <InvitarDocentesPanel
+              colegioId={colegioId}
+              colegioNombre={colegioActual?.nombre ?? "el colegio"}
+              accessToken={session.access_token}
+            />
+          </DialogContent>
+        </Dialog>
+      )}
 
       <InvitacionMasivaDialog
         open={bulkInviteOpen}
