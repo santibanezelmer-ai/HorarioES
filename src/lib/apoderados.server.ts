@@ -1,6 +1,7 @@
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import { cleanRut } from "@/lib/rut";
 import { findUserByEmail } from "@/lib/docentes.server";
+import { registrarEnvio, resultadoAuth } from "@/lib/correo.server";
 
 export interface SecurePupil {
   id: string;
@@ -370,14 +371,26 @@ export async function loginOrActivateApoderadoImpl(emailInput: string, passwordI
     nombre: apoderadoNombre || "Apoderado",
   } as never);
 
-  // Enviar email de confirmación / activación
-  try {
-    await supabaseAdmin.auth.resend({
-      type: "signup",
+  // Enviar email de confirmación / activación. supabase-js devuelve el error (no lo lanza): se revisa
+  // y se registra, para no informar «enviado» cuando el proveedor lo rechazó.
+  const { error: errCorreo } = await supabaseAdmin.auth.resend({ type: "signup", email });
+  const envio = resultadoAuth(errCorreo);
+  await registrarEnvio({
+    colegioId: primaryColegioId,
+    tipo: "activacion_apoderado",
+    destinatario: email,
+    proveedor: "supabase_auth",
+    resultado: envio,
+    referencia: "portal-apoderados",
+  });
+  if (errCorreo) {
+    console.warn("Aviso al enviar correo de activación:", errCorreo.code, errCorreo.message);
+    return {
+      status: "activation_sent" as const,
       email,
-    });
-  } catch (resendErr) {
-    console.warn("Aviso al enviar correo de activación:", resendErr);
+      message:
+        "Tu cuenta quedó creada, pero no pudimos enviar el correo de activación. Usa «Reenviar correo de activación» en unos minutos; si sigue fallando, avisa al colegio.",
+    };
   }
 
   return {
@@ -401,9 +414,27 @@ export async function resendApoderadoActivationImpl(emailInput: string) {
     type: "signup",
     email,
   });
+  const { data: perfil } = await supabaseAdmin
+    .from("profiles")
+    .select("colegio_id")
+    .eq("user_id", existingUserId)
+    .maybeSingle();
+  await registrarEnvio({
+    colegioId: (perfil as { colegio_id: string | null } | null)?.colegio_id ?? null,
+    tipo: "reenvio_activacion",
+    destinatario: email,
+    proveedor: "supabase_auth",
+    resultado: resultadoAuth(error),
+    referencia: "portal-apoderados",
+  });
 
   if (error) {
-    throw new Error(`Error al reenviar el correo: ${error.message}`);
+    console.warn("resendApoderadoActivation", error.code, error.message);
+    throw new Error(
+      error.code === "over_email_send_rate_limit" || error.status === 429
+        ? "Se alcanzó el límite de correos por hora. Inténtalo más tarde."
+        : "No se pudo enviar el correo de activación. Avisa al colegio para que revise la configuración de correo.",
+    );
   }
 
   return { ok: true, message: "Enlace de activación reenviado correctamente." };

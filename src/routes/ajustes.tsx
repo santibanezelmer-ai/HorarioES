@@ -204,6 +204,8 @@ function AjustesPage() {
         {colegioId && accessToken && (
           <InvitacionesSection colegioId={colegioId} accessToken={accessToken} />
         )}
+
+        {colegioId && accessToken && <CorreosPanel colegioId={colegioId} accessToken={accessToken} />}
       </div>
     </div>
   );
@@ -211,6 +213,14 @@ function AjustesPage() {
 
 import { Mail, Trash2, Copy } from "lucide-react";
 import { listInvitaciones, createInvitacion, revokeInvitacion } from "@/lib/tenant.functions";
+import { enviarInvitacionPorCorreo } from "@/lib/correo.functions";
+import { CorreosPanel } from "@/components/CorreosPanel";
+
+type ResultadoCorreo = { estado: string; error: string | null };
+function avisarCorreo(r: ResultadoCorreo, email: string) {
+  if (r.estado === "aceptado") toast.success(`Correo de invitación aceptado por el proveedor para ${email}`);
+  else toast.warning(`El correo a ${email} NO se envió: ${r.error ?? "motivo desconocido"} Copia el enlace y compártelo.`, { duration: 12000 });
+}
 
 function InvitacionesSection({ colegioId, accessToken }: { colegioId: string; accessToken: string }) {
   const qc = useQueryClient();
@@ -224,8 +234,30 @@ function InvitacionesSection({ colegioId, accessToken }: { colegioId: string; ac
   });
 
   const create = useMutation({
-    mutationFn: () => createInvitacion({ data: { accessToken, colegioId, email, role } }),
-    onSuccess: () => { setEmail(""); toast.success("Invitación creada"); qc.invalidateQueries({ queryKey: ["invitaciones", colegioId] }); },
+    mutationFn: async () => {
+      await createInvitacion({ data: { accessToken, colegioId, email, role } });
+      // La invitación ya existe; el correo se envía aparte y su resultado se informa tal cual.
+      const destino = email.trim().toLowerCase();
+      const correo = await enviarInvitacionPorCorreo({
+        data: { accessToken, colegioId, email: destino, origen: window.location.origin },
+      }).catch((e: unknown) => ({ estado: "rechazado", error: e instanceof Error ? e.message : "Error al enviar" }));
+      return { destino, correo };
+    },
+    onSuccess: ({ destino, correo }) => {
+      setEmail("");
+      avisarCorreo(correo, destino);
+      qc.invalidateQueries({ queryKey: ["invitaciones", colegioId] });
+      qc.invalidateQueries({ queryKey: ["correos-envios", colegioId] });
+    },
+    onError: (e: unknown) => toast.error(e instanceof Error ? e.message : "Error"),
+  });
+  const reenviar = useMutation({
+    mutationFn: (destino: string) =>
+      enviarInvitacionPorCorreo({ data: { accessToken, colegioId, email: destino, origen: window.location.origin } }),
+    onSuccess: (r, destino) => {
+      avisarCorreo(r, destino);
+      qc.invalidateQueries({ queryKey: ["correos-envios", colegioId] });
+    },
     onError: (e: unknown) => toast.error(e instanceof Error ? e.message : "Error"),
   });
   const revoke = useMutation({
@@ -264,6 +296,8 @@ function InvitacionesSection({ colegioId, accessToken }: { colegioId: string; ac
             </div>
             {!i.accepted_at && (
               <div className="flex items-center gap-1">
+                <button title="Enviar invitación por correo" disabled={reenviar.isPending} onClick={() => reenviar.mutate(i.email)}
+                  className="p-1.5 hover:bg-surface-3 rounded disabled:opacity-50"><Mail className="w-4 h-4" /></button>
                 <button title="Copiar enlace" onClick={() => { navigator.clipboard.writeText(linkFor(i.token)); toast.success("Enlace copiado"); }}
                   className="p-1.5 hover:bg-surface-3 rounded"><Copy className="w-4 h-4" /></button>
                 <button title="Revocar" onClick={() => revoke.mutate(i.id)} className="p-1.5 hover:bg-surface-3 rounded text-destructive">

@@ -7,6 +7,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import { requireAdminOf, uidFromToken } from "@/lib/tenant.server";
 import { cleanRut, formatRut, validateRut } from "@/lib/rut";
+import { registrarEnvio, resultadoAuth, sitioPublico } from "@/lib/correo.server";
 import {
   estadoEnlace,
   generarTokenEnlace,
@@ -159,7 +160,7 @@ export async function registrarDocenteConEnlaceImpl(args: {
   origen: string;
 }) {
   if (!validateRut(args.run)) throw new Error("El RUN no es válido.");
-  await enlaceVigente(args.token);
+  const { colegio } = await enlaceVigente(args.token);
   const email = args.email.trim().toLowerCase();
   // Sin recorrer la lista de usuarios: Auth rechaza el correo repetido y eso basta para no duplicar.
   const { error } = await supabaseAdmin.auth.admin.createUser({
@@ -176,22 +177,37 @@ export async function registrarDocenteConEnlaceImpl(args: {
   const { error: errCorreo } = await supabaseAdmin.auth.resend({
     type: "signup",
     email,
-    options: { emailRedirectTo: `${args.origen.replace(/\/+$/, "")}/unirse/${args.token}` },
+    options: { emailRedirectTo: `${sitioPublico(args.origen)}/unirse/${args.token}` },
   });
-  if (errCorreo) console.warn("registrarDocenteConEnlace resend", errCorreo.message);
+  const envio = resultadoAuth(errCorreo);
+  await registrarEnvio({ colegioId: colegio.id, tipo: "confirmacion_cuenta", destinatario: email, proveedor: "supabase_auth", resultado: envio, referencia: "unirse" });
+  if (errCorreo) {
+    console.warn("registrarDocenteConEnlace resend", errCorreo.code, errCorreo.message);
+    // La cuenta quedó creada, pero el correo no salió: se informa sin fingir que se envió.
+    return { estado: "correo_no_enviado" as const, email, motivo: envio.error };
+  }
   return { estado: "activacion_enviada" as const, email };
 }
 
 /** Reenvía el correo de activación de una cuenta creada con el enlace y aún sin confirmar. */
 export async function reenviarActivacionDocenteImpl(token: string, emailInput: string, origen: string) {
-  await enlaceVigente(token);
+  const { colegio } = await enlaceVigente(token);
   const email = emailInput.trim().toLowerCase();
   const { error } = await supabaseAdmin.auth.resend({
     type: "signup",
     email,
-    options: { emailRedirectTo: `${origen.replace(/\/+$/, "")}/unirse/${token}` },
+    options: { emailRedirectTo: `${sitioPublico(origen)}/unirse/${token}` },
   });
-  if (error) throw new Error("No se pudo reenviar el correo. Espera unos minutos e inténtalo de nuevo.");
+  const envio = resultadoAuth(error);
+  await registrarEnvio({ colegioId: colegio.id, tipo: "reenvio_activacion", destinatario: email, proveedor: "supabase_auth", resultado: envio, referencia: "unirse" });
+  if (error) {
+    console.warn("reenviarActivacionDocente", error.code, error.message);
+    throw new Error(
+      error.code === "over_email_send_rate_limit" || error.status === 429
+        ? "Se alcanzó el límite de correos por hora. Inténtalo más tarde o avisa al colegio."
+        : "No se pudo enviar el correo de verificación. Avisa al colegio para que revise la configuración de correo.",
+    );
+  }
   return { ok: true };
 }
 

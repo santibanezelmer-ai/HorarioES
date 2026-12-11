@@ -102,6 +102,8 @@ function SinSesion({ token }: { token: string }) {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [activacion, setActivacion] = useState<string | null>(null);
+  // Motivo cuando la cuenta se creó pero el correo de verificación no salió.
+  const [fallaCorreo, setFallaCorreo] = useState<string | null>(null);
   // Se lee al enviar (no al dibujar): así la página también se genera en el servidor.
   const origen = () => window.location.origin;
 
@@ -143,6 +145,7 @@ function SinSesion({ token }: { token: string }) {
         toast.info("Ese correo ya tiene cuenta en HorarioES: inicia sesión para enviar tu solicitud.");
         return;
       }
+      setFallaCorreo(r.estado === "correo_no_enviado" ? (r.motivo ?? "El correo no se pudo enviar.") : null);
       setActivacion(r.email);
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "No se pudo crear la cuenta");
@@ -156,9 +159,12 @@ function SinSesion({ token }: { token: string }) {
     setOcupado(true);
     try {
       await conLimite(reenviarActivacionDocente({ data: { token, email: activacion, origen: origen() } }), 30_000);
+      setFallaCorreo(null);
       toast.success("Correo reenviado");
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "No se pudo reenviar");
+      const m = err instanceof Error ? err.message : "No se pudo reenviar";
+      setFallaCorreo(m);
+      toast.error(m);
     } finally {
       setOcupado(false);
     }
@@ -170,10 +176,18 @@ function SinSesion({ token }: { token: string }) {
         <div className="flex items-center gap-2 font-semibold">
           <MailCheck className="w-5 h-5 text-primary" /> Verifica tu correo
         </div>
-        <p className="text-muted-foreground">
-          Te enviamos un enlace de verificación a <b className="text-foreground">{activacion}</b>. Ábrelo para
-          confirmar tu correo y luego inicia sesión aquí para enviar tu solicitud al colegio.
-        </p>
+        {fallaCorreo ? (
+          <p className="rounded-lg border border-destructive/40 bg-destructive/10 p-3 text-destructive">
+            Tu cuenta quedó creada, pero <b>no pudimos enviar el correo de verificación</b> a {activacion}. Prueba
+            «Reenviar correo» en unos minutos; si sigue fallando, avisa al colegio.
+          </p>
+        ) : (
+          <p className="text-muted-foreground">
+            Te enviamos un enlace de verificación a <b className="text-foreground">{activacion}</b>. Ábrelo para
+            confirmar tu correo (revisa también Spam o Promociones) y luego inicia sesión aquí para enviar tu
+            solicitud al colegio.
+          </p>
+        )}
         <button type="button" onClick={reenviar} disabled={ocupado} className="text-primary text-sm hover:underline">
           Reenviar correo
         </button>

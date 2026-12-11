@@ -121,7 +121,7 @@ function DocentesPage() {
       const accessToken = session?.access_token;
       if (!accessToken) throw new Error("Sesión expirada, vuelve a iniciar sesión");
       return await inviteOrLinkDocente({
-        data: { accessToken, docenteId, colegioId: colegioId!, email: cleaned },
+        data: { accessToken, docenteId, colegioId: colegioId!, email: cleaned, origen: window.location.origin },
       });
     },
     onSuccess: (result) => {
@@ -129,8 +129,14 @@ function DocentesPage() {
       setLinking(null); setLinkEmail("");
       if (result.linked) {
         toast.success("Cuenta vinculada");
+      } else if (result.correo?.estado === "aceptado") {
+        toast.success("Correo de invitación aceptado por el proveedor. El docente quedará vinculado al registrarse.");
       } else {
-        toast.success("Invitación enviada. El docente quedará vinculado al registrarse.");
+        // La invitación quedó creada, pero el correo no salió: se dice claramente y por qué.
+        toast.warning(
+          `Invitación creada, pero el correo NO se envió: ${result.correo?.error ?? "motivo desconocido"} Puedes copiar el enlace desde Ajustes › Invitaciones.`,
+          { duration: 12000 },
+        );
       }
     },
     onError: (e: unknown) => toast.error(handleDbError(e)),

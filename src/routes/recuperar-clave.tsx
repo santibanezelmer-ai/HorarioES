@@ -4,12 +4,11 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useState, type FormEvent } from "react";
 import { ArrowLeft, KeyRound, Loader2, Mail, MailCheck } from "lucide-react";
-import { supabase } from "@/integrations/supabase/client";
+import { solicitarRecuperacionClave } from "@/lib/correo.functions";
 import {
   correoValido,
   destinoTrasRecuperacion,
   portalDesdeBusqueda,
-  urlRetornoRecuperacion,
 } from "@/lib/recuperacion";
 
 export const Route = createFileRoute("/recuperar-clave")({
@@ -34,11 +33,12 @@ function RecuperarClavePage() {
     }
     setEnviando(true);
     try {
-      const { error } = await supabase.auth.resetPasswordForEmail(correo.trim().toLowerCase(), {
-        redirectTo: urlRetornoRecuperacion(window.location.origin),
+      // El servidor pide el correo a Supabase Auth y registra el resultado para administración.
+      const r = await solicitarRecuperacionClave({
+        data: { email: correo.trim().toLowerCase(), origen: window.location.origin },
       });
       // Límite de envíos: se informa sin revelar si la cuenta existe
-      if (error && (error.status === 429 || /rate limit/i.test(error.message))) {
+      if (r.estado === "limite") {
         setAviso("Se enviaron demasiadas solicitudes. Espera unos minutos e inténtalo nuevamente.");
         return;
       }

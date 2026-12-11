@@ -7,6 +7,8 @@ const db: Record<string, Fila[]> = {};
 const usuarios: Record<string, { id: string; email: string; email_confirmed_at: string | null }> = {};
 const tokens: Record<string, string> = {}; // accessToken -> uid
 const correos: { email: string; redirect?: string }[] = [];
+// Error que devuelve Supabase Auth al enviar (null = acepta el correo).
+let errorCorreo: { code: string; status: number; message: string } | null = null;
 let seq = 0;
 
 function reset() {
@@ -14,6 +16,7 @@ function reset() {
   for (const k of Object.keys(usuarios)) delete usuarios[k];
   for (const k of Object.keys(tokens)) delete tokens[k];
   correos.length = 0;
+  errorCorreo = null;
   Object.assign(db, {
     colegios: [
       { id: "c-porvenir", nombre: "Colegio Nuevo Porvenir", slug: "porvenir", logo_url: null, activo: true },
@@ -30,6 +33,7 @@ function reset() {
     ],
     invitaciones_enlace: [] as Fila[],
     solicitudes_docente: [] as Fila[],
+    correos_envios: [] as Fila[],
   });
   usuario("u-admin", "admin@ejemplo.cl", true);
   usuario("u-docente-otro", "otro@ejemplo.cl", true);
@@ -129,6 +133,7 @@ const admin = {
       },
     },
     resend: async (a: { email: string; options?: { emailRedirectTo?: string } }) => {
+      if (errorCorreo) return { error: errorCorreo };
       correos.push({ email: a.email, redirect: a.options?.emailRedirectTo });
       return { error: null };
     },
@@ -236,6 +241,22 @@ describe("página del enlace", () => {
     expect(db.solicitudes_docente).toHaveLength(0);
     const yo = await srv.miSolicitudDocenteImpl(e.token, `tok-${nuevo.id}`);
     expect(yo).toMatchObject({ verificado: false, miembro: false, solicitud: null, sugerido: { nombre: "Ana Soto", run: "12.345.678-5" } });
+  });
+  it("correo rechazado por Supabase: no se informa como enviado y queda registrado con el motivo", async () => {
+    const e = await crear();
+    errorCorreo = { code: "email_address_not_authorized", status: 400, message: "Email address not authorized" };
+    const r = await srv.registrarDocenteConEnlaceImpl({ token: e.token, nombre: "Ana Soto", run: "123456785", email: "ana@ejemplo.cl", password: "clave-segura", origen: ORIGEN });
+    expect(r.estado).toBe("correo_no_enviado");
+    expect((r as { motivo?: string }).motivo).toContain("SMTP propio");
+    expect(db.correos_envios.map((f) => [f.destinatario, f.estado, f.tipo, f.colegio_id])).toEqual([
+      ["ana@ejemplo.cl", "rechazado", "confirmacion_cuenta", "c-porvenir"],
+    ]);
+    errorCorreo = { code: "over_email_send_rate_limit", status: 429, message: "email rate limit exceeded" };
+    await expect(srv.reenviarActivacionDocenteImpl(e.token, "ana@ejemplo.cl", ORIGEN)).rejects.toThrow(/límite de correos/);
+    expect(db.correos_envios[1]).toMatchObject({ estado: "rechazado", tipo: "reenvio_activacion" });
+    errorCorreo = null;
+    await srv.reenviarActivacionDocenteImpl(e.token, "ana@ejemplo.cl", ORIGEN);
+    expect(db.correos_envios[2]).toMatchObject({ estado: "aceptado", proveedor: "supabase_auth" });
   });
   it("registro con un correo que ya tiene cuenta: no duplica el usuario", async () => {
     const e = await crear();

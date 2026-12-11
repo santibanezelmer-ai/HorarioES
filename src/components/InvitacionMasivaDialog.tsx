@@ -72,6 +72,8 @@ export function InvitacionMasivaDialog({
       status: "linked" | "invited" | "error";
       token?: string;
       message?: string;
+      correo?: "aceptado" | "rechazado" | "no_configurado";
+      correoError?: string | null;
     }> | null
   >(null);
 
@@ -190,6 +192,7 @@ export function InvitacionMasivaDialog({
           accessToken,
           colegioId,
           items: itemsToInvite,
+          origen: window.location.origin,
         },
       });
 
@@ -203,9 +206,19 @@ export function InvitacionMasivaDialog({
       });
 
       setResults(enriched);
-      toast.success(
-        `Se procesaron ${resp.length} invitaciones correctamente`
-      );
+      // Resumen honesto: solo cuenta como enviado lo que el proveedor aceptó.
+      const aceptados = resp.filter((r) => r.correo === "aceptado").length;
+      const sinEnviar = resp.filter((r) => r.status === "invited" && r.correo !== "aceptado").length;
+      const errores = resp.filter((r) => r.status === "error").length;
+      const vinculados = resp.filter((r) => r.status === "linked").length;
+      const partes = [
+        aceptados && `${aceptados} correo(s) aceptado(s) por el proveedor`,
+        vinculados && `${vinculados} vinculado(s) sin correo`,
+        sinEnviar && `${sinEnviar} correo(s) NO enviado(s)`,
+        errores && `${errores} con error`,
+      ].filter(Boolean);
+      if (sinEnviar || errores) toast.warning(partes.join(" · "), { duration: 12000 });
+      else toast.success(partes.join(" · "));
       onSuccess();
     } catch (err) {
       toast.error(
@@ -240,7 +253,9 @@ export function InvitacionMasivaDialog({
         r.status === "linked"
           ? "Cuenta activa vinculada"
           : r.status === "invited"
-          ? "Invitación generada (pendiente clave)"
+          ? r.correo === "aceptado"
+            ? "Correo aceptado por el proveedor"
+            : `Correo NO enviado: ${r.correoError ?? "sin proveedor"}`
           : `Error: ${r.message ?? "No enviado"}`,
       "Enlace de Activación": r.token ? getInvitationUrl(r.token) : "-",
     }));
@@ -259,8 +274,8 @@ export function InvitacionMasivaDialog({
           </DialogTitle>
           <DialogDescription>
             {results
-              ? "Las invitaciones fueron generadas con éxito. Puedes copiar o descargar los enlaces de activación para compartirlos con cada docente."
-              : "Asigna los correos electrónicos institucionales de los docentes para generar sus enlaces únicos de activación, donde ellos mismos crearán su contraseña."}
+              ? "Resultado por docente. El estado de entrega se actualiza en Ajustes › Correos enviados. Si un correo no salió, copia su enlace y compártelo."
+              : "Asigna los correos institucionales de los docentes: se crea su enlace único de activación y se les envía por correo."}
           </DialogDescription>
         </DialogHeader>
 
@@ -270,8 +285,16 @@ export function InvitacionMasivaDialog({
             <div className="p-3 rounded-lg bg-surface-2 border border-border flex items-center justify-between text-xs">
               <div>
                 <span className="font-semibold text-foreground">
-                  {results.filter((r) => r.status === "invited").length} invitaciones listas
+                  {results.filter((r) => r.correo === "aceptado").length} correos aceptados
                 </span>
+                {results.some((r) => r.status === "invited" && r.correo !== "aceptado") && (
+                  <>
+                    {" · "}
+                    <span className="text-destructive font-medium">
+                      {results.filter((r) => r.status === "invited" && r.correo !== "aceptado").length} sin enviar
+                    </span>
+                  </>
+                )}
                 {" · "}
                 <span className="text-success font-medium">
                   {results.filter((r) => r.status === "linked").length} vinculados al instante
@@ -301,9 +324,14 @@ export function InvitacionMasivaDialog({
                           <CheckCircle2 className="w-3 h-3" /> Vinculado
                         </span>
                       )}
-                      {res.status === "invited" && (
+                      {res.status === "invited" && res.correo === "aceptado" && (
                         <span className="text-[10px] px-1.5 py-0.5 rounded bg-primary/20 text-primary font-medium">
-                          Listo para activar
+                          Correo aceptado
+                        </span>
+                      )}
+                      {res.status === "invited" && res.correo !== "aceptado" && (
+                        <span className="text-[10px] px-1.5 py-0.5 rounded bg-destructive/20 text-destructive font-medium">
+                          Correo no enviado
                         </span>
                       )}
                       {res.status === "error" && (
@@ -313,6 +341,9 @@ export function InvitacionMasivaDialog({
                       )}
                     </div>
                     <div className="text-xs text-muted-foreground truncate">{res.email}</div>
+                    {res.status === "invited" && res.correo !== "aceptado" && res.correoError && (
+                      <div className="text-xs text-destructive mt-0.5">{res.correoError}</div>
+                    )}
                   </div>
 
                   {res.token && (

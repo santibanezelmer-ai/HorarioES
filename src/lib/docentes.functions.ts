@@ -7,6 +7,7 @@ const inviteSchema = z.object({
   docenteId: z.string().uuid(),
   colegioId: z.string().uuid(),
   email: z.string().email(),
+  origen: z.string().max(200).optional(),
 });
 
 export const inviteOrLinkDocente = createServerFn({ method: "POST" })
@@ -52,27 +53,29 @@ export const inviteOrLinkDocente = createServerFn({ method: "POST" })
         .eq("user_id", existingUserId)
         .is("colegio_id", null);
 
-      return { linked: true as const, invited: false as const };
+      return { linked: true as const, invited: false as const, correo: null };
     }
 
     // 2) Otherwise create/refresh an invitation and tag the docente row with the email.
     const { data: existing } = await supabaseAdmin
       .from("invitaciones")
-      .select("id, accepted_at")
+      .select("id, accepted_at, token")
       .eq("colegio_id", data.colegioId)
       .ilike("email", email)
       .eq("role", "docente")
       .is("accepted_at", null)
       .maybeSingle();
 
+    let token = existing?.token as string | undefined;
     if (!existing) {
-      const { error: invErr } = await supabaseAdmin.from("invitaciones").insert({
+      const { data: nueva, error: invErr } = await supabaseAdmin.from("invitaciones").insert({
         colegio_id: data.colegioId,
         email,
         role: "docente",
         invited_by: uid,
-      } as never);
+      } as never).select("token").single();
       if (invErr) throw invErr;
+      token = (nueva as { token: string }).token;
     }
 
     const { error: tagErr } = await supabaseAdmin
@@ -81,7 +84,17 @@ export const inviteOrLinkDocente = createServerFn({ method: "POST" })
       .eq("id", data.docenteId);
     if (tagErr) throw tagErr;
 
-    return { linked: false as const, invited: true as const };
+    // 3) Enviar el correo con el enlace y registrar el resultado real del proveedor.
+    const { enviarCorreosInvitacion } = await import("@/lib/correo.server");
+    const { data: col } = await supabaseAdmin.from("colegios").select("nombre").eq("id", data.colegioId).maybeSingle();
+    const [correo] = await enviarCorreosInvitacion({
+      colegioId: data.colegioId,
+      colegioNombre: (col as { nombre: string } | null)?.nombre ?? "tu colegio",
+      invitaciones: [{ email, rol: "docente", token: token! }],
+      origen: data.origen,
+      creadoPor: uid,
+    });
+    return { linked: false as const, invited: true as const, correo };
   });
 
 const bulkInviteSchema = z.object({
@@ -93,6 +106,7 @@ const bulkInviteSchema = z.object({
       email: z.string().email(),
     })
   ).min(1).max(200),
+  origen: z.string().max(200).optional(),
 });
 
 export const inviteDocentesBulk = createServerFn({ method: "POST" })
@@ -110,6 +124,9 @@ export const inviteDocentesBulk = createServerFn({ method: "POST" })
       status: "linked" | "invited" | "error";
       token?: string;
       message?: string;
+      /** Resultado del envío del correo (solo invitaciones nuevas o pendientes). */
+      correo?: "aceptado" | "rechazado" | "no_configurado";
+      correoError?: string | null;
     }> = [];
 
     // Cargar invitaciones existentes del colegio para no duplicar llamadas innecesarias
@@ -196,6 +213,26 @@ export const inviteDocentesBulk = createServerFn({ method: "POST" })
           message: err instanceof Error ? err.message : "Error inesperado",
         });
       }
+    }
+
+    // Envío de correos a todos los invitados, con resultado por destinatario. Nunca se informa
+    // «enviado» si el proveedor lo rechazó o si no hay proveedor configurado.
+    const pendientes = results.filter((r) => r.status === "invited" && r.token);
+    if (pendientes.length) {
+      const { enviarCorreosInvitacion } = await import("@/lib/correo.server");
+      const { data: col } = await supabaseAdmin.from("colegios").select("nombre").eq("id", data.colegioId).maybeSingle();
+      const envios = await enviarCorreosInvitacion({
+        colegioId: data.colegioId,
+        colegioNombre: (col as { nombre: string } | null)?.nombre ?? "tu colegio",
+        invitaciones: pendientes.map((r) => ({ email: r.email, rol: "docente", token: r.token! })),
+        origen: data.origen,
+        creadoPor: uid,
+      });
+      pendientes.forEach((r, k) => {
+        const e = envios[k];
+        r.correo = e.estado === "aceptado" ? "aceptado" : e.estado === "no_configurado" ? "no_configurado" : "rechazado";
+        r.correoError = e.error;
+      });
     }
 
     return results;

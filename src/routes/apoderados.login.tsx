@@ -17,7 +17,7 @@ import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { lovable } from "@/integrations/lovable";
 import { useAuth } from "@/lib/auth-context";
-import { urlRetornoRecuperacion } from "@/lib/recuperacion";
+import { solicitarRecuperacionClave } from "@/lib/correo.functions";
 import {
   loginOrActivateApoderado,
   resendApoderadoActivation,
@@ -188,12 +188,15 @@ function ApoderadosLoginPage() {
     }
     setBusy(true);
     try {
-      const { error } = await supabase.auth.resetPasswordForEmail(resetEmail.trim(), {
-        redirectTo: urlRetornoRecuperacion(window.location.origin),
+      const r = await solicitarRecuperacionClave({
+        data: { email: resetEmail.trim().toLowerCase(), origen: window.location.origin },
       });
-      if (error) throw error;
+      if (r.estado === "limite") {
+        toast.error("Se enviaron demasiadas solicitudes. Espera unos minutos e inténtalo nuevamente.");
+        return;
+      }
       setResetSent(true);
-      toast.success("Correo de restablecimiento enviado");
+      toast.success("Si el correo está registrado, te llegará un enlace para restablecer la clave.");
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Error al enviar correo");
     } finally {
