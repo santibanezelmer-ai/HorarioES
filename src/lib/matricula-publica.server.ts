@@ -25,6 +25,10 @@ import {
   type SeguimientoPublico,
   type TipoDocumentoPublico,
 } from "@/lib/matricula-publica.shared";
+import {
+  empaquetarObservacionesConFicha,
+  limpiarFichaParaGuardar,
+} from "@/lib/ficha-matricula-datos";
 
 function admin(): AdminEstricto {
   try {
@@ -77,19 +81,39 @@ function codigoFalso(): string {
 }
 
 /** Solo los campos de la lista blanca, con los RUT en el formato que ya usa el sistema. */
-function datosParaSql(d: DatosPostulacion): Record<string, unknown> {
+// ¿La base ya tiene `matriculas.datos_ficha` (migración 20261210120000)? Se consulta una vez por
+// proceso; solo se recuerda la respuesta afirmativa.
+let columnaDatosFicha = false;
+async function baseTieneDatosFicha(a: AdminEstricto): Promise<boolean> {
+  if (columnaDatosFicha) return true;
+  const { error } = await a.from("matriculas").select("datos_ficha").limit(0);
+  columnaDatosFicha = !error;
+  return columnaDatosFicha;
+}
+
+function datosParaSql(d: DatosPostulacion, conColumna: boolean): Record<string, unknown> {
   const fmtRut = (r: string) => {
     const n = normalizarRut(r);
     if (!n) return "";
     const cuerpo = n.slice(0, -1).replace(/\B(?=(\d{3})+(?!\d))/g, ".");
     return `${cuerpo}-${n.slice(-1)}`;
   };
+  // Los antecedentes de la Ficha Admisión van en `datos_ficha` (crear_postulacion_publica los
+  // guarda en la columna jsonb). Compatibilidad (LeonYaM): si la base aún no tiene esa columna, la
+  // ficha también se embebe en `observaciones_apoderado` para no perderla.
+  const fichaLimpia = d.datos_ficha ? limpiarFichaParaGuardar(d.datos_ficha) : undefined;
+  const observacionesFinal =
+    fichaLimpia && !conColumna
+      ? empaquetarObservacionesConFicha(d.observaciones_apoderado, fichaLimpia)
+      : d.observaciones_apoderado;
   return {
     ...d,
     estudiante_rut: d.estudiante_rut ? fmtRut(d.estudiante_rut) : "",
     apoderado_titular_rut: fmtRut(d.apoderado_titular_rut),
     apoderado_suplente_rut: d.apoderado_suplente_rut ? fmtRut(d.apoderado_suplente_rut) : "",
     diagnostico_pie: d.es_pie ? d.diagnostico_pie : "",
+    observaciones_apoderado: observacionesFinal,
+    ...(fichaLimpia ? { datos_ficha: fichaLimpia } : {}),
   };
 }
 
@@ -162,7 +186,7 @@ export async function enviarPostulacionImpl(
     p_slug: e.slug,
     p_clave_envio: clave,
     p_ticket_hash: sha256Hex(ticket),
-    p_datos: datosParaSql(e.datos),
+    p_datos: datosParaSql(e.datos, e.datos.datos_ficha ? await baseTieneDatosFicha(a) : true),
     p_documentos: e.documentos,
   });
   if (error) throw new ServicioNoDisponible();

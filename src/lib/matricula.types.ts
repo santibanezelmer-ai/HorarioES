@@ -1,3 +1,5 @@
+import type { FichaMatriculaExtendida } from "@/lib/ficha-matricula-datos";
+
 export type MatriculaEstado =
   | 'borrador'
   | 'solicitada'
@@ -75,6 +77,7 @@ export interface Matricula {
   prioritario_preferente: boolean;
   observaciones_apoderado: string | null;
   observaciones_internas: string | null;
+  datos_ficha?: FichaMatriculaExtendida | Record<string, unknown> | null;
 
   // Auditoría
   revisado_por: string | null;
@@ -83,7 +86,6 @@ export interface Matricula {
   verificado_por?: string | null;
   verificado_en?: string | null;
   /** Antecedentes de la ficha impresa sin columna propia (ver src/lib/matricula-ficha.ts). */
-  ficha_complementaria?: unknown;
   motivo_observacion_publico?: string | null;
   created_at: string;
   updated_at: string;

@@ -275,6 +275,16 @@
     -webkit-print-color-adjust: exact !important;
     print-color-adjust: exact !important;
   }
+  /* Ficha Oficial de Matrícula (/matricula/$id, «Imprimir Ficha Oficial»): la regla `body *` de
+     arriba la ocultaba al imprimir; se muestra igual que #print-area. */
+  #ficha-matricula-print, #ficha-matricula-print * { visibility: visible !important; }
+  #ficha-matricula-print {
+    position: absolute; left: 0; top: 0; margin: 0 !important;
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+    transform: scale(var(--print-scale, 1));
+    transform-origin: top left;
+  }
   .no-print { display: none !important; }
   #print-area table {
     width: 100%; border-collapse: collapse;

@@ -1045,7 +1045,7 @@ export type Database = {
           estudiante_rut: string | null
           estudiante_vive_con: string | null
           fecha_aprobacion: string | null
-          ficha_complementaria: Json
+          datos_ficha: Json
           motivo_observacion_publico: string | null
           verificacion: Json | null
           verificado_en: string | null
@@ -1099,7 +1099,7 @@ export type Database = {
           estudiante_rut?: string | null
           estudiante_vive_con?: string | null
           fecha_aprobacion?: string | null
-          ficha_complementaria?: Json
+          datos_ficha?: Json
           motivo_observacion_publico?: string | null
           verificacion?: Json | null
           verificado_en?: string | null
@@ -1153,7 +1153,7 @@ export type Database = {
           estudiante_rut?: string | null
           estudiante_vive_con?: string | null
           fecha_aprobacion?: string | null
-          ficha_complementaria?: Json
+          datos_ficha?: Json
           motivo_observacion_publico?: string | null
           verificacion?: Json | null
           verificado_en?: string | null

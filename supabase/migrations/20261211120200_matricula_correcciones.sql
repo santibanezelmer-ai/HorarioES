@@ -1,7 +1,7 @@
--- 20261210120200_matricula_correcciones.sql
+-- 20261211120200_matricula_correcciones.sql   (Matrícula · paso 4 de 4)
 -- Corrección auditada de antecedentes de una matrícula ya oficializada.
 --
--- Problema: tras 20261210120100 una matrícula «aprobada» queda bloqueada (solo cambian sus
+-- Problema: tras 20261211120100 una matrícula «aprobada» queda bloqueada (solo cambian sus
 -- observaciones internas, el retiro y los antecedentes complementarios). Eso protege el registro
 -- histórico, pero impide corregir errores administrativos legítimos (RUN mal digitado, apellido
 -- con error, teléfono del apoderado, etc.).
@@ -26,14 +26,14 @@
 -- «en revisión»; no se toca la nómina (aún no hay estudiante vinculado).
 --
 -- No modifica datos existentes. Rollback: supabase/rollback/matricula_correcciones_down.sql
--- Requiere 20261210120100_matricula_oficializacion.sql.
+-- Requiere 20261211120100_matricula_oficializacion.sql.
 begin;
 
 do $$
 begin
   if to_regprocedure('matricula_priv.puede_aprobar_usuario(uuid, uuid)') is null
      or to_regprocedure('matricula_priv.puede_verificar(uuid)') is null then
-    raise exception 'Falta 20261210120100_matricula_oficializacion.sql';
+    raise exception 'Falta 20261211120100_matricula_oficializacion.sql';
   end if;
   if to_regprocedure('public.normalizar_rut(text)') is null then
     raise exception 'Falta public.normalizar_rut(text)';
@@ -306,7 +306,7 @@ begin
 end $$;
 
 comment on function public.corregir_matricula_oficializada(uuid, jsonb, text) is
-  'Corrección auditada de una matrícula oficializada o de una ficha pendiente (20261210120200).';
+  'Corrección auditada de una matrícula oficializada o de una ficha pendiente (20261211120200).';
 revoke all on function public.corregir_matricula_oficializada(uuid, jsonb, text) from public, anon;
 grant execute on function public.corregir_matricula_oficializada(uuid, jsonb, text) to authenticated;
 revoke all on function matricula_priv.campos_corregibles(), matricula_priv.historial_inmutable()

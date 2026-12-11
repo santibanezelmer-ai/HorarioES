@@ -3,6 +3,7 @@
 // (crear_postulacion_publica, consultar_estado_postulacion).
 import { z } from "zod";
 import { MIMES_PERMITIDOS, TAMANO_MAXIMO_DOCUMENTO } from "@/lib/matricula-documentos.shared";
+import { FichaMatriculaExtendidaSchema } from "@/lib/ficha-matricula-datos";
 
 /** RUT normalizado como en SQL (normalizar_rut): cuerpo + DV en mayúscula, o null si no es válido. */
 export function normalizarRut(rut: string | null | undefined): string | null {
@@ -98,7 +99,8 @@ export const DatosPostulacion = z
     apoderado_suplente_telefono: texto(30),
     apoderado_suplente_parentesco: texto(60),
     apoderado_suplente_email: z.union([z.literal(""), z.string().trim().email().max(150)]),
-    observaciones_apoderado: texto(2000),
+    observaciones_apoderado: texto(8000),
+    datos_ficha: FichaMatriculaExtendidaSchema.optional(),
   })
   .strict();
 export type DatosPostulacion = z.infer<typeof DatosPostulacion>;

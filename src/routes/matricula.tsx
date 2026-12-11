@@ -14,6 +14,7 @@ import {
   Users,
   Eye,
   FileSpreadsheet,
+  FileText,
   Check,
   X,
   UserPlus,
@@ -38,7 +39,29 @@ import {
   togglePeriodoMatricula,
 } from "@/lib/periodos-matricula.functions";
 import { validateRut, formatRut } from "@/lib/rut";
+import { exportarFichaMatriculaPDF } from "@/lib/ficha-matricula-pdf";
 import type { Matricula, MatriculaEstado } from "@/lib/matricula.types";
+import {
+  calcularEdadDesdeFecha,
+  empaquetarObservacionesConFicha,
+  construirOpcionesCursoMatricula,
+  crearFichaExtendidaVacia,
+  etiquetaEstadoTramite,
+  extraerFichaExtendida,
+  limpiarFichaParaGuardar,
+  resolverCursoSeleccionado,
+  resumirSaludLegado,
+  resumirViveCon,
+  type FichaMatriculaExtendida,
+} from "@/lib/ficha-matricula-datos";
+import {
+  BloqueProgenitor,
+  SeccionAcademica,
+  SeccionAutorizaciones,
+  SeccionPersonasAutorizadas,
+  SeccionSaludDetallada,
+  SeccionSocioeconomica,
+} from "@/components/FichaMatriculaSecciones";
 
 import { Button } from "@/components/ui/button";
 import { Cargando, DataTable, StatCard } from "@/components/institucional";
@@ -141,7 +164,9 @@ function MatriculaAdminPage() {
 
   const [q, setQ] = useState("");
   const [cursoFilter, setCursoFilter] = useState("");
-  const [estadoFilter, setEstadoFilter] = useState<FiltrosMatricula["estado"]>("pendientes");
+  // «Todos los estados» por defecto, como en la versión de LeonYaM: «Exportar libro (Excel)» exporta
+  // lo que muestra la lista, y el Libro de Matrícula debe salir completo salvo que se filtre.
+  const [estadoFilter, setEstadoFilter] = useState<FiltrosMatricula["estado"]>("todas");
   const [anioFilter, setAnioFilter] = useState<number | null>(null);
   const [approvingMatricula, setApprovingMatricula] = useState<Matricula | null>(null);
   const [selectedCursoId, setSelectedCursoId] = useState("");
@@ -224,6 +249,11 @@ function MatriculaAdminPage() {
     },
   });
 
+  const opcionesCursoMatricula = useMemo(
+    () => construirOpcionesCursoMatricula(cursos),
+    [cursos]
+  );
+
   // Lista de matrículas
   const { data: matriculas = [], isLoading } = useQuery({
     queryKey: ["matriculas-list", colegioId, periodoActivo?.id],
@@ -275,9 +305,13 @@ function MatriculaAdminPage() {
     estudiante_rut: "",
     estudiante_fecha_nacimiento: "",
     estudiante_genero: "femenino",
+    estudiante_nacionalidad: "Chilena",
     estudiante_direccion: "",
     estudiante_comuna: "",
     curso_id: "",
+    colegio_procedencia: "",
+    repite_grado: false,
+    prioritario_preferente: false,
     es_pie: false,
     diagnostico_pie: "",
     prevision_salud: "FONASA",
@@ -287,8 +321,43 @@ function MatriculaAdminPage() {
     apoderado_titular_parentesco: "Madre",
     apoderado_titular_telefono: "",
     apoderado_titular_email: "",
-    aprobar_inmediato: false,
+    apoderado_titular_direccion: "",
+    apoderado_titular_nivel_estudios: "Educación Media Completa",
+    apoderado_titular_ocupacion: "",
+    apoderado_suplente_nombres: "",
+    apoderado_suplente_rut: "",
+    apoderado_suplente_telefono: "",
+    observaciones_apoderado: "",
+    // Marcada por defecto (LeonYaM); solo tiene efecto para quien puede oficializar.
+    aprobar_inmediato: true,
   });
+  const [nuevaFicha, setNuevaFicha] = useState<FichaMatriculaExtendida>(() =>
+    crearFichaExtendidaVacia(2026)
+  );
+
+  const copiarProgenitorPresencial = (rol: "Madre" | "Padre") => {
+    const src = rol === "Madre" ? nuevaFicha.madre : nuevaFicha.padre;
+    const partes = src.nombre_completo.trim().split(/\s+/).filter(Boolean);
+    const nombres = partes.length > 2 ? partes.slice(0, 2).join(" ") : partes[0] || "";
+    const apellidos = partes.length > 2 ? partes.slice(2).join(" ") : partes.slice(1).join(" ");
+    setNuevaForm((prev) => ({
+      ...prev,
+      apoderado_titular_nombres: nombres || prev.apoderado_titular_nombres,
+      apoderado_titular_apellidos: apellidos || prev.apoderado_titular_apellidos,
+      apoderado_titular_rut: src.rut || prev.apoderado_titular_rut,
+      apoderado_titular_parentesco: rol,
+      apoderado_titular_telefono: src.telefono || prev.apoderado_titular_telefono,
+      apoderado_titular_email: src.correo || prev.apoderado_titular_email,
+      apoderado_titular_direccion: src.direccion || prev.apoderado_titular_direccion,
+      apoderado_titular_nivel_estudios:
+        src.nivel_educacional || prev.apoderado_titular_nivel_estudios,
+      apoderado_titular_ocupacion: src.profesion_oficio || prev.apoderado_titular_ocupacion,
+    }));
+    if (src.nombre_completo.trim()) {
+      setNuevaFicha((prev) => ({ ...prev, nombre_apoderado_firma: src.nombre_completo.trim() }));
+    }
+    toast.success(`Datos de ${rol} copiados al Apoderado Titular`);
+  };
 
   // Mutación: Crear Matrícula Presencial (Operadores/Secretaría/Docentes)
   const nuevaMatriculaMutation = useMutation({
@@ -303,54 +372,132 @@ function MatriculaAdminPage() {
         ? formatRut(nuevaForm.estudiante_rut.trim())
         : null;
       const cleanRutApo = formatRut(nuevaForm.apoderado_titular_rut.trim());
+      const cleanRutSup = nuevaForm.apoderado_suplente_rut.trim()
+        ? formatRut(nuevaForm.apoderado_suplente_rut.trim())
+        : null;
 
-      const { data: nuevaMat, error: insertError } = await supabase
+      const { cursoId: cursoDbId, label: cursoLabel } = resolverCursoSeleccionado(
+        nuevaForm.curso_id,
+        opcionesCursoMatricula
+      );
+      const puedeAprobarInmediato = Boolean(oficializar && cursoDbId);
+
+      const fichaFinal = limpiarFichaParaGuardar({
+        ...nuevaFicha,
+        curso_postula_nombre: cursoLabel || nuevaFicha.curso_postula_nombre,
+        estudiante_edad:
+          nuevaFicha.estudiante_edad.trim() ||
+          calcularEdadDesdeFecha(nuevaForm.estudiante_fecha_nacimiento),
+        nombre_apoderado_firma:
+          nuevaFicha.nombre_apoderado_firma.trim() ||
+          `${nuevaForm.apoderado_titular_nombres} ${nuevaForm.apoderado_titular_apellidos}`.trim(),
+      });
+
+      const basePayload = {
+        colegio_id: colegioId,
+        periodo_id: periodoActivo.id,
+        curso_postula_id: cursoDbId,
+        // Como en la versión de LeonYaM: «en revisión» si se va a oficializar de inmediato, si no
+        // «solicitada». El curso asignado lo fija la oficialización (no se envía al insertar).
+        estado: puedeAprobarInmediato
+          ? ("en_revision" as MatriculaEstado)
+          : ("solicitada" as MatriculaEstado),
+        estudiante_nombres: nuevaForm.estudiante_nombres.trim(),
+        estudiante_apellidos: nuevaForm.estudiante_apellidos.trim(),
+        estudiante_rut: cleanRutEst,
+        estudiante_fecha_nacimiento: nuevaForm.estudiante_fecha_nacimiento || null,
+        estudiante_genero: nuevaForm.estudiante_genero,
+        estudiante_nacionalidad: nuevaForm.estudiante_nacionalidad.trim() || "Chilena",
+        estudiante_direccion: nuevaForm.estudiante_direccion.trim() || null,
+        estudiante_comuna: nuevaForm.estudiante_comuna.trim() || null,
+        estudiante_vive_con:
+          fichaFinal.vive_con_opciones.length > 0
+            ? resumirViveCon(fichaFinal.vive_con_opciones, fichaFinal.vive_con_otro)
+            : null,
+        colegio_procedencia: nuevaForm.colegio_procedencia.trim() || null,
+        repite_grado: nuevaForm.repite_grado,
+        prioritario_preferente: nuevaForm.prioritario_preferente,
+        es_pie: nuevaForm.es_pie,
+        diagnostico_pie: nuevaForm.es_pie ? nuevaForm.diagnostico_pie.trim() || null : null,
+        prevision_salud: nuevaForm.prevision_salud,
+        alergias_enfermedades: resumirSaludLegado(fichaFinal) || null,
+        medicamentos: fichaFinal.toma_medicamento
+          ? fichaFinal.detalle_medicamento.trim() || "Sí"
+          : null,
+        apoderado_titular_nombres: nuevaForm.apoderado_titular_nombres.trim(),
+        apoderado_titular_apellidos: nuevaForm.apoderado_titular_apellidos.trim(),
+        apoderado_titular_rut: cleanRutApo,
+        apoderado_titular_parentesco: nuevaForm.apoderado_titular_parentesco,
+        apoderado_titular_telefono: nuevaForm.apoderado_titular_telefono.trim(),
+        apoderado_titular_email: nuevaForm.apoderado_titular_email.trim() || null,
+        apoderado_titular_direccion: nuevaForm.apoderado_titular_direccion.trim() || null,
+        apoderado_titular_nivel_estudios: nuevaForm.apoderado_titular_nivel_estudios || null,
+        apoderado_titular_ocupacion: nuevaForm.apoderado_titular_ocupacion.trim() || null,
+        apoderado_suplente_nombres: nuevaForm.apoderado_suplente_nombres.trim() || null,
+        apoderado_suplente_rut: cleanRutSup,
+        apoderado_suplente_telefono: nuevaForm.apoderado_suplente_telefono.trim() || null,
+        observaciones_apoderado: nuevaForm.observaciones_apoderado.trim() || null,
+      };
+
+      // Los antecedentes de la Ficha Admisión se guardan en `datos_ficha` (una sola fuente).
+      // Compatibilidad (LeonYaM): si la base aún no tiene esa columna, se reintenta con la ficha
+      // embebida en `observaciones_apoderado`.
+      let nuevaMat: { id: string } | null = null;
+      const intentoConFicha = await supabase
         .from("matriculas")
-        .insert({
-          colegio_id: colegioId,
-          periodo_id: periodoActivo.id,
-          curso_postula_id: nuevaForm.curso_id,
-          // Ficha presencial: queda en revisión; el curso definitivo lo fija la oficialización.
-          estado: "en_revision" as MatriculaEstado,
-          estudiante_nombres: nuevaForm.estudiante_nombres.trim(),
-          estudiante_apellidos: nuevaForm.estudiante_apellidos.trim(),
-          estudiante_rut: cleanRutEst,
-          estudiante_fecha_nacimiento: nuevaForm.estudiante_fecha_nacimiento || null,
-          estudiante_genero: nuevaForm.estudiante_genero,
-          estudiante_direccion: nuevaForm.estudiante_direccion.trim() || null,
-          estudiante_comuna: nuevaForm.estudiante_comuna.trim() || null,
-          es_pie: nuevaForm.es_pie,
-          diagnostico_pie: nuevaForm.es_pie ? nuevaForm.diagnostico_pie.trim() || null : null,
-          prevision_salud: nuevaForm.prevision_salud,
-          apoderado_titular_nombres: nuevaForm.apoderado_titular_nombres.trim(),
-          apoderado_titular_apellidos: nuevaForm.apoderado_titular_apellidos.trim(),
-          apoderado_titular_rut: cleanRutApo,
-          apoderado_titular_parentesco: nuevaForm.apoderado_titular_parentesco,
-          apoderado_titular_telefono: nuevaForm.apoderado_titular_telefono.trim(),
-          apoderado_titular_email: nuevaForm.apoderado_titular_email.trim() || null,
-        })
+        .insert({ ...basePayload, datos_ficha: fichaFinal })
         .select()
         .single();
+      if (intentoConFicha.error) {
+        const msg = intentoConFicha.error.message || "";
+        if (msg.includes("datos_ficha") || intentoConFicha.error.code === "PGRST204") {
+          const fallback = await supabase
+            .from("matriculas")
+            .insert({
+              ...basePayload,
+              observaciones_apoderado: empaquetarObservacionesConFicha(
+                nuevaForm.observaciones_apoderado,
+                fichaFinal,
+              ),
+            })
+            .select()
+            .single();
+          if (fallback.error) throw fallback.error;
+          nuevaMat = fallback.data;
+        } else {
+          throw intentoConFicha.error;
+        }
+      } else {
+        nuevaMat = intentoConFicha.data;
+      }
+      if (!nuevaMat) throw new Error("No se pudo registrar la ficha");
 
-      if (insertError) throw insertError;
-
-      if (oficializar) {
+      if (puedeAprobarInmediato && cursoDbId) {
         // La ficha ya quedó guardada; si la oficialización falla, se informa sin perderla.
         const { data: aprobado, error: rpcError } = await supabase.rpc("aprobar_matricula", {
           p_matricula_id: nuevaMat.id,
-          p_curso_id: nuevaForm.curso_id,
+          p_curso_id: cursoDbId,
         });
         if (rpcError) {
           return {
             nuevaMat,
             aprobado: null,
             errorOficializar: mensajeErrorMatricula(rpcError, "No se pudo oficializar"),
+            pendienteCurso: false,
+            cursoLabel,
           };
         }
-        return { nuevaMat, aprobado, errorOficializar: null };
+        return { nuevaMat, aprobado, errorOficializar: null, pendienteCurso: false, cursoLabel };
       }
 
-      return { nuevaMat, aprobado: null, errorOficializar: null };
+      return {
+        nuevaMat,
+        aprobado: null,
+        errorOficializar: null,
+        // Se pidió oficializar, pero el curso elegido aún no existe en el establecimiento.
+        pendienteCurso: Boolean(oficializar && !cursoDbId),
+        cursoLabel,
+      };
     },
     onSuccess: (data) => {
       if (data.errorOficializar) {
@@ -362,6 +509,10 @@ function MatriculaAdminPage() {
         toast.success(
           `Matrícula oficializada con el N° ${(data.aprobado as { numero_matricula?: number }).numero_matricula ?? ""}`
         );
+      } else if (data.pendienteCurso) {
+        toast.success(
+          `Ficha guardada para ${data.cursoLabel || "el curso elegido"}. Crea el curso en el establecimiento para aprobar y oficializar.`
+        );
       } else {
         toast.success("Ficha de matrícula presencial guardada en el sistema");
       }
@@ -372,9 +523,13 @@ function MatriculaAdminPage() {
         estudiante_rut: "",
         estudiante_fecha_nacimiento: "",
         estudiante_genero: "femenino",
+        estudiante_nacionalidad: "Chilena",
         estudiante_direccion: "",
         estudiante_comuna: "",
         curso_id: "",
+        colegio_procedencia: "",
+        repite_grado: false,
+        prioritario_preferente: false,
         es_pie: false,
         diagnostico_pie: "",
         prevision_salud: "FONASA",
@@ -384,8 +539,16 @@ function MatriculaAdminPage() {
         apoderado_titular_parentesco: "Madre",
         apoderado_titular_telefono: "",
         apoderado_titular_email: "",
-        aprobar_inmediato: false,
+        apoderado_titular_direccion: "",
+        apoderado_titular_nivel_estudios: "Educación Media Completa",
+        apoderado_titular_ocupacion: "",
+        apoderado_suplente_nombres: "",
+        apoderado_suplente_rut: "",
+        apoderado_suplente_telefono: "",
+        observaciones_apoderado: "",
+        aprobar_inmediato: true,
       });
+      setNuevaFicha(crearFichaExtendidaVacia(periodoActivo?.anio || 2026));
       queryClient.invalidateQueries({ queryKey: ["matriculas-list"] });
       queryClient.invalidateQueries({ queryKey: ["alumnos-all"] });
     },
@@ -439,37 +602,142 @@ function MatriculaAdminPage() {
       "Nombres",
       "Apellidos",
       "Fecha_Nacimiento",
+      "Edad",
       "Genero",
+      "Nacionalidad",
+      "Fono_Contacto",
+      "Direccion",
+      "Comuna",
       "Curso_Asignado",
+      "Establecimiento_Procedencia",
+      "Anio_Ingreso",
+      "Estudiante_Nuevo",
+      "Repite_Curso",
+      "Curso_Repetido",
+      "PIE",
+      "Diagnostico_PIE",
+      "Entrega_Carpeta_PIE",
+      "Credencial_Discapacidad",
+      "Prevision_Salud",
+      "Alergias",
+      "Medicamentos",
+      "Enfermedad_Cronica",
+      "Diagnostico_Medico",
+      "Impedimento_Ed_Fisica",
+      "Movilizacion_Rural",
+      "Sector_Movilizacion",
+      "Ascendencia_Indigena",
+      "Pueblo_Indigena",
+      "Certificado_Calidad_Indigena",
+      "Proceso_Judicial_Vigente",
+      "Retiro_Termino_Jornada",
+      "Vive_Con",
+      "Modalidad_Almuerzo",
+      "Personas_Autorizadas_Retiro",
+      "Madre_Nombre",
+      "Madre_RUT",
+      "Madre_Telefono",
+      "Madre_Correo",
+      "Padre_Nombre",
+      "Padre_RUT",
+      "Padre_Telefono",
+      "Padre_Correo",
       "Apoderado_Titular",
       "RUT_Apoderado",
       "Telefono_Apoderado",
       "Email_Apoderado",
-      "Direccion",
-      "Comuna",
-      "PIE",
+      "Autoriza_Fotos_Videos",
+      "Autoriza_Salidas_Pedagogicas",
+      "Autoriza_Vacunacion_CESFAM",
+      "Autoriza_Evaluacion_Especialista",
+      "Adhesion_PEI_RICE_SAE",
       "Fecha_Aprobacion",
     ];
 
-    const rows = filtered.map((m) => [
-      m.numero_matricula || "",
-      m.estado,
-      m.codigo_seguimiento,
-      m.estudiante_rut || "",
-      `"${m.estudiante_nombres}"`,
-      `"${m.estudiante_apellidos}"`,
-      m.estudiante_fecha_nacimiento || "",
-      m.estudiante_genero || "",
-      `"${m.cursos_asignado?.nombre || m.cursos_postula?.nombre || ""}"`,
-      `"${m.apoderado_titular_nombres} ${m.apoderado_titular_apellidos}"`,
-      m.apoderado_titular_rut,
-      m.apoderado_titular_telefono,
-      m.apoderado_titular_email || "",
-      `"${m.estudiante_direccion || ""}"`,
-      m.estudiante_comuna || "",
-      m.es_pie ? "SI" : "NO",
-      m.fecha_aprobacion ? m.fecha_aprobacion.split("T")[0] : "",
-    ]);
+    const qEsc = (val: string | null | undefined) =>
+      `"${String(val ?? "").replace(/"/g, '""')}"`;
+
+    const rows = filtered.map((m) => {
+      const { ficha } = extraerFichaExtendida(m);
+      const autorizadasTxt = ficha.personas_autorizadas_retiro
+        .filter((p) => p.nombre.trim() || p.telefono.trim())
+        .map((p) => `${p.nombre.trim()} (${p.telefono.trim() || "S/F"})`)
+        .join(" | ");
+      return [
+        m.numero_matricula || "",
+        m.estado,
+        m.codigo_seguimiento,
+        m.estudiante_rut || "",
+        qEsc(m.estudiante_nombres),
+        qEsc(m.estudiante_apellidos),
+        m.estudiante_fecha_nacimiento || "",
+        qEsc(ficha.estudiante_edad),
+        m.estudiante_genero || "",
+        qEsc(m.estudiante_nacionalidad || "Chilena"),
+        qEsc(ficha.estudiante_telefono),
+        qEsc(m.estudiante_direccion),
+        qEsc(m.estudiante_comuna),
+        qEsc(
+          m.cursos_asignado?.nombre ||
+            m.cursos_postula?.nombre ||
+            ficha.curso_postula_nombre ||
+            ""
+        ),
+        qEsc(m.colegio_procedencia),
+        qEsc(ficha.anio_ingreso),
+        ficha.es_estudiante_nuevo ? "SI" : "NO",
+        m.repite_grado ? "SI" : "NO",
+        qEsc(ficha.curso_repetido),
+        m.es_pie ? "SI" : "NO",
+        qEsc(m.diagnostico_pie),
+        ficha.entrega_carpeta_pie ? "SI" : "NO",
+        qEsc(etiquetaEstadoTramite(ficha.credencial_discapacidad)),
+        qEsc(m.prevision_salud),
+        qEsc(ficha.tiene_alergias ? ficha.detalle_alergias || "SI" : "NO"),
+        qEsc(ficha.toma_medicamento ? ficha.detalle_medicamento || "SI" : m.medicamentos || "NO"),
+        qEsc(
+          ficha.tiene_enfermedad_cronica ? ficha.detalle_enfermedad_cronica || "SI" : "NO"
+        ),
+        qEsc(
+          ficha.tiene_diagnostico_medico ? ficha.detalle_diagnostico_medico || "SI" : "NO"
+        ),
+        qEsc(
+          ficha.impedimento_ed_fisica ? ficha.motivo_impedimento_ed_fisica || "SI" : "NO"
+        ),
+        ficha.requiere_movilizacion_rural ? "SI" : "NO",
+        qEsc(ficha.sector_movilizacion_rural),
+        ficha.ascendencia_indigena ? "SI" : "NO",
+        qEsc(ficha.pueblo_indigena),
+        qEsc(etiquetaEstadoTramite(ficha.certificado_calidad_indigena)),
+        ficha.proceso_judicial_vigente ? "SI" : "NO",
+        qEsc(ficha.modalidad_retiro_jornada),
+        qEsc(
+          ficha.vive_con_opciones.length > 0
+            ? resumirViveCon(ficha.vive_con_opciones, ficha.vive_con_otro)
+            : m.estudiante_vive_con
+        ),
+        qEsc(ficha.modalidad_almuerzo),
+        qEsc(autorizadasTxt),
+        qEsc(ficha.madre.nombre_completo),
+        qEsc(ficha.madre.rut),
+        qEsc(ficha.madre.telefono),
+        qEsc(ficha.madre.correo),
+        qEsc(ficha.padre.nombre_completo),
+        qEsc(ficha.padre.rut),
+        qEsc(ficha.padre.telefono),
+        qEsc(ficha.padre.correo),
+        qEsc(`${m.apoderado_titular_nombres} ${m.apoderado_titular_apellidos}`),
+        m.apoderado_titular_rut,
+        m.apoderado_titular_telefono,
+        m.apoderado_titular_email || "",
+        ficha.autoriza_fotos_videos ? "SI" : "NO",
+        ficha.autoriza_salidas_pedagogicas ? "SI" : "NO",
+        ficha.autoriza_vacunacion_cesfam ? "SI" : "NO",
+        ficha.autoriza_evaluacion_especialista ? "SI" : "NO",
+        ficha.declara_adhesion_pei_rice_sae ? "SI" : "NO",
+        m.fecha_aprobacion ? m.fecha_aprobacion.split("T")[0] : "",
+      ];
+    });
 
     const csvContent =
       "data:text/csv;charset=utf-8,\uFEFF" +
@@ -488,6 +756,62 @@ function MatriculaAdminPage() {
     toast.success("Libro de matrícula exportado exitosamente");
   };
 
+  // Exportar la ficha actual del formulario presencial a PDF
+  const exportarFormularioPDF = () => {
+    const { label: cursoLabel } = resolverCursoSeleccionado(
+      nuevaForm.curso_id,
+      opcionesCursoMatricula
+    );
+    const ok = exportarFichaMatriculaPDF({
+      colegioNombre: colegioActual?.nombre,
+      anio: periodoActivo?.anio || 2026,
+      cursoNombre: cursoLabel || undefined,
+      estudiante: {
+        nombres: nuevaForm.estudiante_nombres,
+        apellidos: nuevaForm.estudiante_apellidos,
+        rut: nuevaForm.estudiante_rut,
+        fecha_nacimiento: nuevaForm.estudiante_fecha_nacimiento,
+        genero: nuevaForm.estudiante_genero,
+        nacionalidad: nuevaForm.estudiante_nacionalidad,
+        direccion: nuevaForm.estudiante_direccion,
+        comuna: nuevaForm.estudiante_comuna,
+      },
+      academico: {
+        colegio_procedencia: nuevaForm.colegio_procedencia,
+        repite_grado: nuevaForm.repite_grado,
+        es_pie: nuevaForm.es_pie,
+        diagnostico_pie: nuevaForm.diagnostico_pie,
+        prioritario_preferente: nuevaForm.prioritario_preferente,
+      },
+      salud: {
+        prevision_salud: nuevaForm.prevision_salud,
+      },
+      apoderadoTitular: {
+        nombres: nuevaForm.apoderado_titular_nombres,
+        apellidos: nuevaForm.apoderado_titular_apellidos,
+        rut: nuevaForm.apoderado_titular_rut,
+        parentesco: nuevaForm.apoderado_titular_parentesco,
+        telefono: nuevaForm.apoderado_titular_telefono,
+        email: nuevaForm.apoderado_titular_email,
+        direccion: nuevaForm.apoderado_titular_direccion,
+        nivel_estudios: nuevaForm.apoderado_titular_nivel_estudios,
+        ocupacion: nuevaForm.apoderado_titular_ocupacion,
+      },
+      apoderadoSuplente: {
+        nombres: nuevaForm.apoderado_suplente_nombres,
+        rut: nuevaForm.apoderado_suplente_rut,
+        telefono: nuevaForm.apoderado_suplente_telefono,
+      },
+      observaciones: nuevaForm.observaciones_apoderado,
+      ficha: nuevaFicha,
+    });
+    if (!ok) {
+      toast.error("Habilita las ventanas emergentes en tu navegador para exportar a PDF");
+    } else {
+      toast.success("Ficha de matrícula generada en PDF");
+    }
+  };
+
   return (
     <div className="space-y-6 pb-12">
       <PageHeader
@@ -502,7 +826,7 @@ function MatriculaAdminPage() {
               onClick={() => {
                 setNuevaForm((prev) => ({
                   ...prev,
-                  curso_id: cursos[0]?.id || "",
+                  curso_id: prev.curso_id || "",
                 }));
                 setIsNuevaModalOpen(true);
               }}
@@ -800,7 +1124,11 @@ function MatriculaAdminPage() {
               {
                 id: "curso",
                 encabezado: "Curso",
-                celda: (m) => m.cursos_asignado?.nombre || m.cursos_postula?.nombre || "Sin asignar",
+                celda: (m) =>
+                  m.cursos_asignado?.nombre ||
+                  m.cursos_postula?.nombre ||
+                  extraerFichaExtendida(m).ficha.curso_postula_nombre ||
+                  "Sin asignar",
               },
               {
                 id: "apoderado",
@@ -957,15 +1285,15 @@ function MatriculaAdminPage() {
       {/* MODAL: Nueva Matrícula Presencial (Operadores / Secretaría) */}
       {isNuevaModalOpen && (
         <Dialog open onOpenChange={(abierto) => { if (!abierto) setIsNuevaModalOpen(false); }}>
-        <DialogContent ocultarCerrar aria-describedby={undefined} className="bg-surface border border-border rounded-2xl max-w-2xl w-full p-6 space-y-5 max-h-[90vh] overflow-y-auto">
+        <DialogContent ocultarCerrar aria-describedby={undefined} className="bg-surface border border-border rounded-2xl max-w-4xl w-full p-6 space-y-5 max-h-[90vh] overflow-y-auto">
             <div className="flex items-center justify-between border-b border-border pb-3">
               <div>
                 <DialogTitle asChild><h3 className="font-bold text-base text-foreground flex items-center gap-2">
                   <UserPlus className="w-5 h-5 text-primary" />
-                  Nueva Matrícula Presencial (Secretaría / Establecimiento)
+                  Ficha de Matrícula Presencial — Admisión {periodoActivo?.anio || 2026}
                 </h3></DialogTitle>
                 <p className="text-xs text-muted-foreground mt-0.5">
-                  Inscripción asistida para apoderados atendidos presencialmente en el colegio.
+                  Planilla completa de inscripción (antecedentes del estudiante, salud, académicos, socioeconómicos, retiro, padres y autorizaciones).
                 </p>
               </div>
               <button
@@ -977,415 +1305,638 @@ function MatriculaAdminPage() {
               </button>
             </div>
 
+            {/* Accesos rápidos a las 7 secciones exactas de la planilla Excel */}
+            <div className="sticky top-0 z-10 flex flex-wrap gap-1.5 bg-surface/95 backdrop-blur-sm py-2 border-b border-border">
+              {[
+                { id: "sec-estudiante", label: "1. Estudiante" },
+                { id: "sec-salud", label: "2. Salud" },
+                { id: "sec-academico", label: "3. Académicos" },
+                { id: "sec-socioeconomico", label: "4. Socioeconómicos" },
+                { id: "sec-retiro", label: "5. Personas Autorizadas" },
+                { id: "sec-padres", label: "6. Padres y Apoderados" },
+                { id: "sec-autorizaciones", label: "7. Autorizaciones" },
+              ].map((sec) => (
+                <button
+                  key={sec.id}
+                  type="button"
+                  onClick={() =>
+                    document
+                      .getElementById(sec.id)
+                      ?.scrollIntoView({ behavior: "smooth", block: "start" })
+                  }
+                  className="px-2.5 py-1 rounded-lg bg-surface-2 hover:bg-primary/10 hover:text-primary border border-border text-[11px] font-semibold text-foreground transition-colors"
+                >
+                  {sec.label}
+                </button>
+              ))}
+            </div>
+
             <form
               onSubmit={(e) => {
                 e.preventDefault();
                 nuevaMatriculaMutation.mutate();
               }}
-              className="space-y-5"
+              className="space-y-6"
             >
-              {/* Sección 1: Estudiante */}
-              <div className="space-y-3">
+              {/* 1. ANTECEDENTES DEL ESTUDIANTE */}
+              <div id="sec-estudiante" className="space-y-3 scroll-mt-14">
                 <span className="text-xs font-bold uppercase tracking-wider text-primary block">
                   1. Antecedentes del Estudiante
                 </span>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
-                  <div>
-                    <label className="block font-semibold text-foreground mb-1">
-                      Nombres del estudiante *
-                    </label>
-                    <input
-                      type="text"
-                      required
-                      placeholder="Ej. Lucas Andrés"
-                      value={nuevaForm.estudiante_nombres}
-                      onChange={(e) =>
-                        setNuevaForm({ ...nuevaForm, estudiante_nombres: e.target.value })
-                      }
-                      className="w-full bg-surface-2 border border-border rounded-xl px-3 py-2 text-foreground focus:outline-none focus:ring-1 focus:ring-primary"
-                    />
-                  </div>
-                  <div>
-                    <label className="block font-semibold text-foreground mb-1">
-                      Apellidos *
-                    </label>
-                    <input
-                      type="text"
-                      required
-                      placeholder="Ej. Silva Morales"
-                      value={nuevaForm.estudiante_apellidos}
-                      onChange={(e) =>
-                        setNuevaForm({ ...nuevaForm, estudiante_apellidos: e.target.value })
-                      }
-                      className="w-full bg-surface-2 border border-border rounded-xl px-3 py-2 text-foreground focus:outline-none focus:ring-1 focus:ring-primary"
-                    />
-                  </div>
-                  <div>
-                    <label className="block font-semibold text-foreground mb-1 flex items-center justify-between">
-                      <span>RUN o IPE del estudiante</span>
-                      {nuevaForm.estudiante_rut && validateRut(nuevaForm.estudiante_rut) && (
-                        <span className="text-[10px] text-success font-bold">RUT Válido ✓</span>
-                      )}
-                      {nuevaForm.estudiante_rut && !validateRut(nuevaForm.estudiante_rut) && nuevaForm.estudiante_rut.length >= 7 && (
-                        <span className="text-[10px] text-warning font-medium">RUN no verificado / IPE</span>
-                      )}
-                    </label>
-                    <input
-                      type="text"
-                      placeholder="Ej. 24.567.890-1"
-                      value={nuevaForm.estudiante_rut}
-                      onChange={(e) =>
-                        setNuevaForm({ ...nuevaForm, estudiante_rut: e.target.value })
-                      }
-                      onBlur={() => {
-                        if (nuevaForm.estudiante_rut.trim()) {
-                          setNuevaForm((prev) => ({
-                            ...prev,
-                            estudiante_rut: formatRut(prev.estudiante_rut),
-                          }));
-                        }
-                      }}
-                      className="w-full bg-surface-2 border border-border rounded-xl px-3 py-2 text-foreground font-mono focus:outline-none focus:ring-1 focus:ring-primary"
-                    />
-                  </div>
-                  <div>
-                    <label className="block font-semibold text-foreground mb-1">
-                      Fecha de Nacimiento
-                    </label>
-                    <input
-                      type="date"
-                      value={nuevaForm.estudiante_fecha_nacimiento}
-                      onChange={(e) =>
-                        setNuevaForm({
-                          ...nuevaForm,
-                          estudiante_fecha_nacimiento: e.target.value,
-                        })
-                      }
-                      className="w-full bg-surface-2 border border-border rounded-xl px-3 py-2 text-foreground focus:outline-none focus:ring-1 focus:ring-primary"
-                    />
-                  </div>
-                  <div>
-                    <label className="block font-semibold text-foreground mb-1">
-                      Sexo / Género
-                    </label>
-                    <select
-                      value={nuevaForm.estudiante_genero}
-                      onChange={(e) =>
-                        setNuevaForm({ ...nuevaForm, estudiante_genero: e.target.value })
-                      }
-                      className="w-full bg-surface-2 border border-border rounded-xl px-3 py-2 text-foreground focus:outline-none focus:ring-1 focus:ring-primary"
-                    >
-                      <option value="femenino">Femenino</option>
-                      <option value="masculino">Masculino</option>
-                      <option value="otro">Otro</option>
-                    </select>
-                  </div>
-                  <div>
-                    <label className="block font-semibold text-foreground mb-1">
-                      Comuna
-                    </label>
-                    <input
-                      type="text"
-                      placeholder="Ej. La Florida"
-                      value={nuevaForm.estudiante_comuna}
-                      onChange={(e) =>
-                        setNuevaForm({ ...nuevaForm, estudiante_comuna: e.target.value })
-                      }
-                      className="w-full bg-surface-2 border border-border rounded-xl px-3 py-2 text-foreground focus:outline-none focus:ring-1 focus:ring-primary"
-                    />
-                  </div>
-                  <div className="sm:col-span-2">
-                    <label className="block font-semibold text-foreground mb-1">
-                      Dirección de Domicilio
-                    </label>
-                    <input
-                      type="text"
-                      placeholder="Ej. Pasaje Las Rosas 450"
-                      value={nuevaForm.estudiante_direccion}
-                      onChange={(e) =>
-                        setNuevaForm({ ...nuevaForm, estudiante_direccion: e.target.value })
-                      }
-                      className="w-full bg-surface-2 border border-border rounded-xl px-3 py-2 text-foreground focus:outline-none focus:ring-1 focus:ring-primary"
-                    />
-                  </div>
-                </div>
+                      <div>
+                        <label className="block font-semibold text-foreground mb-1">
+                          Nombres del estudiante *
+                        </label>
+                        <input
+                          type="text"
+                          required
+                          placeholder="Ej. Lucas Andrés"
+                          value={nuevaForm.estudiante_nombres}
+                          onChange={(e) =>
+                            setNuevaForm({ ...nuevaForm, estudiante_nombres: e.target.value })
+                          }
+                          className="w-full bg-surface-2 border border-border rounded-xl px-3 py-2 text-foreground focus:outline-none focus:ring-1 focus:ring-primary"
+                        />
+                      </div>
+                      <div>
+                        <label className="block font-semibold text-foreground mb-1">
+                          Apellidos *
+                        </label>
+                        <input
+                          type="text"
+                          required
+                          placeholder="Ej. Silva Morales"
+                          value={nuevaForm.estudiante_apellidos}
+                          onChange={(e) =>
+                            setNuevaForm({ ...nuevaForm, estudiante_apellidos: e.target.value })
+                          }
+                          className="w-full bg-surface-2 border border-border rounded-xl px-3 py-2 text-foreground focus:outline-none focus:ring-1 focus:ring-primary"
+                        />
+                      </div>
+                      <div>
+                        <label className="block font-semibold text-foreground mb-1 flex items-center justify-between">
+                          <span>RUN o IPE del estudiante</span>
+                          {nuevaForm.estudiante_rut && validateRut(nuevaForm.estudiante_rut) && (
+                            <span className="text-[10px] text-success font-bold">RUT Válido ✓</span>
+                          )}
+                          {nuevaForm.estudiante_rut && !validateRut(nuevaForm.estudiante_rut) && nuevaForm.estudiante_rut.length >= 7 && (
+                            <span className="text-[10px] text-warning font-medium">RUN no verificado / IPE</span>
+                          )}
+                        </label>
+                        <input
+                          type="text"
+                          placeholder="Ej. 24.567.890-1"
+                          value={nuevaForm.estudiante_rut}
+                          onChange={(e) =>
+                            setNuevaForm({ ...nuevaForm, estudiante_rut: e.target.value })
+                          }
+                          onBlur={() => {
+                            if (nuevaForm.estudiante_rut.trim()) {
+                              setNuevaForm((prev) => ({
+                                ...prev,
+                                estudiante_rut: formatRut(prev.estudiante_rut),
+                              }));
+                            }
+                          }}
+                          className="w-full bg-surface-2 border border-border rounded-xl px-3 py-2 text-foreground font-mono focus:outline-none focus:ring-1 focus:ring-primary"
+                        />
+                      </div>
+                      <div>
+                        <label className="block font-semibold text-foreground mb-1">
+                          Fecha de Nacimiento
+                        </label>
+                        <input
+                          type="date"
+                          value={nuevaForm.estudiante_fecha_nacimiento}
+                          onChange={(e) => {
+                            const val = e.target.value;
+                            setNuevaForm({
+                              ...nuevaForm,
+                              estudiante_fecha_nacimiento: val,
+                            });
+                            const edad = calcularEdadDesdeFecha(val);
+                            if (edad) {
+                              setNuevaFicha((prev) => ({ ...prev, estudiante_edad: edad }));
+                            }
+                          }}
+                          className="w-full bg-surface-2 border border-border rounded-xl px-3 py-2 text-foreground focus:outline-none focus:ring-1 focus:ring-primary"
+                        />
+                      </div>
+                      <div>
+                        <label className="block font-semibold text-foreground mb-1">
+                          Sexo / Género
+                        </label>
+                        <select
+                          value={nuevaForm.estudiante_genero}
+                          onChange={(e) =>
+                            setNuevaForm({ ...nuevaForm, estudiante_genero: e.target.value })
+                          }
+                          className="w-full bg-surface-2 border border-border rounded-xl px-3 py-2 text-foreground focus:outline-none focus:ring-1 focus:ring-primary"
+                        >
+                          <option value="femenino">Femenino</option>
+                          <option value="masculino">Masculino</option>
+                          <option value="otro">Otro</option>
+                        </select>
+                      </div>
+                      <div>
+                        <label className="block font-semibold text-foreground mb-1">
+                          Nacionalidad
+                        </label>
+                        <input
+                          type="text"
+                          placeholder="Ej. Chilena"
+                          value={nuevaForm.estudiante_nacionalidad}
+                          onChange={(e) =>
+                            setNuevaForm({ ...nuevaForm, estudiante_nacionalidad: e.target.value })
+                          }
+                          className="w-full bg-surface-2 border border-border rounded-xl px-3 py-2 text-foreground focus:outline-none focus:ring-1 focus:ring-primary"
+                        />
+                      </div>
+                      <div className="sm:col-span-2">
+                        <label className="block font-semibold text-foreground mb-1">
+                          Domicilio
+                        </label>
+                        <input
+                          type="text"
+                          placeholder="Ej. Ruta Interlagos S/N"
+                          value={nuevaForm.estudiante_direccion}
+                          onChange={(e) =>
+                            setNuevaForm({ ...nuevaForm, estudiante_direccion: e.target.value })
+                          }
+                          className="w-full bg-surface-2 border border-border rounded-xl px-3 py-2 text-foreground focus:outline-none focus:ring-1 focus:ring-primary"
+                        />
+                      </div>
+                      <div>
+                        <label className="block font-semibold text-foreground mb-1">
+                          Comuna
+                        </label>
+                        <input
+                          type="text"
+                          placeholder="Ej. Puyehue / Osorno"
+                          value={nuevaForm.estudiante_comuna}
+                          onChange={(e) =>
+                            setNuevaForm({ ...nuevaForm, estudiante_comuna: e.target.value })
+                          }
+                          className="w-full bg-surface-2 border border-border rounded-xl px-3 py-2 text-foreground focus:outline-none focus:ring-1 focus:ring-primary"
+                        />
+                      </div>
+                      <div>
+                        <label className="block font-semibold text-foreground mb-1">
+                          Fono de Contacto
+                        </label>
+                        <input
+                          type="tel"
+                          placeholder="Ej. +56 9 8765 4321"
+                          value={nuevaFicha.estudiante_telefono}
+                          onChange={(e) =>
+                            setNuevaFicha({ ...nuevaFicha, estudiante_telefono: e.target.value })
+                          }
+                          className="w-full bg-surface-2 border border-border rounded-xl px-3 py-2 text-foreground font-mono focus:outline-none focus:ring-1 focus:ring-primary"
+                        />
+                      </div>
+                    </div>
               </div>
 
-              {/* Sección 2: Curso y Salud */}
-              <div className="space-y-3 pt-2 border-t border-border">
+              {/* 2. ANTECEDENTES DE SALUD DEL ESTUDIANTE */}
+              <div id="sec-salud" className="space-y-3 pt-4 border-t border-border scroll-mt-14">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="text-xs font-bold uppercase tracking-wider text-primary">
+                    2. Antecedentes de Salud del Estudiante
+                  </span>
+                  <select
+                    aria-label="Previsión de Salud"
+                    value={nuevaForm.prevision_salud}
+                    onChange={(e) =>
+                      setNuevaForm({ ...nuevaForm, prevision_salud: e.target.value })
+                    }
+                    className="bg-surface-2 border border-border rounded-xl px-3 py-1.5 text-xs text-foreground focus:outline-none focus:ring-1 focus:ring-primary"
+                  >
+                    <option value="FONASA">Previsión: FONASA</option>
+                    <option value="ISAPRE">Previsión: ISAPRE</option>
+                    <option value="DIPRECA / CAPREDENA">Previsión: DIPRECA / CAPREDENA</option>
+                    <option value="Particular / Ninguna">Previsión: Particular / Ninguna</option>
+                  </select>
+                </div>
+                <SeccionSaludDetallada ficha={nuevaFicha} onChange={setNuevaFicha} />
+              </div>
+
+              {/* 3. ANTECEDENTES ACADÉMICOS DEL ESTUDIANTE */}
+              <div id="sec-academico" className="space-y-3 pt-4 border-t border-border scroll-mt-14">
                 <span className="text-xs font-bold uppercase tracking-wider text-primary block">
-                  2. Asignación de Curso y Salud
+                  3. Antecedentes Académicos del Estudiante
                 </span>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
-                  <div>
-                    <label className="block font-semibold text-foreground mb-1">
-                      Curso a Inscribir *
-                    </label>
-                    <select
-                      required
-                      value={nuevaForm.curso_id}
-                      onChange={(e) =>
-                        setNuevaForm({ ...nuevaForm, curso_id: e.target.value })
-                      }
-                      className="w-full bg-surface-2 border border-border rounded-xl px-3 py-2 text-foreground font-medium focus:outline-none focus:ring-1 focus:ring-primary"
-                    >
-                      <option value="">Selecciona curso</option>
-                      {cursos.map((c) => (
-                        <option key={c.id} value={c.id}>
-                          {c.nombre} ({c.nivel || "General"})
-                        </option>
-                      ))}
-                    </select>
+                <div className="text-xs">
+                  <label className="block font-semibold text-foreground mb-1">
+                    Curso a Inscribir *
+                  </label>
+                  <select
+                    required
+                    value={nuevaForm.curso_id}
+                    onChange={(e) =>
+                      setNuevaForm({ ...nuevaForm, curso_id: e.target.value })
+                    }
+                    className="w-full bg-surface-2 border border-border rounded-xl px-3 py-2 text-foreground font-medium focus:outline-none focus:ring-1 focus:ring-primary"
+                  >
+                    <option value="">Selecciona curso</option>
+                    {opcionesCursoMatricula.map((c) => (
+                      <option key={c.value} value={c.value}>
+                        {c.label}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <SeccionAcademica
+                  colegioProcedencia={nuevaForm.colegio_procedencia}
+                  onChangeColegioProcedencia={(v) =>
+                    setNuevaForm((prev) => ({ ...prev, colegio_procedencia: v }))
+                  }
+                  repiteGrado={nuevaForm.repite_grado}
+                  onChangeRepiteGrado={(v) =>
+                    setNuevaForm((prev) => ({ ...prev, repite_grado: v }))
+                  }
+                  esPie={nuevaForm.es_pie}
+                  onChangeEsPie={(v) =>
+                    setNuevaForm((prev) => ({
+                      ...prev,
+                      es_pie: v,
+                      diagnostico_pie: v ? prev.diagnostico_pie : "",
+                    }))
+                  }
+                  diagnosticoPie={nuevaForm.diagnostico_pie}
+                  onChangeDiagnosticoPie={(v) =>
+                    setNuevaForm((prev) => ({ ...prev, diagnostico_pie: v }))
+                  }
+                  ficha={nuevaFicha}
+                  onChangeFicha={setNuevaFicha}
+                />
+              </div>
+
+              {/* 4. ANTECEDENTES SOCIOECONÓMICOS DEL ESTUDIANTE */}
+              <div
+                id="sec-socioeconomico"
+                className="space-y-3 pt-4 border-t border-border scroll-mt-14"
+              >
+                <span className="text-xs font-bold uppercase tracking-wider text-primary block">
+                  4. Antecedentes Socioeconómicos del Estudiante
+                </span>
+                <SeccionSocioeconomica
+                  ficha={nuevaFicha}
+                  onChange={setNuevaFicha}
+                  prioritario={nuevaForm.prioritario_preferente}
+                  onChangePrioritario={(v) =>
+                    setNuevaForm((prev) => ({ ...prev, prioritario_preferente: v }))
+                  }
+                />
+              </div>
+
+              {/* 5. PERSONAS AUTORIZADAS PARA RETIRAR AL ESTUDIANTE */}
+              <div id="sec-retiro" className="pt-4 border-t border-border scroll-mt-14">
+                <SeccionPersonasAutorizadas ficha={nuevaFicha} onChange={setNuevaFicha} />
+              </div>
+
+              {/* 6. ANTECEDENTES PADRES / APODERADOS / TUTOR LEGAL */}
+              <div id="sec-padres" className="space-y-4 pt-4 border-t border-border scroll-mt-14">
+                <span className="text-xs font-bold uppercase tracking-wider text-primary block">
+                  6. Antecedentes Padres / Apoderados / Tutor Legal
+                </span>
+                <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+                  <BloqueProgenitor
+                    titulo="Datos de la Madre"
+                    datos={nuevaFicha.madre}
+                      onChange={(madre) => setNuevaFicha({ ...nuevaFicha, madre })}
+                      onCopiarATitular={() => copiarProgenitorPresencial("Madre")}
+                    />
+                    <BloqueProgenitor
+                      titulo="Datos del Padre"
+                      datos={nuevaFicha.padre}
+                      onChange={(padre) => setNuevaFicha({ ...nuevaFicha, padre })}
+                      onCopiarATitular={() => copiarProgenitorPresencial("Padre")}
+                    />
                   </div>
 
-                  <div>
-                    <label className="block font-semibold text-foreground mb-1">
-                      Previsión de Salud
-                    </label>
-                    <select
-                      value={nuevaForm.prevision_salud}
-                      onChange={(e) =>
-                        setNuevaForm({ ...nuevaForm, prevision_salud: e.target.value })
-                      }
-                      className="w-full bg-surface-2 border border-border rounded-xl px-3 py-2 text-foreground focus:outline-none focus:ring-1 focus:ring-primary"
-                    >
-                      <option value="FONASA">FONASA</option>
-                      <option value="ISAPRE">ISAPRE</option>
-                      <option value="DIPRECA / CAPREDENA">DIPRECA / CAPREDENA</option>
-                      <option value="Particular / Ninguna">Particular / Ninguna</option>
-                    </select>
+                  {/* Apoderado Titular */}
+                  <div className="space-y-3 pt-3 border-t border-border">
+                    <span className="text-xs font-bold uppercase tracking-wider text-primary block">
+                      Apoderado Titular / Tutor Legal (Obligatorio)
+                    </span>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+                      <div>
+                        <label className="block font-semibold text-foreground mb-1">
+                          Nombres del Apoderado *
+                        </label>
+                        <input
+                          type="text"
+                          required
+                          placeholder="Ej. Marcela Elena"
+                          value={nuevaForm.apoderado_titular_nombres}
+                          onChange={(e) =>
+                            setNuevaForm({
+                              ...nuevaForm,
+                              apoderado_titular_nombres: e.target.value,
+                            })
+                          }
+                          className="w-full bg-surface-2 border border-border rounded-xl px-3 py-2 text-foreground focus:outline-none focus:ring-1 focus:ring-primary"
+                        />
+                      </div>
+                      <div>
+                        <label className="block font-semibold text-foreground mb-1">
+                          Apellidos del Apoderado *
+                        </label>
+                        <input
+                          type="text"
+                          required
+                          placeholder="Ej. Morales Vargas"
+                          value={nuevaForm.apoderado_titular_apellidos}
+                          onChange={(e) =>
+                            setNuevaForm({
+                              ...nuevaForm,
+                              apoderado_titular_apellidos: e.target.value,
+                            })
+                          }
+                          className="w-full bg-surface-2 border border-border rounded-xl px-3 py-2 text-foreground focus:outline-none focus:ring-1 focus:ring-primary"
+                        />
+                      </div>
+                      <div>
+                        <label className="block font-semibold text-foreground mb-1 flex items-center justify-between">
+                          <span>RUN del Apoderado *</span>
+                          {nuevaForm.apoderado_titular_rut && validateRut(nuevaForm.apoderado_titular_rut) && (
+                            <span className="text-[10px] text-success font-bold">RUT Válido ✓</span>
+                          )}
+                          {nuevaForm.apoderado_titular_rut && !validateRut(nuevaForm.apoderado_titular_rut) && nuevaForm.apoderado_titular_rut.length >= 7 && (
+                            <span className="text-[10px] text-destructive font-bold">RUN Inválido</span>
+                          )}
+                        </label>
+                        <input
+                          type="text"
+                          required
+                          placeholder="Ej. 15.678.901-2"
+                          value={nuevaForm.apoderado_titular_rut}
+                          onChange={(e) =>
+                            setNuevaForm({
+                              ...nuevaForm,
+                              apoderado_titular_rut: e.target.value,
+                            })
+                          }
+                          onBlur={() => {
+                            if (nuevaForm.apoderado_titular_rut.trim()) {
+                              setNuevaForm((prev) => ({
+                                ...prev,
+                                apoderado_titular_rut: formatRut(prev.apoderado_titular_rut),
+                              }));
+                            }
+                          }}
+                          className="w-full bg-surface-2 border border-border rounded-xl px-3 py-2 text-foreground font-mono focus:outline-none focus:ring-1 focus:ring-primary"
+                        />
+                      </div>
+                      <div>
+                        <label className="block font-semibold text-foreground mb-1">
+                          Parentesco
+                        </label>
+                        <select
+                          value={nuevaForm.apoderado_titular_parentesco}
+                          onChange={(e) =>
+                            setNuevaForm({
+                              ...nuevaForm,
+                              apoderado_titular_parentesco: e.target.value,
+                            })
+                          }
+                          className="w-full bg-surface-2 border border-border rounded-xl px-3 py-2 text-foreground focus:outline-none focus:ring-1 focus:ring-primary"
+                        >
+                          <option value="Madre">Madre</option>
+                          <option value="Padre">Padre</option>
+                          <option value="Abuelo/a">Abuelo/a</option>
+                          <option value="Tutor Legal">Tutor Legal</option>
+                          <option value="Otro">Otro</option>
+                        </select>
+                      </div>
+                      <div>
+                        <label className="block font-semibold text-foreground mb-1">
+                          Teléfono Móvil (WhatsApp) *
+                        </label>
+                        <input
+                          type="tel"
+                          required
+                          placeholder="Ej. +56 9 8765 4321"
+                          value={nuevaForm.apoderado_titular_telefono}
+                          onChange={(e) =>
+                            setNuevaForm({
+                              ...nuevaForm,
+                              apoderado_titular_telefono: e.target.value,
+                            })
+                          }
+                          className="w-full bg-surface-2 border border-border rounded-xl px-3 py-2 text-foreground font-mono focus:outline-none focus:ring-1 focus:ring-primary"
+                        />
+                      </div>
+                      <div>
+                        <label className="block font-semibold text-foreground mb-1">
+                          Correo Electrónico
+                        </label>
+                        <input
+                          type="email"
+                          placeholder="Ej. apoderado@correo.com"
+                          value={nuevaForm.apoderado_titular_email}
+                          onChange={(e) =>
+                            setNuevaForm({
+                              ...nuevaForm,
+                              apoderado_titular_email: e.target.value,
+                            })
+                          }
+                          className="w-full bg-surface-2 border border-border rounded-xl px-3 py-2 text-foreground focus:outline-none focus:ring-1 focus:ring-primary"
+                        />
+                      </div>
+                      <div>
+                        <label className="block font-semibold text-foreground mb-1">
+                          Profesión u Oficio
+                        </label>
+                        <input
+                          type="text"
+                          placeholder="Ej. Técnico, Comerciante…"
+                          value={nuevaForm.apoderado_titular_ocupacion}
+                          onChange={(e) =>
+                            setNuevaForm({
+                              ...nuevaForm,
+                              apoderado_titular_ocupacion: e.target.value,
+                            })
+                          }
+                          className="w-full bg-surface-2 border border-border rounded-xl px-3 py-2 text-foreground focus:outline-none focus:ring-1 focus:ring-primary"
+                        />
+                      </div>
+                      <div>
+                        <label className="block font-semibold text-foreground mb-1">
+                          Dirección
+                        </label>
+                        <input
+                          type="text"
+                          placeholder="Dirección del apoderado"
+                          value={nuevaForm.apoderado_titular_direccion}
+                          onChange={(e) =>
+                            setNuevaForm({
+                              ...nuevaForm,
+                              apoderado_titular_direccion: e.target.value,
+                            })
+                          }
+                          className="w-full bg-surface-2 border border-border rounded-xl px-3 py-2 text-foreground focus:outline-none focus:ring-1 focus:ring-primary"
+                        />
+                      </div>
+                    </div>
                   </div>
 
-                  <div className="sm:col-span-2 space-y-2">
-                    <label className="flex items-center gap-2 cursor-pointer p-2.5 bg-primary/5 border border-primary/20 rounded-lg">
-                      <input
-                        type="checkbox"
-                        checked={nuevaForm.es_pie}
-                        onChange={(e) =>
-                          setNuevaForm({ ...nuevaForm, es_pie: e.target.checked })
-                        }
-                        className="rounded border-primary text-primary focus:ring-primary"
-                      />
-                      <span className="text-xs font-semibold text-foreground">
-                        Pertenece a Programa de Integración Escolar (PIE)
-                      </span>
-                    </label>
-
-                    {nuevaForm.es_pie && (
+                  {/* Apoderado Suplente */}
+                  <div className="space-y-3 pt-3 border-t border-border">
+                    <span className="text-xs font-bold uppercase tracking-wider text-muted-foreground block">
+                      Apoderado Suplente (Opcional)
+                    </span>
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
                       <input
                         type="text"
-                        placeholder="Diagnóstico PIE (Ej. TEA, TDAH, TEL...)"
-                        value={nuevaForm.diagnostico_pie}
+                        placeholder="Nombre completo"
+                        value={nuevaForm.apoderado_suplente_nombres}
                         onChange={(e) =>
-                          setNuevaForm({ ...nuevaForm, diagnostico_pie: e.target.value })
+                          setNuevaForm({
+                            ...nuevaForm,
+                            apoderado_suplente_nombres: e.target.value,
+                          })
                         }
-                        className="w-full bg-surface-2 border border-primary/30 rounded-xl px-3 py-2 text-xs text-foreground focus:outline-none focus:ring-1 focus:ring-primary"
+                        className="w-full bg-surface-2 border border-border rounded-xl px-3 py-2 text-foreground focus:outline-none focus:ring-1 focus:ring-primary"
                       />
-                    )}
-                  </div>
-                </div>
-              </div>
-
-              {/* Sección 3: Apoderado Titular */}
-              <div className="space-y-3 pt-2 border-t border-border">
-                <span className="text-xs font-bold uppercase tracking-wider text-primary block">
-                  3. Datos del Apoderado Titular
-                </span>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
-                  <div>
-                    <label className="block font-semibold text-foreground mb-1">
-                      Nombres del Apoderado *
-                    </label>
-                    <input
-                      type="text"
-                      required
-                      placeholder="Ej. Marcela Elena"
-                      value={nuevaForm.apoderado_titular_nombres}
-                      onChange={(e) =>
-                        setNuevaForm({
-                          ...nuevaForm,
-                          apoderado_titular_nombres: e.target.value,
-                        })
-                      }
-                      className="w-full bg-surface-2 border border-border rounded-xl px-3 py-2 text-foreground focus:outline-none focus:ring-1 focus:ring-primary"
-                    />
-                  </div>
-                  <div>
-                    <label className="block font-semibold text-foreground mb-1">
-                      Apellidos del Apoderado *
-                    </label>
-                    <input
-                      type="text"
-                      required
-                      placeholder="Ej. Morales Vargas"
-                      value={nuevaForm.apoderado_titular_apellidos}
-                      onChange={(e) =>
-                        setNuevaForm({
-                          ...nuevaForm,
-                          apoderado_titular_apellidos: e.target.value,
-                        })
-                      }
-                      className="w-full bg-surface-2 border border-border rounded-xl px-3 py-2 text-foreground focus:outline-none focus:ring-1 focus:ring-primary"
-                    />
-                  </div>
-                  <div>
-                    <label className="block font-semibold text-foreground mb-1 flex items-center justify-between">
-                      <span>RUN del Apoderado *</span>
-                      {nuevaForm.apoderado_titular_rut && validateRut(nuevaForm.apoderado_titular_rut) && (
-                        <span className="text-[10px] text-success font-bold">RUT Válido ✓</span>
-                      )}
-                      {nuevaForm.apoderado_titular_rut && !validateRut(nuevaForm.apoderado_titular_rut) && nuevaForm.apoderado_titular_rut.length >= 7 && (
-                        <span className="text-[10px] text-destructive font-bold">RUN Inválido</span>
-                      )}
-                    </label>
-                    <input
-                      type="text"
-                      required
-                      placeholder="Ej. 15.678.901-2"
-                      value={nuevaForm.apoderado_titular_rut}
-                      onChange={(e) =>
-                        setNuevaForm({
-                          ...nuevaForm,
-                          apoderado_titular_rut: e.target.value,
-                        })
-                      }
-                      onBlur={() => {
-                        if (nuevaForm.apoderado_titular_rut.trim()) {
-                          setNuevaForm((prev) => ({
-                            ...prev,
-                            apoderado_titular_rut: formatRut(prev.apoderado_titular_rut),
-                          }));
+                      <input
+                        type="text"
+                        placeholder="RUT suplente"
+                        value={nuevaForm.apoderado_suplente_rut}
+                        onChange={(e) =>
+                          setNuevaForm({
+                            ...nuevaForm,
+                            apoderado_suplente_rut: e.target.value,
+                          })
                         }
-                      }}
-                      className="w-full bg-surface-2 border border-border rounded-xl px-3 py-2 text-foreground font-mono focus:outline-none focus:ring-1 focus:ring-primary"
-                    />
-                  </div>
-                  <div>
-                    <label className="block font-semibold text-foreground mb-1">
-                      Parentesco
-                    </label>
-                    <select
-                      value={nuevaForm.apoderado_titular_parentesco}
-                      onChange={(e) =>
-                        setNuevaForm({
-                          ...nuevaForm,
-                          apoderado_titular_parentesco: e.target.value,
-                        })
-                      }
-                      className="w-full bg-surface-2 border border-border rounded-xl px-3 py-2 text-foreground focus:outline-none focus:ring-1 focus:ring-primary"
-                    >
-                      <option value="Madre">Madre</option>
-                      <option value="Padre">Padre</option>
-                      <option value="Abuelo/a">Abuelo/a</option>
-                      <option value="Tutor Legal">Tutor Legal</option>
-                      <option value="Otro">Otro</option>
-                    </select>
-                  </div>
-                  <div>
-                    <label className="block font-semibold text-foreground mb-1">
-                      Teléfono Móvil (WhatsApp) *
-                    </label>
-                    <input
-                      type="tel"
-                      required
-                      placeholder="Ej. +56 9 8765 4321"
-                      value={nuevaForm.apoderado_titular_telefono}
-                      onChange={(e) =>
-                        setNuevaForm({
-                          ...nuevaForm,
-                          apoderado_titular_telefono: e.target.value,
-                        })
-                      }
-                      className="w-full bg-surface-2 border border-border rounded-xl px-3 py-2 text-foreground font-mono focus:outline-none focus:ring-1 focus:ring-primary"
-                    />
-                  </div>
-                  <div>
-                    <label className="block font-semibold text-foreground mb-1">
-                      Correo Electrónico
-                    </label>
-                    <input
-                      type="email"
-                      placeholder="Ej. apoderado@correo.com"
-                      value={nuevaForm.apoderado_titular_email}
-                      onChange={(e) =>
-                        setNuevaForm({
-                          ...nuevaForm,
-                          apoderado_titular_email: e.target.value,
-                        })
-                      }
-                      className="w-full bg-surface-2 border border-border rounded-xl px-3 py-2 text-foreground focus:outline-none focus:ring-1 focus:ring-primary"
-                    />
-                  </div>
+                        className="w-full bg-surface-2 border border-border rounded-xl px-3 py-2 text-foreground font-mono focus:outline-none focus:ring-1 focus:ring-primary"
+                      />
+                      <input
+                        type="tel"
+                        placeholder="Teléfono suplente"
+                        value={nuevaForm.apoderado_suplente_telefono}
+                        onChange={(e) =>
+                          setNuevaForm({
+                            ...nuevaForm,
+                            apoderado_suplente_telefono: e.target.value,
+                          })
+                        }
+                        className="w-full bg-surface-2 border border-border rounded-xl px-3 py-2 text-foreground font-mono focus:outline-none focus:ring-1 focus:ring-primary"
+                      />
+                    </div>
                 </div>
               </div>
 
-              {/* Observaciones que impedirán oficializar (aviso previo; la base de datos vuelve a verificar) */}
-              {(() => {
-                const obs = observacionesParaOficializar(nuevaForm, new Date().toISOString().slice(0, 10));
-                return obs.length > 0 ? (
-                  <div className="p-3 bg-warning/10 border border-warning/30 rounded-xl text-[11px] text-foreground space-y-0.5">
-                    <p className="font-semibold text-warning">Antes de oficializar habrá que corregir:</p>
-                    {obs.map((o) => (
-                      <p key={o}>• {o}</p>
-                    ))}
-                  </div>
-                ) : null;
-              })()}
+              {/* 7. AUTORIZACIONES Y CIERRE */}
+              <div
+                id="sec-autorizaciones"
+                className="space-y-4 pt-4 border-t border-border scroll-mt-14"
+              >
+                <span className="text-xs font-bold uppercase tracking-wider text-primary block">
+                  7. Autorizaciones y Declaración Institucional
+                </span>
+                <SeccionAutorizaciones
+                  ficha={nuevaFicha}
+                  onChange={setNuevaFicha}
+                  nombreColegio={colegioActual?.nombre}
+                />
 
-              {/* Opción de oficialización inmediata (solo quien puede oficializar) */}
-              {permisos.aprobar && (
-              <div className="p-3.5 bg-success/10 border border-success/30 rounded-xl">
-                <label className="flex items-start gap-2.5 cursor-pointer">
-                  <input
-                    type="checkbox"
-                    checked={nuevaForm.aprobar_inmediato}
+                <div>
+                  <label className="block text-xs font-semibold text-foreground mb-1">
+                    Observaciones adicionales del apoderado (Opcional)
+                  </label>
+                  <textarea
+                    rows={2}
+                    placeholder="Notas o indicaciones relevantes…"
+                    value={nuevaForm.observaciones_apoderado}
                     onChange={(e) =>
-                      setNuevaForm({
-                        ...nuevaForm,
-                        aprobar_inmediato: e.target.checked,
-                      })
+                      setNuevaForm({ ...nuevaForm, observaciones_apoderado: e.target.value })
                     }
-                    className="mt-0.5 rounded border-success text-success focus:ring-success w-4 h-4"
+                    className="w-full bg-surface-2 border border-border rounded-xl p-3 text-xs text-foreground focus:outline-none focus:ring-1 focus:ring-primary"
                   />
-                  <div>
-                    <span className="text-xs font-bold text-success block">
-                      Aprobar e Inscribir de Inmediato en el Libro Oficial
-                    </span>
-                    <span className="text-[11px] text-muted-foreground block mt-0.5">
-                      Verifica la ficha y, si no tiene errores, asigna el siguiente N° correlativo
-                      e incorpora al estudiante a la nómina del curso. Si hay errores, la ficha
-                      queda guardada en revisión.
-                    </span>
+                </div>
+
+                {/* Observaciones que impedirán oficializar (aviso previo; la base de datos vuelve a verificar) */}
+                {(() => {
+                  const obs = observacionesParaOficializar(nuevaForm, new Date().toISOString().slice(0, 10));
+                  return obs.length > 0 ? (
+                    <div className="p-3 bg-warning/10 border border-warning/30 rounded-xl text-[11px] text-foreground space-y-0.5">
+                      <p className="font-semibold text-warning">Antes de oficializar habrá que corregir:</p>
+                      {obs.map((o) => (
+                        <p key={o}>• {o}</p>
+                      ))}
+                    </div>
+                  ) : null;
+                })()}
+
+                {/* Opción de Aprobación Inmediata (solo quien puede oficializar; la base de datos lo vuelve a validar) */}
+                {permisos.aprobar && (
+                  <div className="p-3.5 bg-success/10 border border-success/30 rounded-xl">
+                    <label className="flex items-start gap-2.5 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={nuevaForm.aprobar_inmediato}
+                        onChange={(e) =>
+                          setNuevaForm({
+                            ...nuevaForm,
+                            aprobar_inmediato: e.target.checked,
+                          })
+                        }
+                        className="mt-0.5 rounded border-success text-success focus:ring-success w-4 h-4"
+                      />
+                      <div>
+                        <span className="text-xs font-bold text-success block">
+                          Aprobar e Inscribir de Inmediato en el Libro Oficial
+                        </span>
+                        <span className="text-[11px] text-muted-foreground block mt-0.5">
+                          Asigna automáticamente el siguiente N° correlativo de matrícula y
+                          sincroniza al estudiante en la nómina de alumnos del curso. Antes se
+                          verifica la ficha: si tiene errores, o si el curso elegido aún no existe
+                          en el establecimiento, queda guardada para revisión.
+                        </span>
+                      </div>
+                    </label>
                   </div>
-                </label>
+                )}
               </div>
-              )}
 
               {/* Botones de Acción */}
-              <div className="pt-2 border-t border-border flex justify-end gap-2.5">
+              <div className="sticky bottom-0 z-10 bg-surface/95 backdrop-blur-sm pt-3 pb-1 border-t border-border flex flex-wrap items-center justify-between gap-2.5">
                 <button
                   type="button"
-                  onClick={() => setIsNuevaModalOpen(false)}
-                  className="px-4 py-2 bg-surface-2 hover:bg-surface-3 rounded-lg text-xs font-semibold"
+                  onClick={exportarFormularioPDF}
+                  className="px-4 py-2 bg-surface border border-border hover:bg-surface-2 text-foreground rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 transition-colors cursor-pointer"
                 >
-                  Cancelar
+                  <FileText className="w-4 h-4 text-destructive" />
+                  Exportar PDF
                 </button>
-                <button
-                  type="submit"
-                  disabled={nuevaMatriculaMutation.isPending}
-                  className="px-5 py-2.5 bg-primary hover:bg-primary/90 text-primary-foreground font-bold rounded-lg text-xs shadow-md transition-all disabled:opacity-50 flex items-center gap-2"
-                >
-                  {nuevaMatriculaMutation.isPending ? (
-                    "Guardando matrícula…"
-                  ) : (
-                    <>
-                      <CheckCircle2 className="w-4 h-4" />
-                      {nuevaForm.aprobar_inmediato && permisos.aprobar
-                        ? "Guardar y oficializar"
-                        : "Guardar Solicitud"}
-                    </>
-                  )}
-                </button>
+                <div className="flex items-center gap-2.5">
+                  <button
+                    type="button"
+                    onClick={() => setIsNuevaModalOpen(false)}
+                    className="px-4 py-2 bg-surface-2 hover:bg-surface-3 rounded-lg text-xs font-semibold"
+                  >
+                    Cancelar
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={nuevaMatriculaMutation.isPending}
+                    className="px-5 py-2.5 bg-primary hover:bg-primary/90 text-primary-foreground font-bold rounded-lg text-xs shadow-md transition-all disabled:opacity-50 flex items-center gap-2"
+                  >
+                    {nuevaMatriculaMutation.isPending ? (
+                      "Guardando matrícula…"
+                    ) : (
+                      <>
+                        <CheckCircle2 className="w-4 h-4" />
+                        {nuevaForm.aprobar_inmediato && permisos.aprobar
+                          ? "Matricular y Oficializar"
+                          : "Guardar Solicitud"}
+                      </>
+                    )}
+                  </button>
+                </div>
               </div>
             </form>
           </DialogContent>

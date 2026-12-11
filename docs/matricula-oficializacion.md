@@ -66,11 +66,12 @@ La ficha ya no es una plantilla genérica: se genera **desde la propia planilla*
 - Los datos del encabezado se toman de Configuración → «Datos para informes de notas». Se agregaron
   los campos «Dirección del establecimiento» y «Teléfono del establecimiento». El logo es el mismo de
   los informes.
-- Los antecedentes que la planilla pide y la postulación no recoge (fono, año de ingreso,
-  estudiante nuevo, enfermedad crónica, Ed. Física, carpeta PIE, credencial, movilización,
-  ascendencia indígena, proceso judicial, retiro, almuerzo, con quién vive, madre, padre,
-  autorizados y autorizaciones) se completan en «Antecedentes». Las listas desplegables son las
-  mismas de la planilla.
+- Los antecedentes que la planilla pide y que no tienen columna propia (fono, año de ingreso,
+  estudiante nuevo, salud detallada, Ed. Física, carpeta PIE, credencial, movilización, ascendencia
+  indígena, proceso judicial, retiro, almuerzo, con quién vive, madre, padre, autorizados y
+  autorizaciones) se guardan en `matriculas.datos_ficha`, el modelo de la Ficha Admisión 2026 que
+  incorporó el establecimiento (ver sección 10). Se registran en el formulario presencial, en el
+  portal público y en «Editar Ficha» («Antecedentes» si la matrícula está oficializada).
 
 ### Comparación visual con el original
 
@@ -110,7 +111,7 @@ autorizadas». Se movió a propósito de página (ver la diferencia 1).
 7. **A1.** El número de hoja de la planilla («16») no se imprime.
 8. **«JUANEB».** La lista de almuerzo usa «JUNAEB». Los rótulos se copian tal cual, incluida la
    errata «SOCIECONÓMICOS».
-9. **Madre y padre.** Si no se completaron en Antecedentes, se usan los datos del apoderado titular
+9. **Madre y padre.** Si no se completaron en la ficha, se usan los datos del apoderado titular
    cuando su parentesco es madre o padre.
 10. **Campos que la planilla no tiene** (género, región, previsión, apoderado suplente): no se
     imprimen; siguen en la ficha en pantalla.
@@ -126,7 +127,7 @@ Correcciones hechas durante la comparación:
 ## 4. Corrección auditada (matrículas oficializadas y fichas pendientes)
 
 La ficha oficializada sigue sin poder editarse directamente: el trigger lo impide. La corrección es
-una acción explícita, en `supabase/migrations/20261210120200_matricula_correcciones.sql`:
+una acción explícita, en `supabase/migrations/20261211120200_matricula_correcciones.sql`:
 
 - `corregir_matricula_oficializada(matrícula, cambios, motivo)`:
   - en una matrícula oficializada (aprobada o retirada) la usan quienes pueden oficializar;
@@ -205,9 +206,9 @@ Resultado en la réplica (41/41 casos):
 - **Prueba en el navegador por perfil** (Playwright, sin conexión a Supabase):
   - mismo recorrido en pantalla, sin errores de página;
   - botones según perfil:
-    - Administración: Ficha, Antecedentes, Verificar, Aprobar y oficializar, Observar;
-    - UTP y editor: Ficha, Antecedentes, Verificar, Observar;
-    - docente: Ficha, Antecedentes, Observar;
+    - Administración: Ficha, Editar Ficha, Verificar, Aprobar y oficializar, Observar;
+    - UTP y editor: Ficha, Editar Ficha, Verificar, Observar;
+    - docente: Ficha, Editar Ficha, Observar;
     - viewer: solo Ficha.
   - Ya oficializada:
     - Administración: «Corregir datos»;
@@ -222,12 +223,12 @@ Hallazgo de datos en producción, solo informativo y no se modificó:
 ## 6. Archivos
 
 **Base de datos (para revisar; no aplicados):**
-- `supabase/migrations/20261210120000_matricula_estado_verificada.sql`: agrega el estado
+- `supabase/migrations/20261211120000_matricula_estado_verificada.sql`: agrega el estado
   `verificada`. Va aparte porque un valor nuevo de enum no se puede usar en la misma transacción
   que lo crea.
-- `supabase/migrations/20261210120100_matricula_oficializacion.sql`: permisos, verificación,
+- `supabase/migrations/20261211120100_matricula_oficializacion.sql`: permisos, verificación,
   oficialización, autorizaciones y protección, con prechecks.
-- `supabase/migrations/20261210120200_matricula_correcciones.sql`: corrección auditada de
+- `supabase/migrations/20261211120200_matricula_correcciones.sql`: corrección auditada de
   matrículas oficializadas y de fichas pendientes.
 - `supabase/rollback/matricula_correcciones_down.sql`: rollback de la corrección. Si se revierten
   ambas, se aplica primero este.
@@ -250,12 +251,16 @@ Hallazgo de datos en producción, solo informativo y no se modificó:
 - `src/lib/matricula-revision.ts`: estados, permisos, verificación, revisión previa, búsqueda y
   filtros.
 - `src/lib/matricula-plantilla-cuarto.ts` (generado) y `src/lib/matricula-ficha.ts`: plantilla y
-  modelo de la ficha, y antecedentes complementarios.
+  traducción de `datos_ficha` a las celdas de la planilla.
+- `src/lib/ficha-matricula-datos.ts` (del establecimiento): modelo de la Ficha Admisión 2026
+  (`datos_ficha`), cursos Pre-Kínder a 8° y lectura del respaldo antiguo.
+- `src/lib/ficha-matricula-pdf.ts` y `src/components/FichaMatriculaSecciones.tsx` (del
+  establecimiento): PDF en formato web y secciones del formulario.
 - `src/lib/matricula-correccion.ts`: campos corregibles, diferencias y validación.
 - `src/lib/use-permisos-matricula.ts`: permisos según `mis_permisos_matricula`.
 - `src/components/matricula/`:
   - `FichaMatriculaPdf.tsx` y `FichaMatriculaVista.tsx`;
-  - `VerificacionPanel.tsx`, `AprobadoresDialog.tsx` y `AntecedentesDialog.tsx`;
+  - `VerificacionPanel.tsx` y `AprobadoresDialog.tsx`;
   - `CorregirMatriculaDialog.tsx`.
 - `src/routes/matricula.tsx` y `src/routes/matricula.$id.tsx`:
   - acciones según permiso, Verificar, Corregir datos y Correcciones;
@@ -328,23 +333,25 @@ demás (horarios, notas, asistencia, Inspectoría).
 
 ### 8.3 Paso de la rama a `main` sin Convivencia
 
-Los cambios de Convivencia existen solo como cambios **sin commit** en el clon principal, rama
-`publicar-c2`. No están en ningún commit, así que no pueden viajar en un push. La publicación se
-hace desde el worktree de Matrícula, con avance rápido y sin `--force`:
+`main` avanzó con 7 commits del establecimiento (`6199887..1ac851e`, Ficha Admisión 2026), ya en
+producción. Esos commits están **integrados** en `matricula-oficializacion` mediante un merge
+(sección 10), así que la rama vuelve a contener a `main` y la publicación sigue siendo un avance
+rápido, sin `--force`. Los cambios de Convivencia existen solo como cambios **sin commit** en el
+clon principal (rama `publicar-c2`) y no pueden viajar en un push.
 
 ```bash
 cd /home/user/HorarioES-matricula            # worktree; rama matricula-oficializacion
 git fetch origin main matricula-oficializacion
 git status --porcelain                       # debe estar vacío
 test "$(git rev-parse HEAD)" = "$(git rev-parse origin/matricula-oficializacion)"
-git merge-base --is-ancestor origin/main HEAD    # main no avanzó: avance rápido posible
+git merge-base --is-ancestor origin/main HEAD    # main no avanzó desde 1ac851e: avance rápido
 git diff --name-only origin/main HEAD | grep -iE 'convivencia|buscar-alumnos' && echo DETENER
 git push origin HEAD:main                    # avance rápido; Vercel despliega producción
 ```
 
-- Si `main` avanzó desde `6199887`, **no** se fusiona: se detiene y se consulta, porque sería un
-  commit nuevo que no se ha revisado.
-- Después se comprueba que `git diff --name-only 6199887 origin/main` lista solo archivos de
+- Si `main` vuelve a avanzar desde `1ac851e`, **no** se fusiona sin revisión: se detiene y se
+  consulta.
+- Después se comprueba que `git diff --name-only 1ac851e origin/main` lista solo archivos de
   Matrícula, y que `/home/user/HorarioES` sigue en `publicar-c2` con sus 3 archivos sin commit.
 
 ### 8.4 Pruebas después del despliegue
@@ -386,7 +393,7 @@ A continuación, prueba en pantalla con cuentas reales, hecha por las mismas per
   - ven «Corrección auditada» y «Verificar»;
   - no ven «Aprobar y oficializar».
 - **Docente:**
-  - ve Ficha, Antecedentes y Observar;
+  - ve Ficha, Editar Ficha (solo fichas pendientes) y Observar;
   - no ve verificar, oficializar ni corregir.
 - **Viewer:** solo Ficha.
 
@@ -398,7 +405,7 @@ A continuación, prueba en pantalla con cuentas reales, hecha por las mismas per
 | 2 | Instantánea interna: `scripts/respaldo/instantanea_interna.sql` | Claude (SQL en producción) | Las 5 tablas «idéntica». |
 | 3 | Huella previa: `scripts/respaldo/huella.sql` | Claude | Se guarda para comparar en el paso 6. |
 | 4 | Abrir la ventana: `ventana_inicio.sql` | Claude | «Ventana abierta. Portal: mantenimiento». |
-| 5 | Migraciones en orden: `20261210120000`, `20261210120100`, `20261210120200` | Claude | Cada una termina sin error. Un precheck que falla revierte su transacción completa: detener. |
+| 5 | Migraciones en orden: `20261210120000_ficha_matricula_extendida`, `20261211120000`, `20261211120100`, `20261211120200` | Claude | Cada una termina sin error. Un precheck que falla revierte su transacción completa: detener. |
 | 6 | Verificación de la base (9.2): huella, objetos nuevos, `aprobar_matricula`, avisos de seguridad | Claude | Solo cambian los objetos previstos. |
 | 7 | Paso a `main` (8.3) y despliegue automático de Vercel | Claude | Deployment de producción READY con el commit esperado; sin errores de ejecución. |
 | 8 | Pruebas posteriores (8.4, SQL) | Claude | Todo según lo esperado. Si algo no coincide: rollback (9.3). |
@@ -497,13 +504,14 @@ día de la ventana.
 | Error de datos (no esperado) | Con la ventana abierta: rollbacks si corresponde y luego `restaurar_instantanea.sql -v tabla=<tabla>` para la tabla afectada; comparar con la huella previa. |
 | Pérdida o daño general (no esperado) | Restaurar el respaldo externo en un proyecto nuevo (procedimiento oficial «Backup and Restore using the CLI») o, si se contrató Pro, desde Database → Backups. Afecta a toda la base: último recurso. |
 
-### 9.4 Las tres migraciones y sus rollback
+### 9.4 Las cuatro migraciones y sus rollback
 
 | Migración | Qué hace | Rollback | Qué no se deshace, a propósito |
 |---|---|---|---|
-| `20261210120000_matricula_estado_verificada` | Agrega el valor `verificada` al enum `matricula_estado`. | **No tiene.** PostgreSQL no permite quitar un valor de un enum sin reconstruir el tipo y todas las columnas que lo usan. | El valor `verificada` **queda en el enum para siempre**. Es inocuo: tras el rollback 0100 ninguna ficha queda en ese estado, porque las «verificada» vuelven a «en revisión», y la aplicación anterior no lo usa. Comprobado en la réplica: después de ambos rollbacks el enum mantiene `verificada`, sin fichas en ese estado. |
-| `20261210120100_matricula_oficializacion` | Permisos, verificación, oficialización con bloqueo, autorizaciones, trigger de protección, política de inserción, revocación de `consultar_seguimiento_matricula`. Prechecks: requiere 0000, el envoltorio actual de `aprobar_matricula` (md5 `ae98…`), `normalizar_rut` y que no haya números de matrícula repetidos. | `supabase/rollback/matricula_oficializacion_down.sql`: restaura `aprobar_matricula` (md5 `ae98…` comprobado) y la política de inserción original; elimina funciones, trigger e índice; las fichas «verificada» vuelven a «en revisión». | Conserva las columnas `verificacion`, `verificado_por`, `verificado_en` y `ficha_complementaria`; renombra `matricula_aprobadores` a `*_rollback`; no devuelve a anon la consulta por RUN; las matrículas oficializadas siguen oficializadas. |
-| `20261210120200_matricula_correcciones` | Corrección auditada (oficializadas y pendientes) e historial inmutable. Precheck: requiere 0100. | `supabase/rollback/matricula_correcciones_down.sql`: elimina la función, la política y el trigger. **Se ejecuta antes** del rollback 0100, porque este borra el esquema `matricula_priv` del que depende la política del historial. | No deshace correcciones hechas; el historial se renombra a `matricula_correcciones_rollback`, sin acceso desde la API. |
+| `20261210120000_ficha_matricula_extendida` (del establecimiento, sin cambios) | Columna `datos_ficha jsonb not null default '{}'` y `crear_postulacion_publica` que la guarda. | `supabase/rollback/ficha_matricula_extendida_down.sql`, **el último**: exige que 0200 y 0100 ya estén revertidas; copia los `datos_ficha` no vacíos a `matriculas_datos_ficha_rollback`, restaura `crear_postulacion_publica` (md5 `5fa438a5…`, igual al de producción, comprobado en la réplica) y quita la columna. | Los antecedentes no se pierden: quedan en `matriculas_datos_ficha_rollback`, sin acceso desde la API. |
+| `20261211120000_matricula_estado_verificada` | Agrega el valor `verificada` al enum `matricula_estado`. | **No tiene.** PostgreSQL no permite quitar un valor de un enum sin reconstruir el tipo y todas las columnas que lo usan. | El valor `verificada` **queda en el enum para siempre**. Es inocuo: tras el rollback 0100 ninguna ficha queda en ese estado, porque las «verificada» vuelven a «en revisión», y la aplicación anterior no lo usa. Comprobado en la réplica: después de ambos rollbacks el enum mantiene `verificada`, sin fichas en ese estado. |
+| `20261211120100_matricula_oficializacion` | Permisos, verificación, oficialización con bloqueo, autorizaciones, trigger de protección, política de inserción, revocación de `consultar_seguimiento_matricula`. Copia a `datos_ficha` los antecedentes que versiones anteriores dejaron como bloque `---FICHA_MATRICULA_V2---` en `observaciones_apoderado` (sin tocar ese texto). Prechecks: requiere `datos_ficha`, 0000, el envoltorio actual de `aprobar_matricula` (md5 `ae98…`), `normalizar_rut` y que no haya números de matrícula repetidos. | `supabase/rollback/matricula_oficializacion_down.sql`: restaura `aprobar_matricula` (md5 `ae98…` comprobado) y la política de inserción original; elimina funciones, trigger e índice; las fichas «verificada» vuelven a «en revisión». | Conserva las columnas `verificacion`, `verificado_por` y `verificado_en`, y la copia a `datos_ficha`; renombra `matricula_aprobadores` a `*_rollback`; no devuelve a anon la consulta por RUN; las matrículas oficializadas siguen oficializadas. |
+| `20261211120200_matricula_correcciones` | Corrección auditada (oficializadas y pendientes) e historial inmutable. Precheck: requiere 0100. | `supabase/rollback/matricula_correcciones_down.sql`: elimina la función, la política y el trigger. **Se ejecuta antes** del rollback 0100, porque este borra el esquema `matricula_priv` del que depende la política del historial. | No deshace correcciones hechas; el historial se renombra a `matricula_correcciones_rollback`, sin acceso desde la API. |
 
 Notas:
 - `supabase/` está en `.gitignore`: los archivos SQL se agregan con `git add -f`.
@@ -511,3 +519,75 @@ Notas:
   hoja en blanco para generar la plantilla.
 - Los cambios de Convivencia siguen aparte, sin commit, en la rama `publicar-c2` del clon
   principal.
+
+## 10. Integración con la Ficha Admisión 2026 del establecimiento (merge de `main`)
+
+### 10.1 Qué publicó el establecimiento (`6199887..1ac851e`)
+
+| Commit | Cambio |
+|---|---|
+| `f8f8478` | Planilla Admisión 2026: salud detallada, académicos, socioeconómicos, retiro, padres, autorizaciones. |
+| `cbc7ccc` | Formulario en 7 secciones visibles y edición completa de la ficha. |
+| `bfa7107` | Exportación del libro de matrícula con todas las columnas de la ficha. |
+| `baff28f`, `d16d48f` | Preguntas Sí/No explícitas (PIE, salud) con su detalle. |
+| `eae3cc4` | «Exportar PDF» dentro del formulario (`ficha-matricula-pdf.ts`). |
+| `1ac851e` | Lista de cursos Pre-Kínder, Kínder y 1° a 8°, enlazada al curso real cuando existe. |
+
+Migración `20261210120000_ficha_matricula_extendida.sql`: columna `datos_ficha` y
+`crear_postulacion_publica` que la guarda. **No estaba aplicada en producción** (comprobado solo
+lectura el 11-12-2026): mientras tanto, la aplicación guardaba la ficha como bloque
+`---FICHA_MATRICULA_V2---` al final de `observaciones_apoderado` (0 filas con ese bloque en
+producción a esa fecha).
+
+### 10.2 Un solo documento oficial
+
+Cuarto.xlsx es la «FICHA MATRICULA ADMISIÓN 2026» de Escuela Estación Nuevo Porvenir: el mismo
+documento que reproduce el formulario del establecimiento. Hay un solo documento con varias
+presentaciones. Por eso hay **un solo modelo de datos** (`datos_ficha`, estructura
+`FichaMatriculaExtendidaSchema` del establecimiento, sin cambios) y se conservan **todas** las
+salidas impresas, sin eliminar ninguna hasta que el establecimiento confirme cuál usa:
+
+- **«Imprimir Ficha Oficial»** (establecimiento): bloque `#ficha-matricula-print` de la página de
+  detalle, impreso con `printFit`. Se conserva tal cual; solo se añadió en `styles.css` la regla de
+  impresión que lo hace visible (la regla global `body * { visibility: hidden }` lo dejaba en blanco
+  también en `main`).
+- **«Exportar PDF»** (formulario presencial, editor y portal; establecimiento):
+  `ficha-matricula-pdf.ts`, sin cambios.
+- **«Ficha: imprimir / PDF»** (rama): planilla fiel a la hoja Excel (Carta, 2 páginas,
+  `FichaMatriculaPdf`), que lee `datos_ficha` mediante el adaptador `antecedentesPlanilla`.
+
+### 10.3 Decisiones de la unificación
+
+Regla: una arquitectura, una fuente de datos y todas las funcionalidades del establecimiento
+conservadas. Donde chocaban, se integraron las dos metas; no se eliminó ninguna funcionalidad.
+
+| Tema | Establecimiento | Rama de oficialización | Solución única |
+|---|---|---|---|
+| Antecedentes | `datos_ficha` (+ respaldo en observaciones) | `ficha_complementaria` (nunca publicada) | `datos_ficha`. `ficha_complementaria` se eliminó de la migración y `AntecedentesDialog` (editor duplicado de la rama) se retiró; la planilla lee `datos_ficha` con un adaptador. |
+| Editor | «Editar Ficha» con sus 7 secciones y «Exportar PDF» | «Antecedentes» según permiso | «Editar Ficha» del establecimiento, con su nombre y secciones. Visible para quien puede escribir (no viewer); en oficializadas solo para quien verifica y **solo guarda antecedentes**: un cambio de previsión, PIE, procedencia, repitencia, salud declarada o comentario se rechaza con aviso y remite a «Corregir datos» (auditado). Solo envía lo que la persona cambió. |
+| Ficha presencial | 7 secciones, catálogo de cursos, casilla «Aprobar e Inscribir de Inmediato» **marcada por defecto**, estado «solicitada» si no se aprueba | Inserta en revisión y oficializa con el RPC seguro | Formulario, catálogo, casilla marcada por defecto y textos del establecimiento. La casilla se muestra a quien puede oficializar; con ella la ficha entra «en revisión» y se oficializa con `aprobar_matricula` seguro (verificación previa). Sin ella, o sin permiso, queda «solicitada». Si la verificación encuentra faltantes o el curso no existe aún, la ficha **queda guardada** y se explica por qué no se oficializó. El curso asignado lo fija la oficialización (la base no permite enviarlo al insertar). |
+| Respaldo en observaciones | Escribía siempre el bloque además de `datos_ficha` | — | Se conserva como **compatibilidad**: si la base aún no tiene `datos_ficha` (antes de las migraciones), el formulario, el editor y el portal guardan la ficha en el bloque, como en `main`. Con la columna, se guarda solo en `datos_ficha` (una fuente). El bloque se sigue leyendo y la migración 0100 lo copia a `datos_ficha` sin borrar `observaciones`. El comentario del portal mantiene el límite de 8000 caracteres del establecimiento. |
+| Libro de Matrícula | «Exportar libro (Excel)» con 57 columnas; exporta la lista visible, «Todos los estados» por defecto | Filtros con «Pendientes» por defecto | Exportación sin cambios. El filtro vuelve a «Todos los estados» por defecto para que el libro salga completo; «Pendientes» sigue disponible. |
+| Aprobación | `aprobar_matricula(…, p_revisor_id)` | Verificación + oficialización con bloqueo | Un solo flujo: el de la rama, llamado desde la casilla del establecimiento. |
+| Versiones de migración | `20261210120000` | `20261210120000/0100/0200` (choque) | Del establecimiento queda `20261210120000` sin cambios; las de la rama pasan a `20261211120000/0100/0200`. |
+
+### 10.4 Pruebas de la integración
+
+- SQL en réplica (4 migraciones en el orden nuevo): permisos 75/75, correcciones, Porvenir 41/41 y
+  ficha pendiente 21/21 con resultados idénticos a los previos; integración 23/23 (portal con
+  `datos_ficha`, edición por rol, verificación, oficializada, copia del respaldo, bloque incompleto).
+- Cadena de rollback 0200 → 0100 → 0000 → ficha extendida y nueva aplicación: sin errores; el
+  rollback de la ficha extendida rechaza ejecutarse antes de tiempo.
+- Base sin migraciones (como producción hoy): fichas presenciales, «Editar Ficha» y portal guardan
+  en el respaldo; al aplicar las 4 migraciones, el respaldo se copia a `datos_ficha` (2 de 2) con
+  `observaciones` idéntico (md5).
+- Unitarias de Matrícula 65/65 (incluye catálogo, respaldo y límite de 8000) y del resto de
+  módulos; TypeScript y build de producción.
+- Navegador (réplica), funcionalidades del establecimiento: 7 secciones, catálogo de 10 cursos,
+  Sí/No con detalle, «Exportar PDF» (formulario, editor y portal), «Matricular y Oficializar»
+  (ficha completa → N° correlativo y alumno en la nómina; incompleta → en revisión con aviso),
+  curso sin registro, «Guardar Solicitud» del docente, «Exportar libro (Excel)» con todas las
+  fichas, «Imprimir Ficha Oficial», «Editar Ficha» y portal público de 7 pasos con envío.
+  Permisos: docente edita una ficha pendiente; viewer sin edición; UTP no puede cambiar la
+  previsión de una oficializada y sí sus antecedentes. Sin errores de página ni llamadas a
+  Supabase real.

@@ -1,12 +1,12 @@
--- supabase/migrations/20261210120000_matricula_estado_verificada.sql   (Matrícula · paso 1 de 3)
+-- supabase/migrations/20261211120000_matricula_estado_verificada.sql   (Matrícula · paso 2 de 4)
 --
 -- Agrega el estado «verificada» al flujo de matrícula:
 --   solicitada (Pendiente) → en_revision → observada ↔ verificada → aprobada (Matriculada)
 --
 -- Va en su propio archivo porque PostgreSQL no permite usar un valor de enum nuevo dentro de la
--- misma transacción que lo crea. El paso 2 (20261210120100_matricula_oficializacion.sql) lo usa.
+-- misma transacción que lo crea. El paso 3 (20261211120100_matricula_oficializacion.sql) lo usa.
 --
--- Rollback: un valor de enum no se puede eliminar sin reconstruir el tipo. El rollback del paso 2
+-- Rollback: un valor de enum no se puede eliminar sin reconstruir el tipo. El rollback del paso 3
 -- devuelve las fichas «verificada» a «en_revision»; el valor queda en el tipo sin uso, lo que es
 -- inocuo para la aplicación anterior.
 alter type public.matricula_estado add value if not exists 'verificada' after 'observada';

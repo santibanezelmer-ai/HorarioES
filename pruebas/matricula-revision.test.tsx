@@ -24,12 +24,17 @@ import {
   construirFichaMatricula,
   edadAnios,
   fechaFicha,
-  fichaComplementariaVacia,
-  leerFichaComplementaria,
+  antecedentesPlanilla,
   nombreArchivoFicha,
-  MAX_AUTORIZADOS,
-  erroresAntecedentes,
 } from "@/lib/matricula-ficha";
+import {
+  construirOpcionesCursoMatricula,
+  crearFichaExtendidaVacia,
+  empaquetarObservacionesConFicha,
+  resolverCursoSeleccionado,
+  separarObservacionesYFicha,
+} from "@/lib/ficha-matricula-datos";
+import { DatosPostulacion } from "@/lib/matricula-publica.shared";
 import { DocumentoFichaMatricula, PAGINAS_FILAS } from "@/components/matricula/FichaMatriculaPdf";
 import {
   CELDAS_CASILLAS,
@@ -283,54 +288,74 @@ caso(
   ids({ ...F, estado: "pendientes", anio: 2027, consulta: "tomas" }) === "c",
 );
 
-// 7. Antecedentes complementarios
-const c = leerFichaComplementaria({
-  estudiante: {
-    fono_contacto: "9 1234 5678",
-    anio_ingreso: "23",
-    estudiante_nuevo: "si",
-    inventado: "x",
-  },
-  salud: { impedimento_ed_fisica: "talvez", enfermedad_cronica: "Asma".repeat(500) },
-  socioeconomico: { retiro: "con su madre", almuerzo: "JUANEB", vive_madre: "si" },
-  pie: { credencial_discapacidad: "en_tramite" },
-  madre: { fecha_nacimiento: "25/07/1992" },
-  autorizados_retiro: [{ nombre: "Abuela", telefono: "912345678", rut: "x" }, 1, {}, {}, {}],
-  autorizaciones: { fotos_videos: "si" },
-});
-caso(
-  "antecedentes: lectura segura",
-  c.estudiante.fono_contacto === "9 1234 5678" &&
-    c.estudiante.estudiante_nuevo === "si" &&
-    !("inventado" in c.estudiante) &&
-    c.salud.impedimento_ed_fisica === "" &&
-    c.pie.credencial_discapacidad === "en_tramite" &&
-    c.autorizaciones.fotos_videos === "si",
-);
-caso("antecedentes: año de ingreso de 4 dígitos", c.estudiante.anio_ingreso === "");
-caso("antecedentes: fecha solo ISO", c.madre.fecha_nacimiento === "");
-caso(
-  "antecedentes: listas de la planilla (retiro en mayúsculas, almuerzo fuera de lista descartado)",
-  c.socioeconomico.retiro === "CON SU MADRE" && c.socioeconomico.almuerzo === "",
-);
-caso("antecedentes: textos acotados", c.salud.enfermedad_cronica.length <= 500);
-caso(
-  "antecedentes: máximo 3 autorizados (nombre y teléfono)",
-  c.autorizados_retiro.length <= MAX_AUTORIZADOS &&
-    c.autorizados_retiro[0].nombre === "Abuela" &&
-    !("rut" in c.autorizados_retiro[0]),
+// 7. Antecedentes de la planilla desde datos_ficha (modelo único de la Ficha Admisión 2026)
+const conFicha = antecedentesPlanilla(
+  mat({
+    datos_ficha: {
+      estudiante_telefono: "9 1234 5678",
+      anio_ingreso: "2023",
+      es_estudiante_nuevo: true,
+      tiene_enfermedad_cronica: true,
+      detalle_enfermedad_cronica: "Asma",
+      impedimento_ed_fisica: false,
+      credencial_discapacidad: "en_tramite",
+      certificado_calidad_indigena: "si",
+      modalidad_almuerzo: "JUNAEB",
+      vive_con_opciones: ["MADRE", "ABUELO/A"],
+      personas_autorizadas_retiro: [
+        { nombre: "Abuela", telefono: "912345678" },
+        { nombre: "", telefono: "" },
+        { nombre: "Tía", telefono: "" },
+        { nombre: "Vecina", telefono: "1" },
+      ],
+      autoriza_fotos_videos: true,
+      inventado: "x",
+    },
+  } as Partial<Matricula>),
 );
 caso(
-  "antecedentes vacíos por defecto",
-  JSON.stringify(leerFichaComplementaria(null)) === JSON.stringify(fichaComplementariaVacia()),
+  "antecedentes: datos_ficha a la planilla",
+  conFicha.estudiante.fono_contacto === "9 1234 5678" &&
+    conFicha.estudiante.estudiante_nuevo === "si" &&
+    conFicha.salud.enfermedad_cronica === "Asma" &&
+    conFicha.salud.impedimento_ed_fisica === "no" &&
+    conFicha.pie.credencial_discapacidad === "en_tramite" &&
+    conFicha.socioeconomico.certificado_indigena === "si" &&
+    conFicha.socioeconomico.almuerzo === "JUNAEB" &&
+    conFicha.socioeconomico.vive.MADRE &&
+    conFicha.socioeconomico.vive["ABUELO/A"] &&
+    !conFicha.socioeconomico.vive.PADRE &&
+    conFicha.autorizaciones.fotos_videos === "si" &&
+    conFicha.autorizaciones.vacunacion === "no",
+  JSON.stringify(conFicha),
 );
 caso(
-  "antecedentes: RUN, correo y año inválidos detectados",
-  erroresAntecedentes({
-    ...fichaComplementariaVacia(),
-    estudiante: { ...fichaComplementariaVacia().estudiante, anio_ingreso: "1850" },
-    madre: { ...fichaComplementariaVacia().madre, rut: "11.111.111-2", correo: "x@" },
-  }).length === 3,
+  "antecedentes: autorizados vacíos se descartan",
+  conFicha.autorizados_retiro.length === 3 && conFicha.autorizados_retiro[1].nombre === "Tía",
+);
+const sinFicha = antecedentesPlanilla(
+  mat({ alergias_enfermedades: "Polen", medicamentos: "Salbutamol" } as Partial<Matricula>),
+);
+caso(
+  "antecedentes: sin datos_ficha los Sí/No quedan vacíos y la salud viene de la postulación",
+  sinFicha.estudiante.estudiante_nuevo === "" &&
+    sinFicha.salud.impedimento_ed_fisica === "" &&
+    sinFicha.autorizaciones.fotos_videos === "" &&
+    sinFicha.salud.alergias === "Polen" &&
+    sinFicha.salud.medicamento === "Salbutamol",
+);
+const desdeRespaldo = antecedentesPlanilla(
+  mat({
+    observaciones_apoderado: empaquetarObservacionesConFicha("Traer certificado", {
+      ...crearFichaExtendidaVacia(2026),
+      tiene_alergias: true,
+      detalle_alergias: "Maní",
+    }),
+  } as Partial<Matricula>),
+);
+caso(
+  "antecedentes: respaldo antiguo en observaciones se lee",
+  desdeRespaldo.salud.alergias === "Maní" && desdeRespaldo.estudiante.anio_ingreso === "2026",
 );
 
 // 8. Modelo de la ficha (celdas de la planilla)
@@ -349,12 +374,15 @@ const aprobada = mat({
   es_pie: true,
   diagnostico_pie: "TEL",
   cursos_asignado: { id: "k1", nombre: "1° Básico A", nivel: "1B" },
-  ficha_complementaria: {
-    estudiante: { anio_ingreso: "2027", estudiante_nuevo: "si" },
-    pie: { credencial_discapacidad: "no" },
-    socioeconomico: { retiro: "CON SU MADRE", almuerzo: "JUNAEB" },
-    autorizados_retiro: [{ nombre: "Rosa Soto", telefono: "912345678" }],
-    autorizaciones: { fotos_videos: "si", vacunacion: "si" },
+  datos_ficha: {
+    anio_ingreso: "2027",
+    es_estudiante_nuevo: true,
+    credencial_discapacidad: "no",
+    modalidad_retiro_jornada: "CON SU MADRE",
+    modalidad_almuerzo: "JUNAEB",
+    personas_autorizadas_retiro: [{ nombre: "Rosa Soto", telefono: "912345678" }],
+    autoriza_fotos_videos: true,
+    autoriza_vacunacion_cesfam: true,
   },
 } as Partial<Matricula>);
 const ficha = construirFichaMatricula({
@@ -564,7 +592,7 @@ caso(
 );
 
 {
-  const sql = readFileSync("supabase/migrations/20261210120200_matricula_correcciones.sql", "utf8");
+  const sql = readFileSync("supabase/migrations/20261211120200_matricula_correcciones.sql", "utf8");
   const bloque = /campos_corregibles\(\)[\s\S]*?array\[([\s\S]*?)\]::text\[\]/.exec(sql)?.[1] ?? "";
   const enSql = [...bloque.matchAll(/'([a-z_]+)'/g)].map((x) => x[1]).sort();
   const enApp = CAMPOS_CORREGIBLES.map((c) => c.clave).sort();
@@ -572,6 +600,104 @@ caso(
     "corrección: mismos campos en la app y en la migración",
     JSON.stringify(enSql) === JSON.stringify(enApp),
     `${enSql.length}/${enApp.length}`,
+  );
+}
+
+// 11. Ficha Admisión 2026 (código del establecimiento integrado desde main)
+{
+  const opciones = construirOpcionesCursoMatricula([
+    { id: "k-pk", nombre: "Pre-Kinder" },
+    { id: "k-k", nombre: "Kínder" },
+    { id: "k-1", nombre: "1° Básico" },
+    { id: "k-4", nombre: "4to Básico" },
+    { id: "k-1m", nombre: "1° Medio" },
+  ]);
+  caso(
+    "cursos: Pre-Kínder a 8° con su id real cuando existe",
+    opciones.length === 10 &&
+      opciones[0].cursoId === "k-pk" &&
+      opciones[1].cursoId === "k-k" &&
+      opciones[2].cursoId === "k-1" &&
+      opciones[5].cursoId === "k-4" &&
+      opciones[9].cursoId === null &&
+      !opciones.some((o) => o.cursoId === "k-1m"),
+    JSON.stringify(opciones.map((o) => o.cursoId)),
+  );
+  caso(
+    "cursos: opción sin curso en la base no inventa id",
+    resolverCursoSeleccionado("estandar:8°", opciones).cursoId === null &&
+      resolverCursoSeleccionado("estandar:8°", opciones).label === "8°",
+  );
+  const sep = separarObservacionesYFicha(
+    empaquetarObservacionesConFicha("Comentario", {
+      ...crearFichaExtendidaVacia(2026),
+      autoriza_fotos_videos: true,
+    }),
+  );
+  caso(
+    "respaldo antiguo: comentario y ficha se separan",
+    sep.comentarioLibre === "Comentario" && sep.fichaEmbebida?.autoriza_fotos_videos === true,
+  );
+  caso(
+    "respaldo antiguo incompleto: solo comentario",
+    separarObservacionesYFicha('Nota\n---FICHA_MATRICULA_V2---\n{"x":').fichaEmbebida === null,
+  );
+  const baseP = {
+    curso_postula_id: "",
+    estudiante_nombres: "A",
+    estudiante_apellidos: "B",
+    estudiante_rut: "",
+    estudiante_fecha_nacimiento: "",
+    estudiante_genero: "femenino",
+    estudiante_nacionalidad: "Chilena",
+    estudiante_direccion: "",
+    estudiante_comuna: "",
+    estudiante_region: "",
+    estudiante_vive_con: "",
+    prevision_salud: "FONASA",
+    es_pie: false,
+    diagnostico_pie: "",
+    alergias_enfermedades: "",
+    medicamentos: "",
+    colegio_procedencia: "",
+    repite_grado: false,
+    prioritario_preferente: false,
+    apoderado_titular_nombres: "C",
+    apoderado_titular_apellidos: "D",
+    apoderado_titular_rut: "13.579.246-2",
+    apoderado_titular_parentesco: "Madre",
+    apoderado_titular_telefono: "+56911111111",
+    apoderado_titular_email: "",
+    apoderado_titular_direccion: "",
+    apoderado_titular_nivel_estudios: "",
+    apoderado_titular_ocupacion: "",
+    apoderado_suplente_nombres: "",
+    apoderado_suplente_rut: "",
+    apoderado_suplente_telefono: "",
+    apoderado_suplente_parentesco: "",
+    apoderado_suplente_email: "",
+    observaciones_apoderado: "",
+  };
+  const conDatos = DatosPostulacion.safeParse({
+    ...baseP,
+    datos_ficha: { ...crearFichaExtendidaVacia(2026), autoriza_fotos_videos: true },
+  });
+  caso(
+    "portal: acepta datos_ficha válido",
+    conDatos.success,
+    conDatos.success ? "" : JSON.stringify(conDatos.error.issues.slice(0, 2)),
+  );
+  caso(
+    "portal: rechaza claves desconocidas (esquema estricto)",
+    !DatosPostulacion.safeParse({ ...baseP, ficha_complementaria: {} }).success,
+  );
+  caso(
+    "portal: comentario del apoderado admite 8000 caracteres (límite de LeonYaM, cabe el respaldo)",
+    DatosPostulacion.safeParse({ ...baseP, observaciones_apoderado: "x".repeat(8000) }).success,
+  );
+  caso(
+    "portal: comentario del apoderado rechaza 8001 caracteres",
+    !DatosPostulacion.safeParse({ ...baseP, observaciones_apoderado: "x".repeat(8001) }).success,
   );
 }
 

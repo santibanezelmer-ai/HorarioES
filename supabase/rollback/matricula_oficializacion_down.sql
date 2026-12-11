@@ -1,5 +1,5 @@
 -- supabase/rollback/matricula_oficializacion_down.sql
--- Revierte 20261210120100_matricula_oficializacion.sql.
+-- Revierte 20261211120100_matricula_oficializacion.sql.
 --
 -- Qué restaura:
 --   - aprobar_matricula vuelve al envoltorio de 20261201120050 (admin, direccion, utp o superadmin;
@@ -7,8 +7,9 @@
 --   - La política de inserción «Public can insert matriculas» original.
 --   - Las fichas en estado «verificada» vuelven a «en_revision».
 -- Qué NO deshace, a propósito:
---   - No borra datos: las columnas verificacion, verificado_por, verificado_en y
---     ficha_complementaria se conservan (la aplicación anterior las ignora) y la tabla
+--   - No borra datos: las columnas verificacion, verificado_por y verificado_en se conservan
+--     (la aplicación anterior las ignora); datos_ficha pertenece a 20261210120000 y su copia desde
+--     observaciones_apoderado se conserva (es el mismo contenido que ya estaba ahí); la tabla
 --     matricula_aprobadores se renombra a matricula_aprobadores_rollback, no se elimina.
 --   - No devuelve EXECUTE de consultar_seguimiento_matricula a anon/authenticated: esa concesión
 --     exponía datos personales con solo el RUN (mismo criterio que aprobar_matricula_down.sql).
@@ -19,7 +20,7 @@ do $$
 begin
   if coalesce(obj_description(to_regprocedure('public.aprobar_matricula(uuid, uuid, uuid)')::oid, 'pg_proc'), '')
        not like 'Oficialización de matrícula%' then
-    raise exception 'aprobar_matricula no es la versión de 20261210120100: la migración no está aplicada o ya se revirtió';
+    raise exception 'aprobar_matricula no es la versión de 20261211120100: la migración no está aplicada o ya se revirtió';
   end if;
   if to_regprocedure('public.aprobar_matricula_nucleo(uuid, uuid, uuid)') is null then
     raise exception 'Falta aprobar_matricula_nucleo: no se puede restaurar el envoltorio anterior';

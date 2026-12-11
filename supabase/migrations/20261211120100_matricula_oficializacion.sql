@@ -1,6 +1,7 @@
--- supabase/migrations/20261210120100_matricula_oficializacion.sql   (Matrícula · paso 2 de 3)
+-- supabase/migrations/20261211120100_matricula_oficializacion.sql   (Matrícula · paso 3 de 4)
 --
--- Requiere: 20261210120000_matricula_estado_verificada.sql (estado «verificada»).
+-- Requiere: 20261210120000_ficha_matricula_extendida.sql (columna datos_ficha, Ficha Admisión 2026)
+--           20261211120000_matricula_estado_verificada.sql (estado «verificada»).
 -- Rollback:  supabase/rollback/matricula_oficializacion_down.sql
 --
 -- DIAGNÓSTICO (producción, solo lectura, 10-12-2026)
@@ -73,7 +74,11 @@ begin
     raise exception 'aprobar_matricula no es el envoltorio esperado: revisar antes de continuar';
   end if;
   if not exists (select 1 from pg_enum where enumtypid = 'public.matricula_estado'::regtype and enumlabel = 'verificada') then
-    raise exception 'Falta el estado verificada: aplicar antes 20261210120000_matricula_estado_verificada.sql';
+    raise exception 'Falta el estado verificada: aplicar antes 20261211120000_matricula_estado_verificada.sql';
+  end if;
+  if not exists (select 1 from information_schema.columns where table_schema = 'public'
+                   and table_name = 'matriculas' and column_name = 'datos_ficha') then
+    raise exception 'Falta la columna datos_ficha: aplicar antes 20261210120000_ficha_matricula_extendida.sql';
   end if;
   if to_regprocedure('public.normalizar_rut(text)') is null then
     raise exception 'Falta public.normalizar_rut(text) (fase 1a)';
@@ -95,13 +100,40 @@ end $$;
 alter table public.matriculas
   add column if not exists verificacion jsonb,
   add column if not exists verificado_por uuid,
-  add column if not exists verificado_en timestamptz,
-  add column if not exists ficha_complementaria jsonb not null default '{}'::jsonb;
+  add column if not exists verificado_en timestamptz;
 
 comment on column public.matriculas.verificacion is
   'Resultado de la última verificación (verificar_matricula): ok, errores, advertencias, fecha.';
-comment on column public.matriculas.ficha_complementaria is
-  'Antecedentes de la ficha impresa que no tienen columna propia (madre, padre, autorizados para retirar, salud, socioeconómicos, autorizaciones). Estructura en src/lib/matricula-ficha.ts.';
+
+-- Antecedentes de la Ficha Admisión 2026: única fuente en datos_ficha (20261210120000).
+-- Versiones publicadas antes de esa columna guardaban una copia estructurada al final de
+-- observaciones_apoderado (marcador ---FICHA_MATRICULA_V2---). Se copia a datos_ficha cuando esta
+-- está vacía; observaciones_apoderado no se modifica (la aplicación separa el comentario libre).
+do $$
+declare
+  r record; v_ini int; v_txt text; v_fin int; v_json jsonb; v_ok int := 0; v_mal int := 0;
+begin
+  for r in select id, observaciones_apoderado as o from public.matriculas
+            where datos_ficha = '{}'::jsonb
+              and observaciones_apoderado like '%---FICHA_MATRICULA_V2---%' loop
+    v_ini := strpos(r.o, E'---FICHA_MATRICULA_V2---\n');
+    v_txt := substr(r.o, v_ini + length(E'---FICHA_MATRICULA_V2---\n'));
+    v_fin := strpos(v_txt, E'\n---FIN_FICHA_MATRICULA_V2---');
+    if v_fin > 0 then v_txt := substr(v_txt, 1, v_fin - 1); end if;
+    begin
+      v_json := btrim(v_txt)::jsonb;
+      if jsonb_typeof(v_json) = 'object' then
+        update public.matriculas set datos_ficha = v_json where id = r.id;
+        v_ok := v_ok + 1;
+      else
+        v_mal := v_mal + 1;
+      end if;
+    exception when others then
+      v_mal := v_mal + 1;   -- bloque incompleto: queda solo en observaciones_apoderado
+    end;
+  end loop;
+  raise notice 'datos_ficha desde respaldo en observaciones: % copiadas, % sin JSON válido', v_ok, v_mal;
+end $$;
 
 -- Correlativo único por matrícula vigente dentro de un mismo período.
 create unique index if not exists uq_matriculas_numero_periodo
@@ -784,13 +816,13 @@ begin
       raise exception 'Una matrícula oficializada solo puede pasar a retirada' using errcode = '42501';
     end if;
     -- Del resto de la ficha oficializada solo cambian las observaciones internas y los
-    -- antecedentes complementarios de la ficha impresa (estos, solo quien puede verificar).
-    if (to_jsonb(new) - array['estado', 'observaciones_internas', 'ficha_complementaria', 'updated_at'])
-       is distinct from (to_jsonb(old) - array['estado', 'observaciones_internas', 'ficha_complementaria', 'updated_at']) then
+    -- antecedentes de la Ficha Admisión (datos_ficha) (estos, solo quien puede verificar).
+    if (to_jsonb(new) - array['estado', 'observaciones_internas', 'datos_ficha', 'updated_at'])
+       is distinct from (to_jsonb(old) - array['estado', 'observaciones_internas', 'datos_ficha', 'updated_at']) then
       raise exception 'La matrícula está oficializada: sus datos ya no se modifican (solo observaciones internas y antecedentes complementarios)'
         using errcode = '42501';
     end if;
-    if new.ficha_complementaria is distinct from old.ficha_complementaria
+    if new.datos_ficha is distinct from old.datos_ficha
        and not matricula_priv.puede_verificar(old.colegio_id) then
       raise exception 'No autorizado para modificar los antecedentes de una matrícula oficializada' using errcode = '42501';
     end if;
@@ -814,9 +846,9 @@ begin
   -- Una ficha verificada que cambia sus datos debe verificarse de nuevo.
   if old.estado = 'verificada' and new.estado = 'verificada' then
     -- Los antecedentes complementarios no forman parte de la verificación.
-    v_datos_cambiaron := (to_jsonb(new) - array['observaciones_internas', 'motivo_observacion_publico', 'ficha_complementaria', 'updated_at'])
+    v_datos_cambiaron := (to_jsonb(new) - array['observaciones_internas', 'motivo_observacion_publico', 'datos_ficha', 'updated_at'])
                          is distinct from
-                         (to_jsonb(old) - array['observaciones_internas', 'motivo_observacion_publico', 'ficha_complementaria', 'updated_at']);
+                         (to_jsonb(old) - array['observaciones_internas', 'motivo_observacion_publico', 'datos_ficha', 'updated_at']);
     if v_datos_cambiaron then
       new.estado := 'en_revision';
       -- verificado_* y verificacion se conservan como historial de la última verificación;

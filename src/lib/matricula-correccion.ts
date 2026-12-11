@@ -1,5 +1,5 @@
 // Corrección auditada de una matrícula oficializada (RPC corregir_matricula_oficializada,
-// migración 20261210120200). La ficha oficializada no se edita directamente: se envían solo los
+// migración 20261211120200). La ficha oficializada no se edita directamente: se envían solo los
 // campos que cambian, con un motivo, y queda el antes/después en matricula_correcciones.
 import { validateRut } from "@/lib/rut";
 
