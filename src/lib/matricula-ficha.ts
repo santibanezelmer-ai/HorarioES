@@ -58,9 +58,11 @@ export interface AntecedentesPlanilla {
     pueblo: string;
     certificado_indigena: Credencial;
     proceso_judicial: SiNo;
+    detalle_judicial: string;
     retiro: string;
     almuerzo: string;
     vive: Record<OpcionViveCon, boolean>;
+    vive_otro: string;
   };
   madre: PersonaFamiliar;
   padre: PersonaFamiliar;
@@ -70,6 +72,7 @@ export interface AntecedentesPlanilla {
     salidas_pedagogicas: SiNo;
     vacunacion: SiNo;
     evaluacion_especialista: SiNo;
+    adhesion_pei: SiNo;
   };
 }
 
@@ -147,9 +150,11 @@ export function antecedentesPlanilla(m: Matricula): AntecedentesPlanilla {
       pueblo: f.ascendencia_indigena ? f.pueblo_indigena : "",
       certificado_indigena: hay ? f.certificado_calidad_indigena : "",
       proceso_judicial: sn(f.proceso_judicial_vigente),
+      detalle_judicial: f.proceso_judicial_vigente ? f.detalle_proceso_judicial.trim() : "",
       retiro: f.modalidad_retiro_jornada,
       almuerzo: f.modalidad_almuerzo,
       vive,
+      vive_otro: hay && vive.OTRO ? f.vive_con_otro.trim() : "",
     },
     madre: hay ? persona(f.madre) : personaVacia(),
     padre: hay ? persona(f.padre) : personaVacia(),
@@ -161,6 +166,7 @@ export function antecedentesPlanilla(m: Matricula): AntecedentesPlanilla {
       salidas_pedagogicas: sn(f.autoriza_salidas_pedagogicas),
       vacunacion: sn(f.autoriza_vacunacion_cesfam),
       evaluacion_especialista: sn(f.autoriza_evaluacion_especialista),
+      adhesion_pei: sn(f.declara_adhesion_pei_rice_sae),
     },
   };
 }
@@ -329,6 +335,8 @@ export function construirFichaMatricula(e: EntradaFicha): FichaMatriculaModelo {
     H48: s.pueblo,
     F50: s.certificado_indigena === "en_tramite" ? "EN TRÁMITE" : sn(s.certificado_indigena),
     H52: sn(s.proceso_judicial),
+    JUDICIAL_DETALLE: s.detalle_judicial,
+    VIVE_OTRO: s.vive_otro ? `OTRO: ${s.vive_otro}` : "",
     G54: s.retiro,
     G59: s.almuerzo,
     C74: madre.nombre_completo,
@@ -347,6 +355,17 @@ export function construirFichaMatricula(e: EntradaFicha): FichaMatriculaModelo {
     G86: padre.telefono,
     C88: madre.correo,
     G88: padre.correo,
+    // Apoderado titular (sin columna propia en la planilla): nombre, parentesco, RUN y contacto.
+    APODERADO_TITULAR: [
+      unir(m.apoderado_titular_nombres, m.apoderado_titular_apellidos),
+      (m.apoderado_titular_parentesco ?? "").toUpperCase(),
+      m.apoderado_titular_rut ? `RUN ${run(m.apoderado_titular_rut)}` : "",
+      m.apoderado_titular_telefono ? `FONO ${m.apoderado_titular_telefono}` : "",
+      m.apoderado_titular_email ?? "",
+    ]
+      .map((p) => p.trim())
+      .filter(Boolean)
+      .join(" · "),
     // Apoderado que firma (como «NOMBRE APODERADO» de la ficha del establecimiento) y su RUN.
     B104: [
       extraerFichaExtendida(m).ficha.nombre_apoderado_firma.trim() ||
@@ -374,6 +393,7 @@ export function construirFichaMatricula(e: EntradaFicha): FichaMatriculaModelo {
     I94: c.autorizaciones.salidas_pedagogicas === "si",
     I96: c.autorizaciones.vacunacion === "si",
     I98: c.autorizaciones.evaluacion_especialista === "si",
+    PEI: c.autorizaciones.adhesion_pei === "si",
   };
   return {
     vacia: false,

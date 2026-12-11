@@ -464,6 +464,49 @@ caso(
   /Ana/.test(ficha.datos.B104 ?? "") && (ficha.datos.B104 ?? "").includes("RUN 12.345.678-5"),
   String(ficha.datos.B104),
 );
+{
+  const completa = construirFichaMatricula({
+    matricula: {
+      ...aprobada,
+      apoderado_titular_email: "ana@ejemplo.cl",
+      datos_ficha: {
+        ...(aprobada.datos_ficha as object),
+        vive_con_opciones: ["MADRE", "OTRO"],
+        vive_con_otro: "Hermana mayor",
+        proceso_judicial_vigente: true,
+        detalle_proceso_judicial: "Medida de protección vigente",
+        declara_adhesion_pei_rice_sae: true,
+      },
+    } as Matricula,
+    colegio,
+    anio: 2027,
+    emision: "2026-12-10",
+  });
+  caso(
+    "ficha: todos los campos (detalle judicial, otro con quién vive, apoderado titular, PEI)",
+    completa.datos.H52 === "SI" &&
+      completa.datos.JUDICIAL_DETALLE === "Medida de protección vigente" &&
+      completa.datos.VIVE_OTRO === "OTRO: Hermana mayor" &&
+      completa.casillas.I57 === true &&
+      /Ana Pérez Soto · MADRE · RUN 12\.345\.678-5/.test(completa.datos.APODERADO_TITULAR ?? "") &&
+      (completa.datos.APODERADO_TITULAR ?? "").includes("ana@ejemplo.cl") &&
+      completa.casillas.PEI === true,
+    JSON.stringify(completa.datos),
+  );
+  caso("ficha: sin declaración PEI no se marca la casilla", ficha.casillas.PEI === false);
+}
+{
+  const ruta = readFileSync("src/routes/matricula.$id.tsx", "utf8");
+  caso(
+    "impresión unificada: «Imprimir Ficha Oficial» usa el mismo generador PDF (sin ficha HTML propia)",
+    !ruta.includes("ficha-matricula-print") &&
+      !ruta.includes("printFit") &&
+      /setVerFicha\("imprimir"\)/.test(ruta) &&
+      /setVerFicha\("ver"\)/.test(ruta) &&
+      ruta.includes("imprimirAlAbrir={verFicha === \"imprimir\"}") &&
+      !readFileSync("src/styles.css", "utf8").includes("ficha-matricula-print"),
+  );
+}
 const pend = construirFichaMatricula({
   matricula: mat({}),
   colegio,
@@ -519,26 +562,42 @@ caso(
 );
 caso("plantilla: 12 casillas de verificación", Object.keys(CELDAS_CASILLAS).length === 12);
 caso(
-  "plantilla: corte de página antes de «Personas autorizadas» (fila 61)",
-  PAGINAS_FILAS[0][1] === 60 && PAGINAS_FILAS[1][0] === 61 && PAGINAS_FILAS[1][1] === 109,
+  "ficha: corte de página antes de «Personas autorizadas» (fila 61 de la planilla = 62 de la ficha)",
+  PAGINAS_FILAS[0][1] === 61 && PAGINAS_FILAS[1][0] === 62 && PAGINAS_FILAS[1][1] === 112,
 );
 
 // 8c. Ficha HorarioES derivada de la planilla: seis autorizados y recuadro de firma
 {
   const g = fichaGeo;
   const rot = (t: string) => g.ROTULOS.find((r) => r.t === t)!;
-  caso("ficha: 109 filas (planilla + 3 filas de autorizados)", g.FILAS_PT.length === 109);
   caso(
-    "ficha: filas de la planilla desplazadas después de los autorizados",
-    rot("ANTECEDENTES PADRES/ APODERADOS/ TUTOR LEGAL").r[0] === 73 &&
-      rot("PERSONAS AUTORIZADAS PARA RETIRAR AL ESTUDIANTE").r[0] === 61 &&
-      g.CELDAS_DATOS.C74.r[0] === 77 &&
-      g.CELDAS_CASILLAS_FICHA.I92.r[0] === 95,
+    "ficha: 112 filas (planilla + detalle judicial + 3 autorizados + apoderado titular)",
+    g.FILAS_PT.length === 112,
   );
   caso(
-    "ficha: tabla de autorizados con 6 filas bordeadas y bordes verticales hasta la fila 69",
-    [64, 65, 66, 67, 68, 69].every((f) => g.LINEAS_H.some(([b, c1, c2]) => b === f && c1 === 2 && c2 === 9)) &&
-      g.LINEAS_V.filter(([, f1, f2]) => f1 === 63 && f2 === 69).length === 3,
+    "ficha: filas de la planilla desplazadas por las filas agregadas",
+    g.filaFicha(52) === 52 &&
+      g.filaFicha(53) === 54 &&
+      rot("PERSONAS AUTORIZADAS PARA RETIRAR AL ESTUDIANTE").r[0] === 62 &&
+      rot("ANTECEDENTES PADRES/ APODERADOS/ TUTOR LEGAL").r[0] === 74 &&
+      g.CELDAS_DATOS.C74.r[0] === 78 &&
+      g.CELDAS_CASILLAS_FICHA.I92.r[0] === 98 &&
+      rot("NOMBRE APODERADO").r[0] === 110,
+  );
+  caso(
+    "ficha: tabla de autorizados con 6 filas bordeadas y bordes verticales hasta la fila 70",
+    [65, 66, 67, 68, 69, 70].every((f) => g.LINEAS_H.some(([b, c1, c2]) => b === f && c1 === 2 && c2 === 9)) &&
+      g.LINEAS_V.filter(([, f1, f2]) => f1 === 64 && f2 === 70).length === 3,
+  );
+  caso(
+    "ficha: rótulos y celdas de los campos agregados (detalle judicial, apoderado titular, otro, PEI)",
+    rot("DETALLE").r[0] === 53 &&
+      g.CELDAS_DATOS.JUDICIAL_DETALLE.r[0] === 53 &&
+      rot("APODERADO TITULAR").r[0] === 94 &&
+      g.CELDAS_DATOS.APODERADO_TITULAR.r[0] === 94 &&
+      g.CELDAS_DATOS.VIVE_OTRO.r[0] === 59 &&
+      g.CELDAS_CASILLAS_FICHA.PEI.r[1] === 9 &&
+      g.ROTULOS.some((r) => r.t.startsWith("DECLARO RECIBIR") && r.r[3] === 8),
   );
   caso(
     "ficha: siete bloques (barras verdes) como en la planilla",

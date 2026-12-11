@@ -256,7 +256,6 @@
 
 /* ============ Sistema de impresión (ajuste a una hoja) ============ */
 @page { size: A4 landscape; margin: 8mm; }
-@page hoja-vertical { size: A4 portrait; margin: 8mm; }
 
 @media print {
   html[data-print-orientation="portrait"] { --print-page: portrait; }
@@ -275,21 +274,6 @@
   #print-area * {
     -webkit-print-color-adjust: exact !important;
     print-color-adjust: exact !important;
-  }
-  /* Ficha Oficial de Matrícula (/matricula/$id, «Imprimir Ficha Oficial»): la regla `body *` de
-     arriba la ocultaba al imprimir; se muestra igual que #print-area. */
-  #ficha-matricula-print, #ficha-matricula-print * { visibility: visible !important; }
-  /* printFit(…, "portrait") (solo la ficha lo usa): hoja vertical y fondo blanco. */
-  html[data-print-orientation="portrait"] body { page: hoja-vertical; }
-  html[data-print-orientation="portrait"], html[data-print-orientation="portrait"] body {
-    background: #fff !important;
-  }
-  #ficha-matricula-print {
-    position: absolute; left: 0; top: 0; margin: 0 !important;
-    -webkit-print-color-adjust: exact !important;
-    print-color-adjust: exact !important;
-    transform: scale(var(--print-scale, 1));
-    transform-origin: top left;
   }
   .no-print { display: none !important; }
   #print-area table {

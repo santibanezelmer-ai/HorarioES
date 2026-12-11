@@ -38,7 +38,6 @@ import {
 import { MIMES_PERMITIDOS, TAMANO_MAXIMO_DOCUMENTO } from "@/lib/matricula-documentos.shared";
 import { PageHeader } from "@/components/PageHeader";
 import { FichaMatriculaVista } from "@/components/matricula/FichaMatriculaVista";
-import { MAX_AUTORIZADOS } from "@/lib/matricula-ficha";
 import { VerificacionPanel } from "@/components/matricula/VerificacionPanel";
 import { CorregirMatriculaDialog } from "@/components/matricula/CorregirMatriculaDialog";
 import { usePermisosMatricula } from "@/lib/use-permisos-matricula";
@@ -48,7 +47,6 @@ import {
   mensajeErrorMatricula,
   sePuedeOficializar,
 } from "@/lib/matricula-revision";
-import { printFit } from "@/lib/print";
 import { exportarFichaMatriculaPDF } from "@/lib/ficha-matricula-pdf";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import type {
@@ -152,7 +150,9 @@ function FichaMatriculaAdminPage() {
   // no se le muestran acciones que la base de datos rechazaría.
   const { data: rolesUsuario = [] } = useUserRoles();
   const soloLectura = rolesUsuario.length > 0 && rolesUsuario.every((r) => r === "viewer");
-  const [verFicha, setVerFicha] = useState(false);
+  // Ficha imprimible: un solo generador (PDF) para vista previa, impresión y descarga.
+  // «imprimir» abre el mismo documento y lanza la impresión apenas está listo.
+  const [verFicha, setVerFicha] = useState<false | "ver" | "imprimir">(false);
   const [corregir, setCorregir] = useState(false);
   const colegioId = profile?.colegio_id;
   const queryClient = useQueryClient();
@@ -468,10 +468,6 @@ function FichaMatriculaAdminPage() {
     },
   });
 
-  const handlePrint = () => {
-    printFit("ficha-matricula-print", "portrait");
-  };
-
   const abrirEditorFicha = () => {
     if (!matricula) return;
     const { ficha: fActual, comentarioApoderado: cActual } = extraerFichaExtendida(matricula);
@@ -679,11 +675,6 @@ function FichaMatriculaAdminPage() {
     ficha.vive_con_opciones.length > 0
       ? resumirViveCon(ficha.vive_con_opciones, ficha.vive_con_otro)
       : matricula.estudiante_vive_con || "No especificado";
-  // Siempre las seis filas que admite la ficha: las vacías quedan para completar a mano.
-  const personasAutorizadasPrint = [
-    ...ficha.personas_autorizadas_retiro,
-    ...Array.from({ length: MAX_AUTORIZADOS }, () => ({ nombre: "", telefono: "" })),
-  ].slice(0, MAX_AUTORIZADOS);
 
   const badge = ESTADO_BADGE[matricula.estado] || ESTADO_BADGE.solicitada;
   const BadgeIcon = badge.icon;
@@ -716,14 +707,14 @@ function FichaMatriculaAdminPage() {
           )}
 
           <button
-            onClick={handlePrint}
+            onClick={() => setVerFicha("imprimir")}
             className="inline-flex items-center gap-2 px-3.5 py-2 bg-surface hover:bg-surface-2 text-foreground border border-border rounded-lg text-xs font-semibold shadow-sm transition-all"
           >
             <Printer className="w-4 h-4 text-primary" /> Imprimir Ficha Oficial
           </button>
 
           <button
-            onClick={() => setVerFicha(true)}
+            onClick={() => setVerFicha("ver")}
             className="inline-flex items-center gap-2 px-3.5 py-2 bg-surface hover:bg-surface-2 text-foreground border border-border rounded-lg text-xs font-semibold shadow-sm transition-all"
           >
             <Printer className="w-4 h-4 text-primary" /> Ficha: imprimir / PDF
@@ -1699,6 +1690,7 @@ function FichaMatriculaAdminPage() {
         <FichaMatriculaVista
           matricula={matricula}
           anio={matricula.periodos_matricula?.anio ?? null}
+          imprimirAlAbrir={verFicha === "imprimir"}
           onClose={() => setVerFicha(false)}
         />
       )}
@@ -1957,526 +1949,6 @@ function FichaMatriculaAdminPage() {
           </DialogContent>
         </Dialog>
       )}
-
-      {/* ========================================================================= */}
-      {/* FICHA OFICIAL IMPRIMIBLE (#ficha-matricula-print)                         */}
-      {/* Basada íntegramente en la Planilla Excel "FICHA MATRÍCULA ADMISIÓN 2026"  */}
-      {/* ========================================================================= */}
-      <div
-        id="ficha-matricula-print"
-        className="hidden print:block text-black bg-white p-6 max-w-[780px] mx-auto text-[8.5pt] font-sans leading-tight"
-        style={{ color: "#000" }}
-      >
-        {/* Cabecera Oficial */}
-        <div className="border-b-2 border-black pb-2.5 mb-3">
-          <div className="flex items-center justify-between gap-4">
-            <div className="flex items-center gap-3">
-              {colegioData?.logo_url && (
-                <img
-                  src={colegioData.logo_url}
-                  alt={colegioData.nombre}
-                  className="w-12 h-12 object-contain"
-                />
-              )}
-              <div>
-                <h2 className="text-base font-bold uppercase tracking-tight text-black">
-                  {colegioData?.nombre || "ESCUELA ESTACIÓN NUEVO PORVENIR"}
-                </h2>
-                <p className="text-[8pt] text-neutral-700">
-                  Libro de Matrícula y Registro Escolar Oficial
-                </p>
-              </div>
-            </div>
-            <div className="text-center flex-1">
-              <div className="text-sm font-bold uppercase tracking-wide border-2 border-black px-3 py-1 bg-neutral-100 inline-block">
-                FICHA MATRÍCULA ADMISIÓN {matricula.periodos_matricula?.anio || 2026}
-              </div>
-            </div>
-            <div className="text-right border border-black px-2.5 py-1.5 rounded">
-              <div className="text-[7pt] uppercase font-bold text-neutral-700">N° Matrícula</div>
-              <div className="text-sm font-bold font-mono text-black">
-                {matricula.numero_matricula ? `#${matricula.numero_matricula}` : "PENDIENTE"}
-              </div>
-              <div className="text-[7pt] font-mono text-neutral-600">
-                {matricula.codigo_seguimiento}
-              </div>
-            </div>
-          </div>
-          {matricula.estado !== "aprobada" && (
-            <p className="mt-1.5 text-center text-[8pt] font-bold uppercase tracking-wide text-black">
-              FICHA NO OFICIALIZADA
-            </p>
-          )}
-        </div>
-
-        {/* 1. ANTECEDENTES ESTUDIANTE */}
-        <div className="mb-2.5">
-          <div className="bg-neutral-200 font-bold px-2 py-0.5 text-[8.5pt] border border-black uppercase">
-            ANTECEDENTES ESTUDIANTE
-          </div>
-          <table className="w-full border-collapse border border-black text-[8pt]">
-            <tbody>
-              <tr>
-                <td className="border border-black p-1 font-bold w-1/4">NOMBRE COMPLETO</td>
-                <td className="border border-black p-1" colSpan={3}>
-                  {matricula.estudiante_nombres} {matricula.estudiante_apellidos}
-                </td>
-              </tr>
-              <tr>
-                <td className="border border-black p-1 font-bold">RUT</td>
-                <td className="border border-black p-1 font-mono w-1/4">
-                  {matricula.estudiante_rut || "Sin RUT (IPE)"}
-                </td>
-                <td className="border border-black p-1 font-bold w-1/4">FECHA NACIMIENTO</td>
-                <td className="border border-black p-1">
-                  {matricula.estudiante_fecha_nacimiento || "—"}
-                </td>
-              </tr>
-              <tr>
-                <td className="border border-black p-1 font-bold">DOMICILIO</td>
-                <td className="border border-black p-1" colSpan={3}>
-                  {matricula.estudiante_direccion || "—"}
-                </td>
-              </tr>
-              <tr>
-                <td className="border border-black p-1 font-bold">COMUNA</td>
-                <td className="border border-black p-1" colSpan={3}>
-                  {matricula.estudiante_comuna || "—"}
-                </td>
-              </tr>
-              <tr>
-                <td className="border border-black p-1 font-bold">FONO CONTACTO</td>
-                <td className="border border-black p-1 font-mono">
-                  {ficha.estudiante_telefono || matricula.apoderado_titular_telefono || "—"}
-                </td>
-                <td className="border border-black p-1 font-bold">NACIONALIDAD</td>
-                <td className="border border-black p-1">
-                  {matricula.estudiante_nacionalidad || "Chilena"}
-                </td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
-
-        {/* 2. ANTECEDENTES DE SALUD DEL ESTUDIANTE */}
-        <div className="mb-2.5">
-          <div className="bg-neutral-200 font-bold px-2 py-0.5 text-[8.5pt] border border-black uppercase">
-            ANTECEDENTES DE SALUD DEL ESTUDIANTE
-          </div>
-          <table className="w-full border-collapse border border-black text-[8pt]">
-            <tbody>
-              <tr>
-                <td className="border border-black p-1 font-bold w-1/6">EDAD</td>
-                <td className="border border-black p-1 w-1/6">
-                  {ficha.estudiante_edad || "—"}
-                </td>
-                <td className="border border-black p-1 font-bold w-1/6">ALERGIAS</td>
-                <td className="border border-black p-1 w-1/12 text-center font-bold">
-                  {ficha.tiene_alergias ? "SÍ" : "NO"}
-                </td>
-                <td className="border border-black p-1 font-bold w-1/12">¿CUÁL?</td>
-                <td className="border border-black p-1">
-                  {ficha.tiene_alergias ? ficha.detalle_alergias || "—" : "—"}
-                </td>
-              </tr>
-              <tr>
-                <td className="border border-black p-1 font-bold" colSpan={3}>
-                  TOMA ALGÚN MEDICAMENTO
-                </td>
-                <td className="border border-black p-1 text-center font-bold">
-                  {ficha.toma_medicamento ? "SÍ" : "NO"}
-                </td>
-                <td className="border border-black p-1 font-bold">¿CUÁL?</td>
-                <td className="border border-black p-1">
-                  {ficha.toma_medicamento
-                    ? ficha.detalle_medicamento || matricula.medicamentos || "—"
-                    : "—"}
-                </td>
-              </tr>
-              <tr>
-                <td className="border border-black p-1 font-bold" colSpan={3}>
-                  ENFERMEDAD CRÓNICA
-                </td>
-                <td className="border border-black p-1 text-center font-bold">
-                  {ficha.tiene_enfermedad_cronica ? "SÍ" : "NO"}
-                </td>
-                <td className="border border-black p-1 font-bold">¿CUÁL?</td>
-                <td className="border border-black p-1">
-                  {ficha.tiene_enfermedad_cronica ? ficha.detalle_enfermedad_cronica || "—" : "—"}
-                </td>
-              </tr>
-              <tr>
-                <td className="border border-black p-1 font-bold" colSpan={3}>
-                  DIAGNÓSTICO MÉDICO
-                </td>
-                <td className="border border-black p-1 text-center font-bold">
-                  {ficha.tiene_diagnostico_medico ? "SÍ" : "NO"}
-                </td>
-                <td className="border border-black p-1 font-bold">¿CUÁL?</td>
-                <td className="border border-black p-1">
-                  {ficha.tiene_diagnostico_medico ? ficha.detalle_diagnostico_medico || "—" : "—"}
-                </td>
-              </tr>
-              <tr>
-                <td className="border border-black p-1 font-bold" colSpan={3}>
-                  IMPEDIMENTO PARA REALIZAR EDUCACIÓN FÍSICA
-                </td>
-                <td className="border border-black p-1 text-center font-bold">
-                  {ficha.impedimento_ed_fisica ? "SÍ" : "NO"}
-                </td>
-                <td className="border border-black p-1 font-bold">MOTIVO</td>
-                <td className="border border-black p-1">
-                  {ficha.impedimento_ed_fisica ? ficha.motivo_impedimento_ed_fisica || "—" : "—"}
-                </td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
-
-        {/* 3. ANTECEDENTES ACADÉMICOS DEL ESTUDIANTE */}
-        <div className="mb-2.5">
-          <div className="bg-neutral-200 font-bold px-2 py-0.5 text-[8.5pt] border border-black uppercase">
-            ANTECEDENTES ACADÉMICOS DEL ESTUDIANTE
-          </div>
-          <table className="w-full border-collapse border border-black text-[8pt]">
-            <tbody>
-              <tr>
-                <td className="border border-black p-1 font-bold w-1/3">
-                  ESTABLECIMIENTO DE PROCEDENCIA
-                </td>
-                <td className="border border-black p-1" colSpan={2}>
-                  {matricula.colegio_procedencia || "Continuidad en el establecimiento"}
-                </td>
-                <td className="border border-black p-1 font-bold">CURSO</td>
-                <td className="border border-black p-1 font-bold">
-                  {matricula.cursos_asignado?.nombre ||
-                    matricula.cursos_postula?.nombre ||
-                    ficha.curso_postula_nombre ||
-                    "—"}
-                </td>
-              </tr>
-              <tr>
-                <td className="border border-black p-1 font-bold">AÑO DE INGRESO</td>
-                <td className="border border-black p-1 font-mono">
-                  {ficha.anio_ingreso || "—"}
-                </td>
-                <td className="border border-black p-1 font-bold" colSpan={2}>
-                  ESTUDIANTE NUEVO/A
-                </td>
-                <td className="border border-black p-1 font-bold text-center">
-                  {ficha.es_estudiante_nuevo ? "SÍ" : "NO"}
-                </td>
-              </tr>
-              <tr>
-                <td className="border border-black p-1 font-bold">¿HAS REPETIDO DE CURSO?</td>
-                <td className="border border-black p-1 font-bold text-center">
-                  {matricula.repite_grado ? "SÍ" : "NO"}
-                </td>
-                <td className="border border-black p-1 font-bold">¿CUÁL?</td>
-                <td className="border border-black p-1" colSpan={2}>
-                  {matricula.repite_grado ? ficha.curso_repetido || "—" : "—"}
-                </td>
-              </tr>
-              <tr>
-                <td className="border border-black p-1 font-bold">¿REQUIERE APOYO PIE?</td>
-                <td className="border border-black p-1 font-bold text-center">
-                  {matricula.es_pie ? "SÍ" : "NO"}
-                </td>
-                <td className="border border-black p-1 font-bold">DIAGNÓSTICO</td>
-                <td className="border border-black p-1" colSpan={2}>
-                  {matricula.es_pie ? matricula.diagnostico_pie || "—" : "—"}
-                </td>
-              </tr>
-              <tr>
-                <td className="border border-black p-1 font-bold">ENTREGA CARPETA PIE</td>
-                <td className="border border-black p-1 font-bold text-center">
-                  {ficha.entrega_carpeta_pie ? "SÍ" : "NO"}
-                </td>
-                <td className="border border-black p-1 font-bold">
-                  TIENE CREDENCIAL DE DISCAPACIDAD
-                </td>
-                <td className="border border-black p-1" colSpan={2}>
-                  <span className="mr-2">
-                    {ficha.credencial_discapacidad === "si" ? "☑" : "☐"} SÍ
-                  </span>
-                  <span className="mr-2">
-                    {ficha.credencial_discapacidad === "no" ? "☑" : "☐"} NO
-                  </span>
-                  <span>
-                    {ficha.credencial_discapacidad === "en_tramite" ? "☑" : "☐"} EN TRÁMITE
-                  </span>
-                </td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
-
-        {/* 4. ANTECEDENTES SOCIOECONÓMICOS DEL ESTUDIANTE */}
-        <div className="mb-2.5">
-          <div className="bg-neutral-200 font-bold px-2 py-0.5 text-[8.5pt] border border-black uppercase">
-            ANTECEDENTES SOCIOECONÓMICOS DEL ESTUDIANTE
-          </div>
-          <table className="w-full border-collapse border border-black text-[8pt]">
-            <tbody>
-              <tr>
-                <td className="border border-black p-1 font-bold w-1/2">
-                  REQUIERE MOVILIZACIÓN RURAL POR SUBVENCIÓN DEL ESTADO
-                </td>
-                <td className="border border-black p-1 text-center font-bold w-12">
-                  {ficha.requiere_movilizacion_rural ? "SÍ" : "NO"}
-                </td>
-                <td className="border border-black p-1 font-bold w-16">SECTOR</td>
-                <td className="border border-black p-1">
-                  {ficha.requiere_movilizacion_rural
-                    ? ficha.sector_movilizacion_rural || "—"
-                    : "—"}
-                </td>
-              </tr>
-              <tr>
-                <td className="border border-black p-1 font-bold">
-                  SE RECONOCE CON ASCENDENCIA INDÍGENA
-                </td>
-                <td className="border border-black p-1 text-center font-bold">
-                  {ficha.ascendencia_indigena ? "SÍ" : "NO"}
-                </td>
-                <td className="border border-black p-1 font-bold">¿CUÁL?</td>
-                <td className="border border-black p-1">
-                  {ficha.ascendencia_indigena ? ficha.pueblo_indigena || "—" : "—"}
-                </td>
-              </tr>
-              <tr>
-                <td className="border border-black p-1 font-bold">
-                  TIENE CERTIFICADO DE CALIDAD INDÍGENA
-                </td>
-                <td className="border border-black p-1" colSpan={3}>
-                  {etiquetaEstadoTramite(ficha.certificado_calidad_indigena)}
-                </td>
-              </tr>
-              <tr>
-                <td className="border border-black p-1 font-bold">
-                  EXISTE UN PROCESO JUDICIAL VIGENTE VINCULADO DIRECTAMENTE AL ESTUDIANTE
-                </td>
-                <td className="border border-black p-1" colSpan={3}>
-                  <strong>{ficha.proceso_judicial_vigente ? "SÍ" : "NO"}</strong>
-                  {ficha.proceso_judicial_vigente && ficha.detalle_proceso_judicial
-                    ? ` — ${ficha.detalle_proceso_judicial}`
-                    : ""}
-                </td>
-              </tr>
-              <tr>
-                <td className="border border-black p-1 font-bold">
-                  AL TÉRMINO DE JORNADA ESCOLAR, EL ESTUDIANTE SE RETIRARÁ DEL ESTABLECIMIENTO
-                </td>
-                <td className="border border-black p-1" colSpan={3}>
-                  {ficha.modalidad_retiro_jornada || "—"}
-                </td>
-              </tr>
-              <tr>
-                <td className="border border-black p-1 font-bold">
-                  CON QUIÉN VIVE EL ESTUDIANTE EN CASA
-                </td>
-                <td className="border border-black p-1" colSpan={3}>
-                  {OPCIONES_VIVE_CON.map((op) => (
-                    <span key={op} className="mr-2.5">
-                      {ficha.vive_con_opciones.includes(op) ? "☑" : "☐"} {op}
-                    </span>
-                  ))}
-                  {ficha.vive_con_opciones.includes("OTRO") && ficha.vive_con_otro
-                    ? ` (${ficha.vive_con_otro})`
-                    : ""}
-                </td>
-              </tr>
-              <tr>
-                <td className="border border-black p-1 font-bold">
-                  QUÉ MODALIDAD DE ALMUERZO TENDRÁ EL ESTUDIANTE
-                </td>
-                <td className="border border-black p-1" colSpan={3}>
-                  {ficha.modalidad_almuerzo || "—"}
-                </td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
-
-        {/* 5. PERSONAS AUTORIZADAS PARA RETIRAR AL ESTUDIANTE */}
-        <div className="mb-2.5">
-          <div className="bg-neutral-200 font-bold px-2 py-0.5 text-[8.5pt] border border-black uppercase">
-            PERSONAS AUTORIZADAS PARA RETIRAR AL ESTUDIANTE
-          </div>
-          <table className="w-full border-collapse border border-black text-[8pt]">
-            <thead>
-              <tr className="bg-neutral-100">
-                <th className="border border-black p-1 text-left w-2/3">NOMBRE COMPLETO</th>
-                <th className="border border-black p-1 text-left w-1/3">NÚMERO DE TELÉFONO</th>
-              </tr>
-            </thead>
-            <tbody>
-              {personasAutorizadasPrint.map((p, idx) => (
-                <tr key={idx}>
-                  <td className="border border-black p-1 h-5">{p.nombre || ""}</td>
-                  <td className="border border-black p-1 font-mono">{p.telefono || ""}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-
-        {/* 6. ANTECEDENTES PADRES / APODERADOS / TUTOR LEGAL */}
-        <div className="mb-2.5">
-          <div className="bg-neutral-200 font-bold px-2 py-0.5 text-[8.5pt] border border-black uppercase">
-            ANTECEDENTES PADRES / APODERADOS / TUTOR LEGAL
-          </div>
-          <table className="w-full border-collapse border border-black text-[8pt]">
-            <thead>
-              <tr className="bg-neutral-100">
-                <th className="border border-black p-1 text-left w-1/6">CAMPO</th>
-                <th className="border border-black p-1 text-left w-5/12">DATOS DE LA MADRE</th>
-                <th className="border border-black p-1 text-left w-5/12">DATOS DEL PADRE</th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr>
-                <td className="border border-black p-1 font-bold">NOMBRE COMPLETO</td>
-                <td className="border border-black p-1">{ficha.madre.nombre_completo || "—"}</td>
-                <td className="border border-black p-1">{ficha.padre.nombre_completo || "—"}</td>
-              </tr>
-              <tr>
-                <td className="border border-black p-1 font-bold">RUT</td>
-                <td className="border border-black p-1 font-mono">{ficha.madre.rut || "—"}</td>
-                <td className="border border-black p-1 font-mono">{ficha.padre.rut || "—"}</td>
-              </tr>
-              <tr>
-                <td className="border border-black p-1 font-bold">FECHA NACIMIENTO</td>
-                <td className="border border-black p-1">{ficha.madre.fecha_nacimiento || "—"}</td>
-                <td className="border border-black p-1">{ficha.padre.fecha_nacimiento || "—"}</td>
-              </tr>
-              <tr>
-                <td className="border border-black p-1 font-bold">PROFESIÓN U OFICIO</td>
-                <td className="border border-black p-1">{ficha.madre.profesion_oficio || "—"}</td>
-                <td className="border border-black p-1">{ficha.padre.profesion_oficio || "—"}</td>
-              </tr>
-              <tr>
-                <td className="border border-black p-1 font-bold">NIVEL EDUCACIONAL</td>
-                <td className="border border-black p-1">{ficha.madre.nivel_educacional || "—"}</td>
-                <td className="border border-black p-1">{ficha.padre.nivel_educacional || "—"}</td>
-              </tr>
-              <tr>
-                <td className="border border-black p-1 font-bold">DIRECCIÓN</td>
-                <td className="border border-black p-1">{ficha.madre.direccion || "—"}</td>
-                <td className="border border-black p-1">{ficha.padre.direccion || "—"}</td>
-              </tr>
-              <tr>
-                <td className="border border-black p-1 font-bold">TELÉFONO</td>
-                <td className="border border-black p-1 font-mono">{ficha.madre.telefono || "—"}</td>
-                <td className="border border-black p-1 font-mono">{ficha.padre.telefono || "—"}</td>
-              </tr>
-              <tr>
-                <td className="border border-black p-1 font-bold">CORREO</td>
-                <td className="border border-black p-1">{ficha.madre.correo || "—"}</td>
-                <td className="border border-black p-1">{ficha.padre.correo || "—"}</td>
-              </tr>
-              <tr>
-                <td className="border border-black p-1 font-bold">APODERADO TITULAR</td>
-                <td className="border border-black p-1" colSpan={2}>
-                  <strong>
-                    {matricula.apoderado_titular_nombres} {matricula.apoderado_titular_apellidos}
-                  </strong>{" "}
-                  ({matricula.apoderado_titular_parentesco}) · RUN:{" "}
-                  <span className="font-mono">{matricula.apoderado_titular_rut}</span> · Fono:{" "}
-                  <span className="font-mono">{matricula.apoderado_titular_telefono}</span>
-                  {matricula.apoderado_titular_email
-                    ? ` · Email: ${matricula.apoderado_titular_email}`
-                    : ""}
-                </td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
-
-        {/* 7. AUTORIZACIONES Y DECLARACIÓN */}
-        <div className="mb-3">
-          <div className="bg-neutral-200 font-bold px-2 py-0.5 text-[8.5pt] border border-black uppercase">
-            AUTORIZACIONES
-          </div>
-          <table className="w-full border-collapse border border-black text-[8pt]">
-            <tbody>
-              <tr>
-                <td className="border border-black p-1">
-                  ACEPTO Y AUTORIZO QUE SE TOMEN FOTOGRAFÍAS Y VIDEOS CON FINES PEDAGÓGICOS,
-                  ARTÍSTICOS Y/O CULTURALES
-                </td>
-                <td className="border border-black p-1 text-center font-bold w-14">
-                  {ficha.autoriza_fotos_videos ? "☑ SÍ" : "☐ NO"}
-                </td>
-              </tr>
-              <tr>
-                <td className="border border-black p-1">
-                  AUTORIZO QUE MI PUPILO PARTICIPE EN SALIDAS PEDAGÓGICAS DENTRO DE LA COMUNA, CON
-                  FINES PEDAGÓGICOS
-                </td>
-                <td className="border border-black p-1 text-center font-bold">
-                  {ficha.autoriza_salidas_pedagogicas ? "☑ SÍ" : "☐ NO"}
-                </td>
-              </tr>
-              <tr>
-                <td className="border border-black p-1">
-                  AUTORIZO QUE MI PUPILO PARTICIPE DE LOS PROCESOS DE VACUNACIÓN OBLIGATORIOS POR EL
-                  CESFAM COMUNAL
-                </td>
-                <td className="border border-black p-1 text-center font-bold">
-                  {ficha.autoriza_vacunacion_cesfam ? "☑ SÍ" : "☐ NO"}
-                </td>
-              </tr>
-              <tr>
-                <td className="border border-black p-1">
-                  AUTORIZO QUE UN ESPECIALISTA (FONOAUDIÓLOGO, PSICÓLOGO, ED. DIFERENCIAL) APLIQUE
-                  ALGUNA EVALUACIÓN NECESARIA
-                </td>
-                <td className="border border-black p-1 text-center font-bold">
-                  {ficha.autoriza_evaluacion_especialista ? "☑ SÍ" : "☐ NO"}
-                </td>
-              </tr>
-              <tr>
-                <td className="border border-black p-1.5 text-[7.5pt] text-justify" colSpan={2}>
-                  <strong>
-                    {ficha.declara_adhesion_pei_rice_sae ? "☑ " : "☐ "}
-                    DECLARO RECIBIR, CONOCER Y ADHERIRME AL PROYECTO EDUCATIVO INSTITUCIONAL (PEI),
-                    REGLAMENTO INTERNO DE CONVIVENCIA ESCOLAR (RICE), Y EL PROCESO DE POSTULACIÓN
-                    COMO ESTUDIANTE NUEVO AL ESTABLECIMIENTO EDUCACIONAL, COMO ES EL CASO DEL
-                    SISTEMA DE ADMISIÓN ESCOLAR (SAE).
-                  </strong>
-                </td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
-
-        {/* Cuadro de Firmas (NOMBRE APODERADO / FIRMA APODERADO), como el pie de la planilla:
-            dos recuadros, el derecho en blanco para la firma manuscrita. */}
-        <div className="grid grid-cols-2 border border-black text-[8.5pt] break-inside-avoid mt-3">
-          <div className="border-r border-black p-2 flex flex-col justify-between min-h-[30mm]">
-            <div className="pt-2">
-              <p className="font-bold uppercase">
-                {ficha.nombre_apoderado_firma ||
-                  `${matricula.apoderado_titular_nombres} ${matricula.apoderado_titular_apellidos}`}
-              </p>
-              {matricula.apoderado_titular_rut && (
-                <p className="font-mono text-[7.5pt]">RUN: {matricula.apoderado_titular_rut}</p>
-              )}
-            </div>
-            <p className="text-[7.5pt] font-bold uppercase">NOMBRE APODERADO</p>
-          </div>
-          <div className="p-2 flex flex-col justify-end min-h-[30mm]">
-            <div className="border-t border-black mx-3 mb-1" />
-            <p className="text-[7.5pt] font-bold uppercase">FIRMA APODERADO</p>
-          </div>
-        </div>
-
-        <div className="text-center text-[7pt] text-neutral-500 mt-4 pt-1.5 border-t border-neutral-300">
-          Documento generado por HorarioES — Fecha de emisión:{" "}
-          {new Date().toLocaleDateString("es-CL")} {new Date().toLocaleTimeString("es-CL")}
-        </div>
-      </div>
     </div>
   );
 }

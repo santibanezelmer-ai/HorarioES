@@ -1,5 +1,6 @@
 // Vista previa, impresión y descarga en PDF de la ficha de matrícula (con datos o en blanco).
 // Un solo documento PDF sirve para las tres acciones, así lo impreso es igual a lo descargado.
+// Es el único generador de la ficha: «Imprimir Ficha Oficial» y «Ficha: imprimir / PDF» lo usan.
 import { useEffect, useRef, useState } from "react";
 import { Download, FileText, Printer, X } from "lucide-react";
 import { toast } from "sonner";
@@ -21,11 +22,14 @@ interface Generado {
 export function FichaMatriculaVista({
   matricula,
   anio,
+  imprimirAlAbrir = false,
   onClose,
 }: {
   /** null = ficha en blanco para completar a mano */
   matricula: Matricula | null;
   anio: number | null;
+  /** Lanza la impresión del PDF apenas se carga la vista previa. */
+  imprimirAlAbrir?: boolean;
   onClose: () => void;
 }) {
   const colegio = useColegioActual();
@@ -33,6 +37,7 @@ export function FichaMatriculaVista({
   const [generado, setGenerado] = useState<Generado | null>(null);
   const [error, setError] = useState<string | null>(null);
   const iframe = useRef<HTMLIFrameElement>(null);
+  const impresionLanzada = useRef(false);
 
   const listo = !colegio.isLoading && !cfg.isLoading;
 
@@ -151,6 +156,12 @@ export function FichaMatriculaVista({
               ref={iframe}
               src={generado.url}
               title="Vista previa de la ficha"
+              onLoad={() => {
+                if (!imprimirAlAbrir || impresionLanzada.current) return;
+                impresionLanzada.current = true;
+                // El visor de PDF del navegador termina de montar el documento tras el onLoad.
+                window.setTimeout(imprimir, 400);
+              }}
               className="w-full h-full bg-white"
             />
           ) : (
