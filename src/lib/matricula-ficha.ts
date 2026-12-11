@@ -347,6 +347,14 @@ export function construirFichaMatricula(e: EntradaFicha): FichaMatriculaModelo {
     G86: padre.telefono,
     C88: madre.correo,
     G88: padre.correo,
+    // Apoderado que firma (como «NOMBRE APODERADO» de la ficha del establecimiento) y su RUN.
+    B104: [
+      extraerFichaExtendida(m).ficha.nombre_apoderado_firma.trim() ||
+        unir(m.apoderado_titular_nombres, m.apoderado_titular_apellidos),
+      m.apoderado_titular_rut ? `RUN ${run(m.apoderado_titular_rut)}` : "",
+    ]
+      .filter(Boolean)
+      .join(" · "),
   };
   const filasAut: [CeldaDato, CeldaDato][] = [
     ["B64", "F64"],

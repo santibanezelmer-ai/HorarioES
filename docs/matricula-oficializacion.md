@@ -550,11 +550,14 @@ salidas impresas, sin eliminar ninguna hasta que el establecimiento confirme cu�
 - **«Imprimir Ficha Oficial»** (establecimiento): bloque `#ficha-matricula-print` de la página de
   detalle, impreso con `printFit`. Se conserva tal cual; solo se añadió en `styles.css` la regla de
   impresión que lo hace visible (la regla global `body * { visibility: hidden }` lo dejaba en blanco
-  también en `main`).
+  también en `main`) y lo imprime en A4 vertical con fondo blanco (página con nombre `hoja-vertical`,
+  solo cuando `printFit` pide orientación vertical).
 - **«Exportar PDF»** (formulario presencial, editor y portal; establecimiento):
   `ficha-matricula-pdf.ts`, sin cambios.
 - **«Ficha: imprimir / PDF»** (rama): planilla fiel a la hoja Excel (Carta, 2 páginas,
-  `FichaMatriculaPdf`), que lee `datos_ficha` mediante el adaptador `antecedentesPlanilla`.
+  `FichaMatriculaPdf`), que lee `datos_ficha` mediante el adaptador `antecedentesPlanilla`. Sobre
+  «NOMBRE APODERADO» imprime el nombre y RUN del apoderado titular (celda `B104`, que la hoja Excel
+  deja para escribir a mano).
 
 ### 10.3 Decisiones de la unificación
 

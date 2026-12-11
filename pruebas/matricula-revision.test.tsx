@@ -441,6 +441,11 @@ caso(
   "ficha: celdas conocidas por la plantilla",
   Object.keys(ficha.datos).every((k) => k in CELDAS_DATOS),
 );
+caso(
+  "ficha: identifica al apoderado titular (nombre y RUN sobre «NOMBRE APODERADO»)",
+  /Ana/.test(ficha.datos.B104 ?? "") && (ficha.datos.B104 ?? "").includes("RUN 12.345.678-5"),
+  String(ficha.datos.B104),
+);
 const pend = construirFichaMatricula({
   matricula: mat({}),
   colegio,
