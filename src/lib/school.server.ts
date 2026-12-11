@@ -258,6 +258,35 @@ export async function updateColegioForAccessToken(accessToken: string, input: Co
   return { ok: true };
 }
 
+/** Logo subido desde el computador o el celular: PNG ya reducido en el navegador. */
+const LOGO_BUCKET = "intranet"; // bucket público existente (también lo usa la Intranet)
+const LOGO_BYTES_MAX = 2 * 1024 * 1024;
+const FIRMA_PNG = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
+
+export async function subirLogoColegioForAccessToken(accessToken: string, pngBase64: string) {
+  const { colegioId, userId } = await getSchoolContext(accessToken);
+  await ensureRole(userId, colegioId, ["admin"]);
+  const binario = atob(pngBase64);
+  const bytes = Uint8Array.from(binario, (c) => c.charCodeAt(0));
+  if (!bytes.length || bytes.length > LOGO_BYTES_MAX) {
+    throw new Error("El logo debe pesar como máximo 2 MB.");
+  }
+  if (!FIRMA_PNG.every((b, i) => bytes[i] === b)) {
+    throw new Error("El archivo del logo no es una imagen válida.");
+  }
+  // Nombre nuevo en cada subida: evita que navegadores o el CDN muestren el logo anterior.
+  const ruta = `${colegioId}/logo/logo-${Date.now()}.png`;
+  const { error } = await supabaseAdmin.storage
+    .from(LOGO_BUCKET)
+    .upload(ruta, bytes, { contentType: "image/png", upsert: false, cacheControl: "31536000" });
+  if (error) throw new Error(`No se pudo guardar el logo: ${error.message}`);
+  const url = supabaseAdmin.storage.from(LOGO_BUCKET).getPublicUrl(ruta).data.publicUrl;
+  await runQuery("Actualizar logo del colegio", () =>
+    supabaseAdmin.from("colegios").update({ logo_url: url }).eq("id", colegioId)
+  );
+  return { logo_url: url };
+}
+
 export async function importSchoolDataForAccessToken(accessToken: string, payload: ImportPayload, replace: boolean) {
   const { colegioId, userId } = await getSchoolContext(accessToken);
   await ensureRole(userId, colegioId, ["admin", "editor"]);

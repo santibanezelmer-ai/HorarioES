@@ -1,12 +1,13 @@
 import { handleDbError } from "@/lib/db-errors";
 import { createFileRoute } from "@tanstack/react-router";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
-import { Save } from "lucide-react";
+import { ImagePlus, Save, Trash2 as QuitarIcono } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/lib/auth-context";
-import { getColegioData, updateColegio } from "@/lib/school.functions";
+import { getColegioData, subirLogoColegio, updateColegio } from "@/lib/school.functions";
+import { LOGO_TIPOS_ACEPTADOS, logoComoPngBase64 } from "@/lib/logo-subida";
 import { PageHeader } from "@/components/PageHeader";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -52,9 +53,29 @@ function AjustesPage() {
     },
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ["colegio", colegioId] });
+      qc.invalidateQueries({ queryKey: ["colegio-actual"] });
       toast.success("Colegio actualizado");
     },
     onError: (e: unknown) => toast.error(handleDbError(e)),
+  });
+
+  const archivoLogo = useRef<HTMLInputElement>(null);
+  const subirLogo = useMutation({
+    mutationFn: async (archivo: File) => {
+      if (!accessToken) throw new Error("Sesión no disponible");
+      const pngBase64 = await logoComoPngBase64(archivo);
+      return subirLogoColegio({ data: { accessToken, pngBase64 } });
+    },
+    onSuccess: (r) => {
+      setLogoUrl(r.logo_url);
+      qc.invalidateQueries({ queryKey: ["colegio", colegioId] });
+      qc.invalidateQueries({ queryKey: ["colegio-actual"] });
+      toast.success("Logo actualizado");
+    },
+    onError: (e: unknown) => toast.error(e instanceof Error ? e.message : handleDbError(e)),
+    onSettled: () => {
+      if (archivoLogo.current) archivoLogo.current.value = "";
+    },
   });
 
   const saveProfile = useMutation({
@@ -85,11 +106,61 @@ function AjustesPage() {
               <Input id="cnombre" value={nombre} onChange={(e) => setNombre(e.target.value)} />
             </div>
             <div className="space-y-2">
-              <Label htmlFor="clogo">URL del logo (opcional)</Label>
-              <Input id="clogo" value={logoUrl} onChange={(e) => setLogoUrl(e.target.value)} placeholder="https://…" />
-              {logoUrl && (
-                <img src={logoUrl} alt="logo" className="h-16 mt-2 rounded border border-border object-contain bg-white p-1" />
-              )}
+              <Label>Logo del colegio</Label>
+              <p className="text-xs text-muted-foreground">
+                Se usa en el menú, los horarios, los informes y la ficha de matrícula. Súbelo desde
+                tu computador o celular (PNG, JPG, WEBP o SVG); se guarda al instante.
+              </p>
+              <div className="flex flex-wrap items-center gap-3">
+                <div className="h-20 w-20 shrink-0 rounded border border-border bg-white p-1 flex items-center justify-center">
+                  {logoUrl ? (
+                    <img src={logoUrl} alt="Logo del colegio" className="max-h-full max-w-full object-contain" />
+                  ) : (
+                    <span className="text-[10px] text-neutral-400 text-center">Sin logo</span>
+                  )}
+                </div>
+                <input
+                  ref={archivoLogo}
+                  type="file"
+                  accept={LOGO_TIPOS_ACEPTADOS}
+                  className="hidden"
+                  onChange={(e) => {
+                    const f = e.target.files?.[0];
+                    if (f) subirLogo.mutate(f);
+                  }}
+                />
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => archivoLogo.current?.click()}
+                  disabled={subirLogo.isPending || !accessToken}
+                >
+                  <ImagePlus className="w-4 h-4 mr-2" />
+                  {subirLogo.isPending ? "Subiendo…" : logoUrl ? "Cambiar logo" : "Subir logo"}
+                </Button>
+                {logoUrl && (
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    onClick={() => setLogoUrl("")}
+                    disabled={subirLogo.isPending}
+                    title="Quita el logo al guardar el colegio"
+                  >
+                    <QuitarIcono className="w-4 h-4 mr-2" /> Quitar
+                  </Button>
+                )}
+              </div>
+              <details className="text-xs text-muted-foreground">
+                <summary className="cursor-pointer">O usar un enlace (URL) a la imagen</summary>
+                <Input
+                  id="clogo"
+                  className="mt-2"
+                  value={logoUrl}
+                  onChange={(e) => setLogoUrl(e.target.value)}
+                  placeholder="https://…"
+                />
+                <p className="mt-1">El enlace se guarda con «Guardar colegio».</p>
+              </details>
             </div>
             <Button onClick={() => saveColegio.mutate()} disabled={saveColegio.isPending || !nombre.trim()}>
               <Save className="w-4 h-4 mr-2" />

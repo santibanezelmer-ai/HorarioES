@@ -6,6 +6,7 @@ import {
   getCursosForAccessToken,
   importSchoolDataForAccessToken,
   saveCursoForAccessToken,
+  subirLogoColegioForAccessToken,
   updateColegioForAccessToken,
 } from "./school.server";
 
@@ -61,3 +62,11 @@ export const importSchoolData = createServerFn({ method: "POST" })
     replace: z.boolean(),
   }).parse(data))
   .handler(async ({ data }) => importSchoolDataForAccessToken(data.accessToken, data.payload, data.replace));
+
+export const subirLogoColegio = createServerFn({ method: "POST" })
+  .inputValidator((data) => z.object({
+    accessToken: z.string().min(1),
+    // PNG en base64 (máx. 2 MB de imagen ≈ 2,8 MB de texto)
+    pngBase64: z.string().min(1).max(3_000_000).regex(/^[A-Za-z0-9+/]+=*$/),
+  }).parse(data))
+  .handler(async ({ data }) => subirLogoColegioForAccessToken(data.accessToken, data.pngBase64));
