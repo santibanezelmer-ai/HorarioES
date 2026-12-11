@@ -24,9 +24,12 @@ function reset() {
       { user_id: "u-docente-otro", colegio_id: "c-otro", role: "admin" },
     ],
     profiles: [] as Fila[],
-    docentes: [{ id: "d1", colegio_id: "c-porvenir", user_id: null, invited_email: "ana@ejemplo.cl", ficha: {} }],
+    docentes: [
+      { id: "d1", colegio_id: "c-porvenir", nombre: "Ana Soto", user_id: null, invited_email: null, ficha: { rut: "12.345.678-5", email: "" } },
+      { id: "d2", colegio_id: "c-porvenir", nombre: "Pedro Pérez", user_id: null, invited_email: null, ficha: {} },
+    ],
     invitaciones_enlace: [] as Fila[],
-    invitaciones_enlace_usos: [] as Fila[],
+    solicitudes_docente: [] as Fila[],
   });
   usuario("u-admin", "admin@ejemplo.cl", true);
   usuario("u-docente-otro", "otro@ejemplo.cl", true);
@@ -49,6 +52,12 @@ function consulta(tabla: string) {
     if (op === "insert") {
       const r = { id: `id-${++seq}`, created_at: new Date().toISOString(), usos: 0, ultimo_uso_at: null, revoked_at: null, ...datos };
       if (tabla === "invitaciones_enlace" && db[tabla].some((x) => x.token === r.token)) return { data: null, error: { message: "dup" } };
+      if (tabla === "solicitudes_docente") {
+        r.estado ??= "pendiente";
+        if (db[tabla].some((x) => x.estado === "pendiente" && x.colegio_id === r.colegio_id && x.user_id === r.user_id)) {
+          return { data: null, error: { message: "duplicate key value violates unique constraint" } };
+        }
+      }
       db[tabla].push(r);
       return { data: [r], error: null };
     }
@@ -106,9 +115,9 @@ const admin = {
   auth: {
     admin: {
       getUserById: async (id: string) => ({ data: { user: usuarios[id] ?? null }, error: usuarios[id] ? null : { message: "no" } }),
-      createUser: async (a: { email: string; email_confirm: boolean }) => {
+      createUser: async (a: { email: string; email_confirm: boolean; user_metadata?: any }) => {
         const id = `u-${++seq}`;
-        usuarios[id] = { id, email: a.email, email_confirmed_at: a.email_confirm ? "now" : null };
+        usuarios[id] = { id, email: a.email, email_confirmed_at: a.email_confirm ? "now" : null, user_metadata: a.user_metadata } as any;
         tokens[`tok-${id}`] = id;
         return { data: { user: usuarios[id] }, error: null };
       },
@@ -202,69 +211,151 @@ describe("página del enlace", () => {
     expect((await srv.verEnlaceDocentesImpl(e.token)).estado).toBe("invalido");
   });
 
-  it("registro: crea la cuenta sin confirmar, envía activación y no otorga rol todavía", async () => {
+  it("registro con nombre, RUN, correo y contraseña: cuenta sin confirmar y sin rol", async () => {
     const e = await crear();
-    const r = await srv.registrarDocenteConEnlaceImpl({ token: e.token, nombre: "Ana Soto", email: "Ana@Ejemplo.cl", password: "clave-segura", origen: ORIGEN });
+    await expect(
+      srv.registrarDocenteConEnlaceImpl({ token: e.token, nombre: "Ana Soto", run: "12.345.678-9", email: "ana@ejemplo.cl", password: "clave-segura", origen: ORIGEN }),
+    ).rejects.toThrow(/RUN/);
+    const r = await srv.registrarDocenteConEnlaceImpl({ token: e.token, nombre: "Ana Soto", run: "123456785", email: "Ana@Ejemplo.cl", password: "clave-segura", origen: ORIGEN });
     expect(r.estado).toBe("activacion_enviada");
-    const nuevo = Object.values(usuarios).find((u) => u.email === "ana@ejemplo.cl")!;
+    const nuevo = Object.values(usuarios).find((u) => u.email === "ana@ejemplo.cl")! as any;
     expect(nuevo.email_confirmed_at).toBeNull();
+    expect(nuevo.user_metadata).toEqual({ full_name: "Ana Soto", run: "12.345.678-5" });
     expect(correos[0]).toEqual({ email: "ana@ejemplo.cl", redirect: `${ORIGEN}/unirse/${e.token}` });
     expect(rolesDe(nuevo.id)).toHaveLength(0);
-    // Sin confirmar el correo no puede aceptar
-    await expect(srv.aceptarEnlaceDocentesImpl(e.token, `tok-${nuevo.id}`)).rejects.toThrow(/confirma tu correo/);
-    expect(rolesDe(nuevo.id)).toHaveLength(0);
+    // Sin verificar el correo no puede solicitar
+    await expect(
+      srv.solicitarIncorporacionImpl({ token: e.token, accessToken: `tok-${nuevo.id}`, nombre: "Ana Soto", run: "12.345.678-5" }),
+    ).rejects.toThrow(/confirma tu correo/);
+    expect(db.solicitudes_docente).toHaveLength(0);
+    const yo = await srv.miSolicitudDocenteImpl(e.token, `tok-${nuevo.id}`);
+    expect(yo).toMatchObject({ verificado: false, miembro: false, solicitud: null, sugerido: { nombre: "Ana Soto", run: "12.345.678-5" } });
   });
   it("registro con un correo que ya tiene cuenta: no duplica el usuario", async () => {
     const e = await crear();
     const antes = Object.keys(usuarios).length;
-    const r = await srv.registrarDocenteConEnlaceImpl({ token: e.token, nombre: "X", email: "otro@ejemplo.cl", password: "clave-segura", origen: ORIGEN });
+    const r = await srv.registrarDocenteConEnlaceImpl({ token: e.token, nombre: "X", run: "12.345.678-5", email: "otro@ejemplo.cl", password: "clave-segura", origen: ORIGEN });
     expect(r.estado).toBe("cuenta_existente");
     expect(Object.keys(usuarios)).toHaveLength(antes);
   });
+});
 
-  it("aceptar: rol docente en el colegio del enlace, perfil en ese colegio y ficha vinculada", async () => {
+describe("solicitudes y aprobación", () => {
+  beforeEach(reset);
+  const solicitar = (token: string, uid: string, run = "12.345.678-5", nombre = "Ana Soto") =>
+    srv.solicitarIncorporacionImpl({ token, accessToken: `tok-${uid}`, nombre, run });
+
+  it("la solicitud queda pendiente, asociada al colegio del enlace y sin rol", async () => {
     const e = await crear();
     usuario("u-ana", "ana@ejemplo.cl", true);
-    const r = await srv.aceptarEnlaceDocentesImpl(e.token, "tok-u-ana");
-    expect(r).toMatchObject({ slug: "porvenir", resultado: "vinculado" });
-    expect(rolesDe("u-ana").map(({ user_id, colegio_id, role }) => ({ user_id, colegio_id, role }))).toEqual([{ user_id: "u-ana", colegio_id: "c-porvenir", role: "docente" }]);
+    const r = await solicitar(e.token, "u-ana");
+    expect(r).toMatchObject({ estado: "enviada", slug: "porvenir" });
+    expect(db.solicitudes_docente).toHaveLength(1);
+    expect(db.solicitudes_docente[0]).toMatchObject({ colegio_id: "c-porvenir", enlace_id: e.id, role: "docente", estado: "pendiente", run: "12.345.678-5", email: "ana@ejemplo.cl" });
+    expect(rolesDe("u-ana")).toHaveLength(0);
+    // Reintentar no duplica
+    expect((await solicitar(e.token, "u-ana")).estado).toBe("ya_pendiente");
+    expect(db.solicitudes_docente).toHaveLength(1);
+    expect((await srv.miSolicitudDocenteImpl(e.token, "tok-u-ana")).solicitud?.estado).toBe("pendiente");
+  });
+  it("RUN inválido: no se envía", async () => {
+    const e = await crear();
+    usuario("u-ana", "ana@ejemplo.cl", true);
+    await expect(solicitar(e.token, "u-ana", "11.111.111-2")).rejects.toThrow(/RUN/);
+  });
+  it("un miembro del colegio (p. ej. administrador) no genera solicitud", async () => {
+    const e = await crear();
+    expect((await solicitar(e.token, "u-admin")).estado).toBe("ya_miembro");
+    expect(db.solicitudes_docente).toHaveLength(0);
+  });
+
+  it("solo el administrador del colegio ve y resuelve solicitudes", async () => {
+    const e = await crear();
+    usuario("u-ana", "ana@ejemplo.cl", true);
+    await solicitar(e.token, "u-ana");
+    const id = db.solicitudes_docente[0].id;
+    await expect(srv.listarSolicitudesDocentesImpl("tok-u-docente-otro", "c-porvenir")).rejects.toThrow();
+    await expect(srv.aprobarSolicitudDocenteImpl("tok-u-docente-otro", id, { tipo: "nueva" })).rejects.toThrow();
+    await expect(srv.rechazarSolicitudDocenteImpl("tok-u-ana", id, "")).rejects.toThrow();
+    expect(rolesDe("u-ana")).toHaveLength(0);
+  });
+
+  it("aprobar: rol docente (nunca otro), ficha sugerida por RUN y vinculada, sin duplicar", async () => {
+    const e = await crear();
+    usuario("u-ana", "ana@ejemplo.cl", true);
+    await solicitar(e.token, "u-ana");
+    const lista = await srv.listarSolicitudesDocentesImpl("tok-u-admin", "c-porvenir");
+    const s = lista.solicitudes[0];
+    expect(s.sugerida).toBe("d1"); // coincide por RUN
+    expect(lista.fichasLibres.map((f) => f.id)).toEqual(["d1", "d2"]);
+    await srv.aprobarSolicitudDocenteImpl("tok-u-admin", s.id, { tipo: "existente", docenteId: "d1" });
+    expect(rolesDe("u-ana").map((r) => r.role)).toEqual(["docente"]);
+    expect(db.docentes.find((d) => d.id === "d1")).toMatchObject({ user_id: "u-ana", ficha: { rut: "12.345.678-5", email: "ana@ejemplo.cl" } });
+    expect(db.docentes).toHaveLength(2);
     expect(db.profiles.find((p) => p.user_id === "u-ana")!.colegio_id).toBe("c-porvenir");
-    expect(db.docentes[0].user_id).toBe("u-ana");
-    expect(db.invitaciones_enlace[0].usos).toBe(1);
-    // Aceptar dos veces no duplica la membresía ni el uso
-    const r2 = await srv.aceptarEnlaceDocentesImpl(e.token, "tok-u-ana");
-    expect(r2.resultado).toBe("ya_miembro");
+    expect(db.solicitudes_docente[0]).toMatchObject({ estado: "aprobada", docente_id: "d1", resuelta_por: "u-admin" });
+    // Aprobar de nuevo no duplica nada
+    expect(await srv.aprobarSolicitudDocenteImpl("tok-u-admin", s.id, { tipo: "nueva" })).toEqual({ ok: true, yaAprobada: true });
     expect(rolesDe("u-ana")).toHaveLength(1);
-    expect(db.invitaciones_enlace_usos).toHaveLength(1);
-    expect(db.invitaciones_enlace[0].usos).toBe(1);
+    expect(db.docentes).toHaveLength(2);
+    // Ya es miembro: el enlace no genera otra solicitud
+    expect((await solicitar(e.token, "u-ana")).estado).toBe("ya_miembro");
+    expect((await srv.miSolicitudDocenteImpl(e.token, "tok-u-ana")).miembro).toBe(true);
   });
-  it("quien ya pertenece al colegio (p. ej. administrador) no recibe otra membresía", async () => {
-    const e = await crear();
-    const r = await srv.aceptarEnlaceDocentesImpl(e.token, "tok-u-admin");
-    expect(r.resultado).toBe("ya_miembro");
-    expect(rolesDe("u-admin")).toEqual([{ user_id: "u-admin", colegio_id: "c-porvenir", role: "admin" }]);
-  });
-  it("un miembro de otro colegio queda además como docente en este (sin tocar su otro rol)", async () => {
-    const e = await crear();
-    await srv.aceptarEnlaceDocentesImpl(e.token, "tok-u-docente-otro");
-    expect(rolesDe("u-docente-otro")).toHaveLength(2);
-    expect(rolesDe("u-docente-otro").find((r) => r.colegio_id === "c-otro")!.role).toBe("admin");
-  });
-  it("enlace revocado o vencido: no se puede registrar ni aceptar", async () => {
+  it("aprobar creando ficha nueva con sus datos", async () => {
     const e = await crear();
     usuario("u-luis", "luis@ejemplo.cl", true);
+    await solicitar(e.token, "u-luis", "15.432.678-2", "Luis Rojas");
+    const id = db.solicitudes_docente[0].id;
+    expect((await srv.listarSolicitudesDocentesImpl("tok-u-admin", "c-porvenir")).solicitudes[0].sugerida).toBeNull();
+    await srv.aprobarSolicitudDocenteImpl("tok-u-admin", id, { tipo: "nueva" });
+    const nueva = db.docentes.find((d) => d.user_id === "u-luis")!;
+    expect(nueva).toMatchObject({ colegio_id: "c-porvenir", nombre: "Luis Rojas", ficha: { rut: "15.432.678-2", email: "luis@ejemplo.cl" } });
+  });
+  it("no vincula una ficha de otro colegio ni una ya tomada por otra cuenta", async () => {
+    const e = await crear();
+    usuario("u-luis", "luis@ejemplo.cl", true);
+    await solicitar(e.token, "u-luis", "15.432.678-2", "Luis Rojas");
+    const id = db.solicitudes_docente[0].id;
+    db.docentes.push({ id: "d-otro", colegio_id: "c-otro", nombre: "X", user_id: null, ficha: {} });
+    await expect(srv.aprobarSolicitudDocenteImpl("tok-u-admin", id, { tipo: "existente", docenteId: "d-otro" })).rejects.toThrow(/no pertenece/);
+    db.docentes.find((d) => d.id === "d2")!.user_id = "u-alguien";
+    await expect(srv.aprobarSolicitudDocenteImpl("tok-u-admin", id, { tipo: "existente", docenteId: "d2" })).rejects.toThrow(/otra cuenta/);
+  });
+  it("rechazar: sin rol; la persona no puede volver a solicitar con el enlace, el admin puede revertir", async () => {
+    const e = await crear();
+    usuario("u-ana", "ana@ejemplo.cl", true);
+    await solicitar(e.token, "u-ana");
+    const id = db.solicitudes_docente[0].id;
+    await srv.rechazarSolicitudDocenteImpl("tok-u-admin", id, "No trabaja aquí");
+    expect(db.solicitudes_docente[0]).toMatchObject({ estado: "rechazada", motivo_rechazo: "No trabaja aquí" });
+    expect(rolesDe("u-ana")).toHaveLength(0);
+    expect((await solicitar(e.token, "u-ana")).estado).toBe("rechazada");
+    expect(db.solicitudes_docente).toHaveLength(1);
+    await expect(srv.rechazarSolicitudDocenteImpl("tok-u-admin", id, "")).rejects.toThrow(/pendientes/);
+    await srv.aprobarSolicitudDocenteImpl("tok-u-admin", id, { tipo: "ninguna" });
+    expect(rolesDe("u-ana").map((r) => r.role)).toEqual(["docente"]);
+  });
+  it("enlace reutilizable por varios docentes; revocado o vencido no admite solicitudes", async () => {
+    const e = await crear();
+    usuario("u-ana", "ana@ejemplo.cl", true);
+    usuario("u-luis", "luis@ejemplo.cl", true);
+    await solicitar(e.token, "u-ana");
+    await solicitar(e.token, "u-luis", "15.432.678-2", "Luis Rojas");
+    expect(db.solicitudes_docente).toHaveLength(2);
+    expect((await srv.listarEnlacesDocentesImpl("tok-u-admin", "c-porvenir"))[0]).toMatchObject({ solicitudes: 2, pendientes: 2 });
+    usuario("u-eva", "eva@ejemplo.cl", true);
     await srv.revocarEnlaceDocentesImpl("tok-u-admin", e.id);
-    await expect(srv.aceptarEnlaceDocentesImpl(e.token, "tok-u-luis")).rejects.toThrow(/revocada/);
-    await expect(
-      srv.registrarDocenteConEnlaceImpl({ token: e.token, nombre: "L", email: "nuevo@ejemplo.cl", password: "clave-segura", origen: ORIGEN }),
-    ).rejects.toThrow(/revocada/);
+    await expect(solicitar(e.token, "u-eva", "15.432.678-2", "Eva")).rejects.toThrow(/revocada/);
     const e2 = await crear();
     db.invitaciones_enlace.find((x) => x.id === e2.id)!.expires_at = "2020-01-01T00:00:00Z";
-    await expect(srv.aceptarEnlaceDocentesImpl(e2.token, "tok-u-luis")).rejects.toThrow(/venció/);
-    expect(rolesDe("u-luis")).toHaveLength(0);
+    await expect(solicitar(e2.token, "u-eva", "15.432.678-2", "Eva")).rejects.toThrow(/venció/);
+    await expect(
+      srv.registrarDocenteConEnlaceImpl({ token: e.token, nombre: "N", run: "15.432.678-2", email: "n@ejemplo.cl", password: "clave-segura", origen: ORIGEN }),
+    ).rejects.toThrow(/revocada/);
   });
-  it("sin sesión válida no se acepta", async () => {
+  it("sin sesión válida no se solicita", async () => {
     const e = await crear();
-    await expect(srv.aceptarEnlaceDocentesImpl(e.token, "token-falso")).rejects.toThrow();
+    await expect(srv.solicitarIncorporacionImpl({ token: e.token, accessToken: "falso", nombre: "A", run: "15.432.678-2" })).rejects.toThrow();
   });
 });

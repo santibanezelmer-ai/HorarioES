@@ -1,11 +1,13 @@
-// «Invitar docentes»: enlaces con vencimiento y revocables que un administrador comparte por
-// WhatsApp o correo. Quien lo abre se registra (con verificación de correo) o inicia sesión y,
-// al aceptar, queda con rol «docente» en ese colegio. Tablas: invitaciones_enlace y
-// invitaciones_enlace_usos (solo service role; ver la migración 20261211130000).
+// Enlace general de inscripción de docentes (por colegio, reutilizable, con vencimiento y
+// revocable). Quien lo abre se registra con sus datos (nombre, RUN, correo verificado) o inicia
+// sesión y envía una SOLICITUD; el administrador la aprueba (rol «docente», nunca otro) o la
+// rechaza. Tablas: invitaciones_enlace y solicitudes_docente (solo service role; migraciones
+// 20261211130000 y 20261211140000). Las invitaciones por correo siguen igual (tenant.server.ts).
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import { requireAdminOf, uidFromToken } from "@/lib/tenant.server";
 import { findUserByEmail } from "@/lib/docentes.server";
+import { cleanRut, formatRut, validateRut } from "@/lib/rut";
 import {
   estadoEnlace,
   generarTokenEnlace,
@@ -77,28 +79,20 @@ export async function listarEnlacesDocentesImpl(accessToken: string, colegioId: 
     .order("created_at", { ascending: false })
     .limit(50);
   if (error) throw new Error("No se pudieron leer los enlaces.");
-  const { data: usos } = await db
-    .from("invitaciones_enlace_usos")
-    .select("enlace_id, user_id, resultado, created_at")
+  const { data: sols } = await db
+    .from("solicitudes_docente")
+    .select("enlace_id, estado")
     .eq("colegio_id", colegioId)
-    .order("created_at", { ascending: false })
-    .limit(500);
-  const ids = [...new Set((usos ?? []).map((u) => u.user_id as string))];
-  const { data: perfiles } = ids.length
-    ? await supabaseAdmin.from("profiles").select("user_id, display_name, email").in("user_id", ids)
-    : { data: [] as { user_id: string; display_name: string | null; email: string | null }[] };
-  const nombre = new Map((perfiles ?? []).map((p) => [p.user_id, p.display_name || p.email || "Docente"]));
-  return ((enlaces ?? []) as FilaEnlace[]).map((e) => ({
-    ...e,
-    estado: estadoEnlace(e) as EstadoEnlace,
-    personas: (usos ?? [])
-      .filter((u) => u.enlace_id === e.id)
-      .map((u) => ({
-        nombre: nombre.get(u.user_id as string) ?? "Docente",
-        resultado: u.resultado as "vinculado" | "ya_miembro",
-        fecha: u.created_at as string,
-      })),
-  }));
+    .limit(2000);
+  return ((enlaces ?? []) as FilaEnlace[]).map((e) => {
+    const propias = (sols ?? []).filter((x) => x.enlace_id === e.id);
+    return {
+      ...e,
+      estado: estadoEnlace(e) as EstadoEnlace,
+      solicitudes: propias.length,
+      pendientes: propias.filter((x) => x.estado === "pendiente").length,
+    };
+  });
 }
 
 export async function revocarEnlaceDocentesImpl(accessToken: string, id: string) {
@@ -151,11 +145,13 @@ async function enlaceVigente(token: string) {
 export async function registrarDocenteConEnlaceImpl(args: {
   token: string;
   nombre: string;
+  run: string;
   email: string;
   password: string;
   origen: string;
 }) {
   await enlaceVigente(args.token);
+  if (!validateRut(args.run)) throw new Error("El RUN no es válido.");
   const email = args.email.trim().toLowerCase();
   if (await findUserByEmail(email)) {
     return { estado: "cuenta_existente" as const };
@@ -164,7 +160,7 @@ export async function registrarDocenteConEnlaceImpl(args: {
     email,
     password: args.password,
     email_confirm: false,
-    user_metadata: { full_name: args.nombre.trim() },
+    user_metadata: { full_name: args.nombre.trim(), run: formatRut(args.run) },
   });
   if (error) {
     console.error("registrarDocenteConEnlace createUser", error.message);
@@ -192,72 +188,277 @@ export async function reenviarActivacionDocenteImpl(token: string, emailInput: s
   return { ok: true };
 }
 
-/**
- * Acepta la invitación con la sesión iniciada: rol «docente» en el colegio del enlace, sin
- * duplicar membresías (si ya pertenece al colegio con cualquier rol, no se agrega otro).
- */
-export async function aceptarEnlaceDocentesImpl(token: string, accessToken: string) {
-  const { enlace, colegio } = await enlaceVigente(token);
-  const uid = await uidFromToken(accessToken);
-  const { data: u, error: uErr } = await supabaseAdmin.auth.admin.getUserById(uid);
-  if (uErr || !u.user) throw new Error("No se pudo validar tu cuenta.");
-  if (!u.user.email_confirmed_at) {
-    throw new Error("Primero confirma tu correo con el enlace que te enviamos.");
-  }
-  const email = (u.user.email ?? "").trim().toLowerCase();
+// ---------------------------------------------------------------------------------------------
+// Solicitud del docente (sesión iniciada y correo verificado)
+// ---------------------------------------------------------------------------------------------
+type EstadoSolicitud = "pendiente" | "aprobada" | "rechazada";
 
-  const { data: roles, error: rErr } = await supabaseAdmin
+async function usuarioVerificado(accessToken: string) {
+  const uid = await uidFromToken(accessToken);
+  const { data: u, error } = await supabaseAdmin.auth.admin.getUserById(uid);
+  if (error || !u.user) throw new Error("No se pudo validar tu cuenta.");
+  return {
+    uid,
+    email: (u.user.email ?? "").trim().toLowerCase(),
+    verificado: !!u.user.email_confirmed_at,
+    meta: (u.user.user_metadata ?? {}) as { full_name?: string; run?: string },
+  };
+}
+
+async function rolesEnColegio(uid: string, colegioId: string) {
+  const { data, error } = await supabaseAdmin
     .from("user_roles")
     .select("role")
     .eq("user_id", uid)
-    .eq("colegio_id", colegio.id);
-  if (rErr) throw new Error("No se pudo revisar tu membresía.");
-  const rolesPrevios = (roles ?? []).map((r) => r.role as string);
-  const resultado: "vinculado" | "ya_miembro" = rolesPrevios.length ? "ya_miembro" : "vinculado";
+    .eq("colegio_id", colegioId);
+  if (error) throw new Error("No se pudo revisar tu membresía.");
+  return (data ?? []).map((r) => r.role as string);
+}
 
-  if (resultado === "vinculado") {
+async function ultimaSolicitud(uid: string, colegioId: string) {
+  const { data } = await db
+    .from("solicitudes_docente")
+    .select("id, estado, created_at, motivo_rechazo")
+    .eq("colegio_id", colegioId)
+    .eq("user_id", uid)
+    .order("created_at", { ascending: false })
+    .limit(1);
+  return (data?.[0] ?? null) as
+    | { id: string; estado: EstadoSolicitud; created_at: string; motivo_rechazo: string | null }
+    | null;
+}
+
+/** Estado del docente frente al colegio del enlace (para la página /unirse). */
+export async function miSolicitudDocenteImpl(token: string, accessToken: string) {
+  const { colegio } = await enlaceVigente(token);
+  const yo = await usuarioVerificado(accessToken);
+  const roles = await rolesEnColegio(yo.uid, colegio.id);
+  const sol = await ultimaSolicitud(yo.uid, colegio.id);
+  return {
+    verificado: yo.verificado,
+    miembro: roles.length > 0,
+    solicitud: sol ? { estado: sol.estado, fecha: sol.created_at } : null,
+    sugerido: { nombre: yo.meta.full_name ?? "", run: yo.meta.run ?? "" },
+    slug: colegio.slug,
+  };
+}
+
+/**
+ * Envía la solicitud de incorporación al colegio del enlace. No otorga roles: queda pendiente
+ * hasta que un administrador la apruebe. Sin duplicados: una sola pendiente por persona.
+ */
+export async function solicitarIncorporacionImpl(args: {
+  token: string;
+  accessToken: string;
+  nombre: string;
+  run: string;
+}) {
+  const { enlace, colegio } = await enlaceVigente(args.token);
+  const yo = await usuarioVerificado(args.accessToken);
+  if (!yo.verificado) throw new Error("Primero confirma tu correo con el enlace que te enviamos.");
+  if (!validateRut(args.run)) throw new Error("El RUN no es válido.");
+
+  if ((await rolesEnColegio(yo.uid, colegio.id)).length) {
+    return { estado: "ya_miembro" as const, slug: colegio.slug, colegio: colegio.nombre };
+  }
+  const previa = await ultimaSolicitud(yo.uid, colegio.id);
+  if (previa?.estado === "pendiente") {
+    return { estado: "ya_pendiente" as const, slug: colegio.slug, colegio: colegio.nombre };
+  }
+  if (previa?.estado === "rechazada") {
+    return { estado: "rechazada" as const, slug: colegio.slug, colegio: colegio.nombre };
+  }
+  const { error } = await db.from("solicitudes_docente").insert({
+    colegio_id: colegio.id,
+    enlace_id: enlace.id,
+    user_id: yo.uid,
+    nombre: args.nombre.trim(),
+    run: formatRut(args.run),
+    email: yo.email,
+    role: "docente",
+  });
+  if (error) {
+    // Índice único de pendientes: otra pestaña acaba de enviar la misma solicitud.
+    if (/duplicate|unique/i.test(error.message)) {
+      return { estado: "ya_pendiente" as const, slug: colegio.slug, colegio: colegio.nombre };
+    }
+    throw new Error("No se pudo enviar la solicitud.");
+  }
+  await db
+    .from("invitaciones_enlace")
+    .update({ usos: enlace.usos + 1, ultimo_uso_at: new Date().toISOString() })
+    .eq("id", enlace.id);
+  return { estado: "enviada" as const, slug: colegio.slug, colegio: colegio.nombre };
+}
+
+// ---------------------------------------------------------------------------------------------
+// Revisión del administrador
+// ---------------------------------------------------------------------------------------------
+const normalizarNombre = (s: string) =>
+  s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/\s+/g, " ").trim();
+
+interface FichaDocente {
+  id: string;
+  nombre: string;
+  user_id: string | null;
+  invited_email: string | null;
+  ficha: { rut?: string; email?: string } | null;
+}
+
+/** Ficha de docente del colegio que corresponde a la solicitud (RUN, correo o nombre). */
+function fichaSugerida(
+  s: { run: string; email: string; nombre: string },
+  fichas: FichaDocente[],
+): FichaDocente | null {
+  const libres = fichas.filter((f) => !f.user_id);
+  const run = cleanRut(s.run);
+  return (
+    libres.find((f) => run && cleanRut(f.ficha?.rut) === run) ??
+    libres.find(
+      (f) =>
+        (f.invited_email ?? "").toLowerCase() === s.email ||
+        (f.ficha?.email ?? "").trim().toLowerCase() === s.email,
+    ) ??
+    libres.find((f) => normalizarNombre(f.nombre) === normalizarNombre(s.nombre)) ??
+    null
+  );
+}
+
+export async function listarSolicitudesDocentesImpl(accessToken: string, colegioId: string) {
+  const uid = await uidFromToken(accessToken);
+  await requireAdminOf(uid, colegioId);
+  const { data: sols, error } = await db
+    .from("solicitudes_docente")
+    .select("id, nombre, run, email, estado, created_at, resuelta_at, motivo_rechazo, docente_id")
+    .eq("colegio_id", colegioId)
+    .order("created_at", { ascending: false })
+    .limit(200);
+  if (error) throw new Error("No se pudieron leer las solicitudes.");
+  const { data: fichas } = await supabaseAdmin
+    .from("docentes")
+    .select("id, nombre, user_id, invited_email, ficha")
+    .eq("colegio_id", colegioId)
+    .order("nombre");
+  const lista = (fichas ?? []) as unknown as FichaDocente[];
+  return {
+    solicitudes: (sols ?? []).map((s) => ({
+      ...(s as {
+        id: string;
+        nombre: string;
+        run: string;
+        email: string;
+        estado: EstadoSolicitud;
+        created_at: string;
+        resuelta_at: string | null;
+        motivo_rechazo: string | null;
+        docente_id: string | null;
+      }),
+      sugerida: s.estado === "aprobada" ? null : (fichaSugerida(s as never, lista)?.id ?? null),
+    })),
+    // Fichas sin cuenta, para vincular al aprobar
+    fichasLibres: lista
+      .filter((f) => !f.user_id)
+      .map((f) => ({ id: f.id, nombre: f.nombre, rut: f.ficha?.rut ?? "" })),
+  };
+}
+
+export type VinculoFicha = { tipo: "existente"; docenteId: string } | { tipo: "nueva" } | { tipo: "ninguna" };
+
+export async function aprobarSolicitudDocenteImpl(accessToken: string, id: string, vinculo: VinculoFicha) {
+  const uid = await uidFromToken(accessToken);
+  const { data: s } = await db
+    .from("solicitudes_docente")
+    .select("id, colegio_id, user_id, nombre, run, email, estado")
+    .eq("id", id)
+    .maybeSingle();
+  if (!s) throw new Error("La solicitud no existe.");
+  await requireAdminOf(uid, s.colegio_id as string);
+  if (s.estado === "aprobada") return { ok: true, yaAprobada: true };
+  const colegioId = s.colegio_id as string;
+  const docenteUid = s.user_id as string;
+
+  // Rol «docente» (único rol que otorga este flujo). Si ya es miembro, no se agrega otro.
+  if (!(await rolesEnColegio(docenteUid, colegioId)).length) {
     const { error } = await supabaseAdmin
       .from("user_roles")
-      .upsert({ user_id: uid, colegio_id: colegio.id, role: "docente" } as never, {
+      .upsert({ user_id: docenteUid, colegio_id: colegioId, role: "docente" } as never, {
         onConflict: "user_id,colegio_id,role",
         ignoreDuplicates: true,
       });
-    if (error) throw new Error("No se pudo vincular tu cuenta al colegio.");
-    // Ficha de docente ya registrada en el colegio con este correo (verificado): se vincula.
-    if (email) {
-      await supabaseAdmin
-        .from("docentes")
-        .update({ user_id: uid, invited_email: null } as never)
-        .eq("colegio_id", colegio.id)
-        .is("user_id", null)
-        .ilike("invited_email", email);
-      await supabaseAdmin
-        .from("docentes")
-        .update({ user_id: uid } as never)
-        .eq("colegio_id", colegio.id)
-        .is("user_id", null)
-        .filter("ficha->>email", "ilike", email);
-    }
+    if (error) throw new Error("No se pudo asignar el rol de docente.");
   }
-  // Llega directo a este colegio.
-  await supabaseAdmin.from("profiles").update({ colegio_id: colegio.id } as never).eq("user_id", uid);
 
-  const { data: nuevo } = await db
-    .from("invitaciones_enlace_usos")
-    .upsert(
-      { enlace_id: enlace.id, user_id: uid, colegio_id: colegio.id, resultado },
-      { onConflict: "enlace_id,user_id", ignoreDuplicates: true },
-    )
-    .select("id");
-  if (nuevo && nuevo.length) {
-    const { count } = await db
-      .from("invitaciones_enlace_usos")
-      .select("id", { count: "exact", head: true })
-      .eq("enlace_id", enlace.id);
-    await db
-      .from("invitaciones_enlace")
-      .update({ usos: count ?? enlace.usos + 1, ultimo_uso_at: new Date().toISOString() })
-      .eq("id", enlace.id);
+  // Ficha de docente: la que ya tenga esta cuenta, la elegida o una nueva (sin duplicar).
+  let docenteId: string | null = null;
+  const { data: propia } = await supabaseAdmin
+    .from("docentes")
+    .select("id")
+    .eq("colegio_id", colegioId)
+    .eq("user_id", docenteUid)
+    .limit(1);
+  if (propia?.length) {
+    docenteId = propia[0].id;
+  } else if (vinculo.tipo === "existente") {
+    const { data: f } = await supabaseAdmin
+      .from("docentes")
+      .select("id, user_id, ficha")
+      .eq("id", vinculo.docenteId)
+      .eq("colegio_id", colegioId)
+      .maybeSingle();
+    if (!f) throw new Error("La ficha elegida no pertenece al colegio.");
+    if (f.user_id && f.user_id !== docenteUid) throw new Error("La ficha elegida ya está vinculada a otra cuenta.");
+    const ficha = { ...((f.ficha as Record<string, unknown>) ?? {}) };
+    if (!ficha.rut) ficha.rut = s.run;
+    if (!ficha.email) ficha.email = s.email;
+    await supabaseAdmin
+      .from("docentes")
+      .update({ user_id: docenteUid, invited_email: null, ficha } as never)
+      .eq("id", f.id);
+    docenteId = f.id;
+  } else if (vinculo.tipo === "nueva") {
+    const { data: nueva, error } = await supabaseAdmin
+      .from("docentes")
+      .insert({ colegio_id: colegioId, nombre: s.nombre, user_id: docenteUid, ficha: { rut: s.run, email: s.email } } as never)
+      .select("id")
+      .single();
+    if (error) throw new Error("No se pudo crear la ficha del docente.");
+    docenteId = (nueva as { id: string }).id;
   }
-  return { slug: colegio.slug, colegio: colegio.nombre, resultado, rolesPrevios };
+
+  await supabaseAdmin
+    .from("profiles")
+    .update({ colegio_id: colegioId } as never)
+    .eq("user_id", docenteUid)
+    .is("colegio_id", null);
+
+  await db
+    .from("solicitudes_docente")
+    .update({
+      estado: "aprobada",
+      docente_id: docenteId,
+      motivo_rechazo: null,
+      resuelta_por: uid,
+      resuelta_at: new Date().toISOString(),
+    })
+    .eq("id", id);
+  return { ok: true, yaAprobada: false };
+}
+
+export async function rechazarSolicitudDocenteImpl(accessToken: string, id: string, motivo: string) {
+  const uid = await uidFromToken(accessToken);
+  const { data: s } = await db.from("solicitudes_docente").select("colegio_id, estado").eq("id", id).maybeSingle();
+  if (!s) throw new Error("La solicitud no existe.");
+  await requireAdminOf(uid, s.colegio_id as string);
+  if (s.estado !== "pendiente") throw new Error("Solo se pueden rechazar solicitudes pendientes.");
+  await db
+    .from("solicitudes_docente")
+    .update({
+      estado: "rechazada",
+      motivo_rechazo: motivo.trim() || null,
+      resuelta_por: uid,
+      resuelta_at: new Date().toISOString(),
+    })
+    .eq("id", id)
+    .eq("estado", "pendiente");
+  return { ok: true };
 }

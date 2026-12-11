@@ -59,7 +59,6 @@ function DocentesPage() {
   const [linking, setLinking] = useState<Docente | null>(null);
   const [linkEmail, setLinkEmail] = useState("");
   const [bulkInviteOpen, setBulkInviteOpen] = useState(false);
-  const [enlaceOpen, setEnlaceOpen] = useState(false);
   const { data: misRoles = [] } = useUserRoles();
   const esAdmin = misRoles.includes("admin") || misRoles.includes("superadmin");
   const { data: colegioActual } = useColegioActual();
@@ -175,17 +174,6 @@ function DocentesPage() {
         subtitle="Profesores y profesoras del colegio"
         actions={
           <div className="flex items-center gap-2">
-            {esAdmin && (
-              <Button
-                variant="outline"
-                onClick={() => setEnlaceOpen(true)}
-                className="gap-2"
-                title="Generar un enlace del colegio para compartir por WhatsApp o correo"
-              >
-                <UserPlus className="w-4 h-4 text-primary" />
-                Invitar docentes
-              </Button>
-            )}
             <Button
               variant="outline"
               onClick={() => setBulkInviteOpen(true)}
@@ -206,6 +194,19 @@ function DocentesPage() {
           </div>
         }
       />
+
+      {esAdmin && colegioId && session?.access_token && (
+        <section className="bg-surface border border-border rounded-2xl p-5 shadow-card">
+          <h2 className="text-sm font-semibold mb-3 flex items-center gap-2">
+            <UserPlus className="w-4 h-4 text-primary" /> Inscripción de docentes con enlace
+          </h2>
+          <InvitarDocentesPanel
+            colegioId={colegioId}
+            colegioNombre={colegioActual?.nombre ?? "el colegio"}
+            accessToken={session.access_token}
+          />
+        </section>
+      )}
 
       {/* Barra de estado de cuentas docentes */}
       {items.length > 0 && (
@@ -350,21 +351,6 @@ function DocentesPage() {
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
-
-      {esAdmin && enlaceOpen && colegioId && session?.access_token && (
-        <Dialog open onOpenChange={(o) => !o && setEnlaceOpen(false)}>
-          <DialogContent className="max-w-xl max-h-[90vh] overflow-y-auto" aria-describedby={undefined}>
-            <DialogTitle className="flex items-center gap-2">
-              <UserPlus className="w-5 h-5 text-primary" /> Invitar docentes
-            </DialogTitle>
-            <InvitarDocentesPanel
-              colegioId={colegioId}
-              colegioNombre={colegioActual?.nombre ?? "el colegio"}
-              accessToken={session.access_token}
-            />
-          </DialogContent>
-        </Dialog>
-      )}
 
       <InvitacionMasivaDialog
         open={bulkInviteOpen}

@@ -191,7 +191,7 @@ function AjustesPage() {
         {colegioId && accessToken && (
           <section className="bg-surface border border-border rounded-2xl p-5 shadow-card">
             <h2 className="text-sm font-semibold mb-3 flex items-center gap-2">
-              <UserPlus className="w-4 h-4" /> Invitar docentes
+              <UserPlus className="w-4 h-4" /> Inscripción de docentes con enlace
             </h2>
             <InvitarDocentesPanel
               colegioId={colegioId}

@@ -2,8 +2,12 @@ import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { DIAS_VIGENCIA, TOKEN_ENLACE_RE } from "@/lib/invitacion-docentes.shared";
 import {
-  aceptarEnlaceDocentesImpl,
+  aprobarSolicitudDocenteImpl,
   crearEnlaceDocentesImpl,
+  listarSolicitudesDocentesImpl,
+  miSolicitudDocenteImpl,
+  rechazarSolicitudDocenteImpl,
+  solicitarIncorporacionImpl,
   listarEnlacesDocentesImpl,
   reenviarActivacionDocenteImpl,
   registrarDocenteConEnlaceImpl,
@@ -45,6 +49,7 @@ export const registrarDocenteConEnlace = createServerFn({ method: "POST" })
       .object({
         token,
         nombre: z.string().trim().min(2).max(120),
+        run: z.string().trim().min(3).max(12),
         email: z.string().trim().email().max(200),
         password: z.string().min(8).max(72),
         origen,
@@ -57,6 +62,45 @@ export const reenviarActivacionDocente = createServerFn({ method: "POST" })
   .inputValidator((d) => z.object({ token, email: z.string().trim().email(), origen }).parse(d))
   .handler(({ data }) => reenviarActivacionDocenteImpl(data.token, data.email, data.origen));
 
-export const aceptarEnlaceDocentes = createServerFn({ method: "POST" })
+export const miSolicitudDocente = createServerFn({ method: "POST" })
   .inputValidator((d) => z.object({ token, accessToken }).parse(d))
-  .handler(({ data }) => aceptarEnlaceDocentesImpl(data.token, data.accessToken));
+  .handler(({ data }) => miSolicitudDocenteImpl(data.token, data.accessToken));
+
+export const solicitarIncorporacion = createServerFn({ method: "POST" })
+  .inputValidator((d) =>
+    z
+      .object({
+        token,
+        accessToken,
+        nombre: z.string().trim().min(2).max(120),
+        run: z.string().trim().min(3).max(12),
+      })
+      .parse(d),
+  )
+  .handler(({ data }) => solicitarIncorporacionImpl(data));
+
+export const listarSolicitudesDocentes = createServerFn({ method: "POST" })
+  .inputValidator((d) => z.object({ accessToken, colegioId: z.string().uuid() }).parse(d))
+  .handler(({ data }) => listarSolicitudesDocentesImpl(data.accessToken, data.colegioId));
+
+export const aprobarSolicitudDocente = createServerFn({ method: "POST" })
+  .inputValidator((d) =>
+    z
+      .object({
+        accessToken,
+        id: z.string().uuid(),
+        vinculo: z.discriminatedUnion("tipo", [
+          z.object({ tipo: z.literal("existente"), docenteId: z.string().uuid() }),
+          z.object({ tipo: z.literal("nueva") }),
+          z.object({ tipo: z.literal("ninguna") }),
+        ]),
+      })
+      .parse(d),
+  )
+  .handler(({ data }) => aprobarSolicitudDocenteImpl(data.accessToken, data.id, data.vinculo));
+
+export const rechazarSolicitudDocente = createServerFn({ method: "POST" })
+  .inputValidator((d) =>
+    z.object({ accessToken, id: z.string().uuid(), motivo: z.string().max(300).default("") }).parse(d),
+  )
+  .handler(({ data }) => rechazarSolicitudDocenteImpl(data.accessToken, data.id, data.motivo));
