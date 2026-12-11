@@ -102,7 +102,8 @@ function SinSesion({ token }: { token: string }) {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [activacion, setActivacion] = useState<string | null>(null);
-  const origen = window.location.origin;
+  // Se lee al enviar (no al dibujar): así la página también se genera en el servidor.
+  const origen = () => window.location.origin;
 
   const ingresar = async (e: FormEvent) => {
     e.preventDefault();
@@ -134,7 +135,7 @@ function SinSesion({ token }: { token: string }) {
     setOcupado(true);
     try {
       const r = await conLimite(
-        registrarDocenteConEnlace({ data: { token, nombre, run, email, password, origen } }),
+        registrarDocenteConEnlace({ data: { token, nombre, run, email, password, origen: origen() } }),
         30_000, // incluye el envío del correo de verificación
       );
       if (r.estado === "cuenta_existente") {
@@ -154,7 +155,7 @@ function SinSesion({ token }: { token: string }) {
     if (!activacion) return;
     setOcupado(true);
     try {
-      await conLimite(reenviarActivacionDocente({ data: { token, email: activacion, origen } }), 30_000);
+      await conLimite(reenviarActivacionDocente({ data: { token, email: activacion, origen: origen() } }), 30_000);
       toast.success("Correo reenviado");
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "No se pudo reenviar");
