@@ -136,6 +136,16 @@ function AuthGate() {
   const { user, loading } = useAuth();
   const location = useLocation();
 
+  // Inscripción docente: la página no depende de la sesión para mostrarse (si hay sesión,
+  // cambia sola cuando termina de cargar), así el docente no espera la verificación de auth.
+  if (location.pathname.startsWith("/unirse/")) {
+    return (
+      <ErrorBoundary>
+        <Outlet />
+      </ErrorBoundary>
+    );
+  }
+
   if (loading) {
     return (
       <div className="flex min-h-screen items-center justify-center bg-background">

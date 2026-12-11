@@ -16,6 +16,11 @@ const crons = [{ path: "/api/cron/matriculas", schedule: "17 7 * * *" }];
 // El tipo de `nitro` del wrapper solo declara preset/output/cloudflare, pero el objeto completo
 // se reenvía a nitro(). `vercel.config` es una opción estable del preset de Vercel de Nitro.
 // No se fija `preset`: Vercel sigue autodetectándose (NITRO_PRESET o entorno de Vercel).
-const nitro = { vercel: { config: { crons } } } as unknown as { preset?: string };
+// Funciones en São Paulo (gru1), junto a la base de datos Supabase (sa-east-1). En iad1 cada
+// consulta cruzaba el continente (~120 ms de ida y vuelta) y los flujos con varias consultas
+// seguidas, como la inscripción de docentes (/unirse), se volvían lentos.
+const nitro = {
+  vercel: { config: { crons }, functions: { regions: ["gru1"] } },
+} as unknown as { preset?: string };
 
 export default defineConfig({ nitro });

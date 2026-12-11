@@ -6,7 +6,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import { requireAdminOf, uidFromToken } from "@/lib/tenant.server";
-import { findUserByEmail } from "@/lib/docentes.server";
 import { cleanRut, formatRut, validateRut } from "@/lib/rut";
 import {
   estadoEnlace,
@@ -32,20 +31,30 @@ interface FilaEnlace {
 
 const COLUMNAS = "id, colegio_id, token, expires_at, revoked_at, created_at, usos, ultimo_uso_at";
 
-async function enlacePorToken(token: string): Promise<FilaEnlace | null> {
-  if (!TOKEN_ENLACE_RE.test(token)) return null;
-  const { data, error } = await db.from("invitaciones_enlace").select(COLUMNAS).eq("token", token).maybeSingle();
-  if (error) throw new Error("No se pudo leer la invitación.");
-  return (data as FilaEnlace | null) ?? null;
+interface ColegioEnlace {
+  id: string;
+  nombre: string;
+  slug: string;
+  logo_url: string | null;
+  activo: boolean;
 }
 
-async function colegioActivo(colegioId: string) {
-  const { data } = await supabaseAdmin
-    .from("colegios")
-    .select("id, nombre, slug, logo_url, activo")
-    .eq("id", colegioId)
+/** Enlace y su colegio en UNA consulta (antes eran dos seguidas). */
+async function enlaceConColegio(token: string): Promise<{ enlace: FilaEnlace; colegio: ColegioEnlace | null } | null> {
+  if (!TOKEN_ENLACE_RE.test(token)) return null;
+  const { data, error } = await db
+    .from("invitaciones_enlace")
+    .select(`${COLUMNAS}, colegios(id, nombre, slug, logo_url, activo)`)
+    .eq("token", token)
     .maybeSingle();
-  return data && data.activo ? data : null;
+  if (error) throw new Error("No se pudo leer la invitación.");
+  if (!data) return null;
+  const { colegios, ...enlace } = data as unknown as FilaEnlace & {
+    colegios: ColegioEnlace | ColegioEnlace[] | null;
+  };
+  // Relación muchos-a-uno: PostgREST entrega un objeto (los tipos genéricos dicen arreglo).
+  const c = Array.isArray(colegios) ? (colegios[0] ?? null) : colegios;
+  return { enlace, colegio: c && c.activo ? c : null };
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -72,18 +81,16 @@ export async function crearEnlaceDocentesImpl(accessToken: string, colegioId: st
 export async function listarEnlacesDocentesImpl(accessToken: string, colegioId: string) {
   const uid = await uidFromToken(accessToken);
   await requireAdminOf(uid, colegioId);
-  const { data: enlaces, error } = await db
-    .from("invitaciones_enlace")
-    .select(COLUMNAS)
-    .eq("colegio_id", colegioId)
-    .order("created_at", { ascending: false })
-    .limit(50);
+  const [{ data: enlaces, error }, { data: sols }] = await Promise.all([
+    db
+      .from("invitaciones_enlace")
+      .select(COLUMNAS)
+      .eq("colegio_id", colegioId)
+      .order("created_at", { ascending: false })
+      .limit(50),
+    db.from("solicitudes_docente").select("enlace_id, estado").eq("colegio_id", colegioId).limit(2000),
+  ]);
   if (error) throw new Error("No se pudieron leer los enlaces.");
-  const { data: sols } = await db
-    .from("solicitudes_docente")
-    .select("enlace_id, estado")
-    .eq("colegio_id", colegioId)
-    .limit(2000);
   return ((enlaces ?? []) as FilaEnlace[]).map((e) => {
     const propias = (sols ?? []).filter((x) => x.enlace_id === e.id);
     return {
@@ -113,10 +120,9 @@ export async function revocarEnlaceDocentesImpl(accessToken: string, id: string)
 // Página pública del enlace (/unirse/$token)
 // ---------------------------------------------------------------------------------------------
 export async function verEnlaceDocentesImpl(token: string) {
-  const e = await enlacePorToken(token);
-  if (!e) return { estado: "invalido" as const };
-  const c = await colegioActivo(e.colegio_id);
-  if (!c) return { estado: "invalido" as const };
+  const r = await enlaceConColegio(token);
+  if (!r || !r.colegio) return { estado: "invalido" as const };
+  const { enlace: e, colegio: c } = r;
   const estado = estadoEnlace(e);
   if (estado !== "vigente") return { estado };
   return {
@@ -127,14 +133,16 @@ export async function verEnlaceDocentesImpl(token: string) {
 }
 
 async function enlaceVigente(token: string) {
-  const e = await enlacePorToken(token);
-  if (!e) throw new Error("La invitación no es válida.");
-  const estado = estadoEnlace(e);
+  const r = await enlaceConColegio(token);
+  if (!r || !r.colegio) throw new Error("La invitación no es válida.");
+  const estado = estadoEnlace(r.enlace);
   if (estado === "revocado") throw new Error("Esta invitación fue revocada por el colegio.");
   if (estado === "vencido") throw new Error("Esta invitación venció. Pide un enlace nuevo al colegio.");
-  const c = await colegioActivo(e.colegio_id);
-  if (!c) throw new Error("La invitación no es válida.");
-  return { enlace: e, colegio: c };
+  return { enlace: r.enlace, colegio: r.colegio };
+}
+
+function esCorreoExistente(e: { message?: string; code?: string; status?: number }) {
+  return e.code === "email_exists" || e.code === "user_already_exists" || /already (been )?registered|already exists/i.test(e.message ?? "");
 }
 
 /**
@@ -150,18 +158,17 @@ export async function registrarDocenteConEnlaceImpl(args: {
   password: string;
   origen: string;
 }) {
-  await enlaceVigente(args.token);
   if (!validateRut(args.run)) throw new Error("El RUN no es válido.");
+  await enlaceVigente(args.token);
   const email = args.email.trim().toLowerCase();
-  if (await findUserByEmail(email)) {
-    return { estado: "cuenta_existente" as const };
-  }
+  // Sin recorrer la lista de usuarios: Auth rechaza el correo repetido y eso basta para no duplicar.
   const { error } = await supabaseAdmin.auth.admin.createUser({
     email,
     password: args.password,
     email_confirm: false,
     user_metadata: { full_name: args.nombre.trim(), run: formatRut(args.run) },
   });
+  if (error && esCorreoExistente(error)) return { estado: "cuenta_existente" as const };
   if (error) {
     console.error("registrarDocenteConEnlace createUser", error.message);
     throw new Error("No se pudo crear la cuenta. Revisa el correo e inténtalo de nuevo.");
@@ -230,10 +237,8 @@ async function ultimaSolicitud(uid: string, colegioId: string) {
 
 /** Estado del docente frente al colegio del enlace (para la página /unirse). */
 export async function miSolicitudDocenteImpl(token: string, accessToken: string) {
-  const { colegio } = await enlaceVigente(token);
-  const yo = await usuarioVerificado(accessToken);
-  const roles = await rolesEnColegio(yo.uid, colegio.id);
-  const sol = await ultimaSolicitud(yo.uid, colegio.id);
+  const [{ colegio }, yo] = await Promise.all([enlaceVigente(token), usuarioVerificado(accessToken)]);
+  const [roles, sol] = await Promise.all([rolesEnColegio(yo.uid, colegio.id), ultimaSolicitud(yo.uid, colegio.id)]);
   return {
     verificado: yo.verificado,
     miembro: roles.length > 0,
@@ -253,15 +258,19 @@ export async function solicitarIncorporacionImpl(args: {
   nombre: string;
   run: string;
 }) {
-  const { enlace, colegio } = await enlaceVigente(args.token);
-  const yo = await usuarioVerificado(args.accessToken);
-  if (!yo.verificado) throw new Error("Primero confirma tu correo con el enlace que te enviamos.");
   if (!validateRut(args.run)) throw new Error("El RUN no es válido.");
-
-  if ((await rolesEnColegio(yo.uid, colegio.id)).length) {
+  const [{ enlace, colegio }, yo] = await Promise.all([
+    enlaceVigente(args.token),
+    usuarioVerificado(args.accessToken),
+  ]);
+  if (!yo.verificado) throw new Error("Primero confirma tu correo con el enlace que te enviamos.");
+  const [roles, previa] = await Promise.all([
+    rolesEnColegio(yo.uid, colegio.id),
+    ultimaSolicitud(yo.uid, colegio.id),
+  ]);
+  if (roles.length) {
     return { estado: "ya_miembro" as const, slug: colegio.slug, colegio: colegio.nombre };
   }
-  const previa = await ultimaSolicitud(yo.uid, colegio.id);
   if (previa?.estado === "pendiente") {
     return { estado: "ya_pendiente" as const, slug: colegio.slug, colegio: colegio.nombre };
   }
@@ -327,18 +336,20 @@ function fichaSugerida(
 export async function listarSolicitudesDocentesImpl(accessToken: string, colegioId: string) {
   const uid = await uidFromToken(accessToken);
   await requireAdminOf(uid, colegioId);
-  const { data: sols, error } = await db
-    .from("solicitudes_docente")
-    .select("id, nombre, run, email, estado, created_at, resuelta_at, motivo_rechazo, docente_id")
-    .eq("colegio_id", colegioId)
-    .order("created_at", { ascending: false })
-    .limit(200);
+  const [{ data: sols, error }, { data: fichas }] = await Promise.all([
+    db
+      .from("solicitudes_docente")
+      .select("id, nombre, run, email, estado, created_at, resuelta_at, motivo_rechazo, docente_id")
+      .eq("colegio_id", colegioId)
+      .order("created_at", { ascending: false })
+      .limit(200),
+    supabaseAdmin
+      .from("docentes")
+      .select("id, nombre, user_id, invited_email, ficha")
+      .eq("colegio_id", colegioId)
+      .order("nombre"),
+  ]);
   if (error) throw new Error("No se pudieron leer las solicitudes.");
-  const { data: fichas } = await supabaseAdmin
-    .from("docentes")
-    .select("id, nombre, user_id, invited_email, ficha")
-    .eq("colegio_id", colegioId)
-    .order("nombre");
   const lista = (fichas ?? []) as unknown as FichaDocente[];
   return {
     solicitudes: (sols ?? []).map((s) => ({

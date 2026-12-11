@@ -47,6 +47,7 @@ function consulta(tabla: string) {
   let opciones: any = {};
   let conteo = false;
   let conSelect = false;
+  let conColegio = false; // select con el colegio embebido: `colegios(...)`
   const filas = () => (db[tabla] ??= []).filter((r) => filtros.every((f) => f(r)));
   const ejecutar = () => {
     if (op === "insert") {
@@ -75,11 +76,13 @@ function consulta(tabla: string) {
       return { data: rs, error: null };
     }
     const rs = filas();
-    return { data: rs, error: null, count: rs.length };
+    const salida = conColegio ? rs.map((r) => ({ ...r, colegios: db.colegios.find((c) => c.id === r.colegio_id) ?? null })) : rs;
+    return { data: salida, error: null, count: rs.length };
   };
   const q: any = {
-    select: (_c?: string, o?: any) => {
+    select: (c?: string, o?: any) => {
       conSelect = true;
+      if (c?.includes("colegios(")) conColegio = true;
       if (o?.head) conteo = true;
       return q;
     },
@@ -116,6 +119,9 @@ const admin = {
     admin: {
       getUserById: async (id: string) => ({ data: { user: usuarios[id] ?? null }, error: usuarios[id] ? null : { message: "no" } }),
       createUser: async (a: { email: string; email_confirm: boolean; user_metadata?: any }) => {
+        if (Object.values(usuarios).some((u) => u.email === a.email.trim().toLowerCase())) {
+          return { data: { user: null }, error: { code: "email_exists", status: 422, message: "A user with this email address has already been registered" } };
+        }
         const id = `u-${++seq}`;
         usuarios[id] = { id, email: a.email, email_confirmed_at: a.email_confirm ? "now" : null, user_metadata: a.user_metadata } as any;
         tokens[`tok-${id}`] = id;

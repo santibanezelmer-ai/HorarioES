@@ -18,8 +18,31 @@ import {
   verEnlaceDocentes,
 } from "@/lib/invitacion-docentes.functions";
 
+// Límite de espera de cada llamada: nada queda girando indefinidamente.
+const LIMITE_MS = 20_000;
+function conLimite<T>(p: Promise<T>, ms = LIMITE_MS): Promise<T> {
+  return new Promise<T>((ok, mal) => {
+    const t = window.setTimeout(
+      () => mal(new Error("La conexión está tardando demasiado. Revisa tu internet e inténtalo de nuevo.")),
+      ms,
+    );
+    p.then(
+      (v) => (window.clearTimeout(t), ok(v)),
+      (e) => (window.clearTimeout(t), mal(e)),
+    );
+  });
+}
+
 export const Route = createFileRoute("/unirse/$token")({
   head: () => ({ meta: [{ title: "Inscripción docente — HorarioES" }] }),
+  // El colegio del enlace se resuelve en el servidor junto con la página (SSR): el docente ve
+  // el formulario de inmediato, sin una segunda llamada desde el navegador.
+  loader: ({ params }) => verEnlaceDocentes({ data: { token: params.token } }),
+  staleTime: 60_000,
+  pendingComponent: Cargando,
+  errorComponent: () => (
+    <Aviso titulo="No se pudo abrir el enlace" texto="Revisa tu conexión y vuelve a cargar la página." />
+  ),
   component: UnirsePage,
 });
 
@@ -31,13 +54,8 @@ const boton =
 function UnirsePage() {
   const { token } = useParams({ from: "/unirse/$token" });
   const { user } = useAuth();
-  const { data: inv, isLoading } = useQuery({
-    queryKey: ["enlace-docentes", token],
-    queryFn: () => verEnlaceDocentes({ data: { token } }),
-    retry: false,
-  });
+  const inv = Route.useLoaderData();
 
-  if (isLoading) return <Cargando />;
   if (!inv || inv.estado === "invalido") {
     return <Aviso titulo="Enlace no válido" texto="El enlace no es correcto. Pide uno nuevo al colegio." />;
   }
@@ -90,7 +108,9 @@ function SinSesion({ token }: { token: string }) {
     e.preventDefault();
     setOcupado(true);
     try {
-      const { error } = await supabase.auth.signInWithPassword({ email: email.trim().toLowerCase(), password });
+      const { error } = await conLimite(
+        supabase.auth.signInWithPassword({ email: email.trim().toLowerCase(), password }),
+      );
       if (error) {
         throw new Error(
           /confirm/i.test(error.message)
@@ -113,7 +133,10 @@ function SinSesion({ token }: { token: string }) {
     }
     setOcupado(true);
     try {
-      const r = await registrarDocenteConEnlace({ data: { token, nombre, run, email, password, origen } });
+      const r = await conLimite(
+        registrarDocenteConEnlace({ data: { token, nombre, run, email, password, origen } }),
+        30_000, // incluye el envío del correo de verificación
+      );
       if (r.estado === "cuenta_existente") {
         setModo("ingresar");
         toast.info("Ese correo ya tiene cuenta en HorarioES: inicia sesión para enviar tu solicitud.");
@@ -131,7 +154,7 @@ function SinSesion({ token }: { token: string }) {
     if (!activacion) return;
     setOcupado(true);
     try {
-      await reenviarActivacionDocente({ data: { token, email: activacion, origen } });
+      await conLimite(reenviarActivacionDocente({ data: { token, email: activacion, origen } }), 30_000);
       toast.success("Correo reenviado");
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "No se pudo reenviar");
@@ -222,11 +245,13 @@ function ConSesion({ token, colegio }: { token: string; colegio: string }) {
   const [run, setRun] = useState("");
   const [ocupado, setOcupado] = useState(false);
   const clave = ["mi-solicitud-docente", token, user?.id];
-  const { data: yo, isLoading, error } = useQuery({
+  const { data: yo, isLoading, error, refetch, isFetching } = useQuery({
     queryKey: clave,
     enabled: !!accessToken,
-    queryFn: () => miSolicitudDocente({ data: { token, accessToken } }),
+    queryFn: () => conLimite(miSolicitudDocente({ data: { token, accessToken } })),
     retry: false,
+    refetchOnWindowFocus: false,
+    staleTime: 30_000,
   });
   useEffect(() => {
     if (yo?.sugerido) {
@@ -245,6 +270,10 @@ function ConSesion({ token, colegio }: { token: string; colegio: string }) {
     return (
       <div className="space-y-3 text-sm">
         <p className="text-destructive">{error instanceof Error ? error.message : "No se pudo revisar tu cuenta."}</p>
+        <button type="button" onClick={() => refetch()} disabled={isFetching} className={boton}>
+          {isFetching && <Loader2 className="w-4 h-4 animate-spin" />}
+          Reintentar
+        </button>
         {salir}
       </div>
     );
@@ -296,9 +325,21 @@ function ConSesion({ token, colegio }: { token: string; colegio: string }) {
     }
     setOcupado(true);
     try {
-      const r = await solicitarIncorporacion({ data: { token, accessToken, nombre, run } });
+      const r = await conLimite(solicitarIncorporacion({ data: { token, accessToken, nombre, run } }));
       if (r.estado === "enviada") toast.success(`Solicitud enviada a ${r.colegio}`);
-      await qc.invalidateQueries({ queryKey: clave });
+      // Se actualiza la pantalla con la respuesta, sin volver a consultar al servidor.
+      qc.setQueryData(clave, (prev: typeof yo) =>
+        prev && {
+          ...prev,
+          miembro: r.estado === "ya_miembro" || prev.miembro,
+          solicitud:
+            r.estado === "enviada" || r.estado === "ya_pendiente"
+              ? { estado: "pendiente" as const, fecha: new Date().toISOString() }
+              : r.estado === "rechazada"
+                ? { estado: "rechazada" as const, fecha: prev.solicitud?.fecha ?? new Date().toISOString() }
+                : prev.solicitud,
+        },
+      );
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "No se pudo enviar la solicitud");
     } finally {
