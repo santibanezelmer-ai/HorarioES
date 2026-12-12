@@ -4,6 +4,7 @@ import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { Loader2, Plus, ExternalLink, Power } from "lucide-react";
 import { toast } from "sonner";
 import { useAuth } from "@/lib/auth-context";
+import { supabase } from "@/integrations/supabase/client";
 import { PageHeader } from "@/components/PageHeader";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -41,6 +42,20 @@ function SuperadminPage() {
     queryKey: ["all-colegios"],
     enabled: !!accessToken && !!chk?.isSuperadmin,
     queryFn: () => listColegios({ data: { accessToken: accessToken! } }),
+  });
+
+  // Tipo de colegio (producción, demo o prueba). Se lee aparte porque la lista proviene de un
+  // módulo protegido; si la consulta falla, simplemente no se muestran las etiquetas.
+  const { data: tipos } = useQuery({
+    queryKey: ["colegios-tipo"],
+    enabled: !!accessToken && !!chk?.isSuperadmin,
+    queryFn: async () => {
+      const { data, error } = await (supabase.from("colegios") as unknown as {
+        select: (c: string) => Promise<{ data: { id: string; tipo: string | null }[] | null; error: unknown }>;
+      }).select("id, tipo");
+      if (error) return {} as Record<string, string>;
+      return Object.fromEntries((data ?? []).map((r) => [r.id, r.tipo ?? "produccion"])) as Record<string, string>;
+    },
   });
 
   const [nombre, setNombre] = useState("");
@@ -113,7 +128,14 @@ function SuperadminPage() {
                   params={{ id: c.id }}
                   className="flex-1 min-w-0 hover:opacity-80"
                 >
-                  <div className="font-medium">{c.nombre} {!c.activo && <span className="text-xs text-muted-foreground ml-2">(inactivo)</span>}</div>
+                  <div className="font-medium">
+                    {c.nombre} {!c.activo && <span className="text-xs text-muted-foreground ml-2">(inactivo)</span>}
+                    {tipos?.[c.id] && tipos[c.id] !== "produccion" && (
+                      <span className="ml-2 text-[10px] px-1.5 py-0.5 rounded bg-warning/15 text-warning uppercase tracking-wide">
+                        {tipos[c.id] === "prueba" ? "Prueba" : "Demo"}
+                      </span>
+                    )}
+                  </div>
                   <div className="text-xs text-muted-foreground">/{c.slug}</div>
                 </Link>
                 <div className="flex items-center gap-2">

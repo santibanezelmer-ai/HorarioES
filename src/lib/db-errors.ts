@@ -29,7 +29,7 @@ export function handleDbError(e: unknown, fallback = "Ocurrió un error. Intént
     case "23505":
       return "Ya existe un registro con ese nombre o valor único.";
     case "23503":
-      return "No se puede completar: hay registros relacionados.";
+      return "No se puede completar: hay registros relacionados (por ejemplo, asistencia, notas o libro de clases) que se deben conservar.";
     case "23502":
       return "Falta un campo obligatorio.";
     case "23514":

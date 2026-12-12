@@ -357,12 +357,20 @@ export async function loginOrActivateApoderadoImpl(emailInput: string, passwordI
 
   const newUserId = newUser.user.id;
 
-  // Asignar rol y colegio
-  await supabaseAdmin.from("user_roles").insert({
+  // Asignar rol y colegio. La familia se registra como «viewer»: el enum app_role no tiene
+  // «apoderado» y la base reconoce a la familia por la regla C1 (correo de la matrícula o de la
+  // ficha del pupilo). Antes se insertaba «apoderado» y la inserción fallaba sin aviso.
+  const { error: rolErr } = await supabaseAdmin.from("user_roles").insert({
     user_id: newUserId,
     colegio_id: primaryColegioId,
-    role: "apoderado",
+    role: "viewer",
   } as never);
+  if (rolErr) {
+    // Sin rol la cuenta quedaría inutilizable: se elimina la cuenta recién creada para que el
+    // apoderado pueda reintentar.
+    await supabaseAdmin.auth.admin.deleteUser(newUserId).catch(() => undefined);
+    throw new Error(`No se pudo asignar el acceso de apoderado: ${rolErr.message}`);
+  }
 
   await supabaseAdmin.from("profiles").upsert({
     user_id: newUserId,
@@ -476,15 +484,13 @@ export async function ensureApoderadoLinkedImpl(uid: string) {
   }
 
   if (targetColegioId) {
-    try {
-      await supabaseAdmin.from("user_roles").upsert({
-        user_id: uid,
-        colegio_id: targetColegioId,
-        role: "viewer",
-      } as never, { onConflict: "user_id,colegio_id,role" });
-    } catch (e) {
-      console.warn("[ensureApoderadoLinked] Warning updating user_roles:", e);
-    }
+    // supabase-js devuelve el error en vez de lanzarlo: se revisa explícitamente.
+    const { error: rolErr } = await supabaseAdmin.from("user_roles").upsert({
+      user_id: uid,
+      colegio_id: targetColegioId,
+      role: "viewer",
+    } as never, { onConflict: "user_id,colegio_id,role" });
+    if (rolErr) console.warn("[ensureApoderadoLinked] No se pudo asignar el rol viewer:", rolErr.code, rolErr.message);
 
     await supabaseAdmin
       .from("profiles")

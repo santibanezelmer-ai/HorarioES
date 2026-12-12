@@ -8,7 +8,7 @@ export type AppRole =
   | "editor"
   | "viewer"
   | "docente"
-  | "apoderado"
+  | "apoderado" // rol derivado en la interfaz; no existe en la base (ver useUserRoles)
   | "superadmin"
   | "direccion"
   | "inspectoria";
@@ -30,8 +30,17 @@ export function useUserRoles() {
         .select("role, colegio_id")
         .eq("user_id", userId!);
       if (error) throw error;
-      const rows = data ?? [];
-      return rows.map((r) => r.role as AppRole);
+      const roles = (data ?? []).map((r) => r.role as AppRole);
+      // «apoderado» no es un valor de la base (enum app_role): la familia se reconoce por la
+      // regla C1 (viewer cuyo correo coincide con una matrícula o la ficha del pupilo). Se
+      // consulta a la base para que el portal de familias coincida exactamente con la RLS.
+      if (!roles.some((r) => r !== "viewer")) {
+        const { data: familia } = await (supabase.rpc as unknown as (
+          fn: "soy_familia",
+        ) => Promise<{ data: boolean | null }>)("soy_familia");
+        if (familia === true) roles.push("apoderado");
+      }
+      return roles;
     },
   });
 }

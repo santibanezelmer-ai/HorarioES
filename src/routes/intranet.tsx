@@ -36,6 +36,7 @@ import { EmptyState } from "@/components/EmptyState";
 import { FichaApoderadoView } from "@/components/FichaApoderadoView";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { useConfirmacion } from "@/components/institucional";
+import { abrirArchivoIntranet, referenciaIntranet, tieneArchivo } from "@/lib/intranet-archivos";
 import {
   getIntranetPublicacionesSecure,
   getIntranetDocumentosSecure,
@@ -430,17 +431,15 @@ function IntranetPage() {
         const cleanName = archivoAdjuntoFile.name.replace(/[^a-zA-Z0-9.-]/g, "_");
         const filePath = `${colegioId}/${Date.now()}_${cleanName}`;
 
+        // Bucket privado: se guarda la referencia y el archivo se abre con URL firmada.
         const { error: uploadError } = await supabase.storage
           .from("intranet")
-          .upload(filePath, archivoAdjuntoFile, { upsert: true });
+          .upload(filePath, archivoAdjuntoFile, { upsert: false });
 
         if (uploadError) {
           console.warn("Storage upload warning, usando enlace:", uploadError);
         } else {
-          const { data: pubUrl } = supabase.storage
-            .from("intranet")
-            .getPublicUrl(filePath);
-          finalAdjuntoUrl = pubUrl.publicUrl;
+          finalAdjuntoUrl = referenciaIntranet(filePath);
         }
       }
 
@@ -512,17 +511,15 @@ function IntranetPage() {
       if (docFile) {
         bytes = docFile.size;
         const cleanName = docFile.name.replace(/[^a-zA-Z0-9.-]/g, "_");
-        const filePath = `documentos/${colegioId}/${Date.now()}_${cleanName}`;
+        // La carpeta del colegio va primero: la política de Storage la usa para autorizar.
+        const filePath = `${colegioId}/documentos/${Date.now()}_${cleanName}`;
 
         const { error: uploadErr } = await supabase.storage
           .from("intranet")
-          .upload(filePath, docFile, { upsert: true });
+          .upload(filePath, docFile, { upsert: false });
 
         if (!uploadErr) {
-          const { data: pubUrl } = supabase.storage
-            .from("intranet")
-            .getPublicUrl(filePath);
-          finalUrl = pubUrl.publicUrl;
+          finalUrl = referenciaIntranet(filePath);
         }
       }
 
@@ -960,15 +957,14 @@ function IntranetPage() {
                         </div>
                       </div>
                     </div>
-                    {doc.archivo_url && doc.archivo_url !== "#" ? (
-                      <a
-                        href={doc.archivo_url}
-                        target="_blank"
-                        rel="noreferrer"
+                    {tieneArchivo(doc.archivo_url) ? (
+                      <button
+                        type="button"
+                        onClick={() => abrirArchivoIntranet(doc.archivo_url).catch((e) => toast.error((e as Error).message))}
                         className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-surface border border-border hover:bg-surface-2 rounded-lg text-xs font-semibold shadow-sm transition-colors text-foreground shrink-0"
                       >
                         <Download className="w-3.5 h-3.5" /> Descargar
-                      </a>
+                      </button>
                     ) : (
                       <span className="text-xs text-muted-foreground italic shrink-0">
                         En revisión
@@ -1079,14 +1075,15 @@ function IntranetPage() {
                   <Paperclip className="w-4 h-4" />
                   {selectedPub.nombre_adjunto || "Documento oficial adjunto"}
                 </span>
-                <a
-                  href={selectedPub.archivo_adjunto_url}
-                  target="_blank"
-                  rel="noreferrer"
+                <button
+                  type="button"
+                  onClick={() =>
+                    abrirArchivoIntranet(selectedPub.archivo_adjunto_url!).catch((e) => toast.error((e as Error).message))
+                  }
                   className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-primary text-primary-foreground rounded-lg text-xs font-semibold shadow-sm hover:bg-primary/90"
                 >
                   <Download className="w-3.5 h-3.5" /> Descargar Adjunto
-                </a>
+                </button>
               </div>
             )}
 

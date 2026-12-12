@@ -243,6 +243,7 @@ export async function getColegioForAccessToken(accessToken: string) {
   const colegio = await runQuery<{ id: string; nombre: string; logo_url: string | null }>("Colegio", () =>
     supabaseAdmin.from("colegios").select("id, nombre, logo_url").eq("id", colegioId).maybeSingle()
   );
+  if (colegio) colegio.logo_url = await migrarLogoLegado(colegio.id, colegio.logo_url);
   return colegio ?? null;
 }
 
@@ -259,7 +260,36 @@ export async function updateColegioForAccessToken(accessToken: string, input: Co
 }
 
 /** Logo subido desde el computador o el celular: PNG ya reducido en el navegador. */
-const LOGO_BUCKET = "intranet"; // bucket público existente (también lo usa la Intranet)
+const LOGO_BUCKET = "logos"; // bucket público solo para logos; «intranet» es privado
+const LOGO_LEGADO = "/storage/v1/object/public/intranet/";
+
+/**
+ * Logos subidos antes de la Etapa 1 quedaron en el bucket «intranet», que pasa a ser privado.
+ * La primera vez que se lee el colegio, el logo se copia a «logos» y se actualiza la URL. Si algo
+ * falla se conserva la URL anterior (no se pierde el logo).
+ */
+async function migrarLogoLegado(colegioId: string, logoUrl: string | null): Promise<string | null> {
+  if (!logoUrl) return logoUrl;
+  const i = logoUrl.indexOf(LOGO_LEGADO);
+  if (i < 0) return logoUrl;
+  const rutaAnterior = decodeURIComponent(logoUrl.slice(i + LOGO_LEGADO.length).split("?")[0]);
+  if (!rutaAnterior.startsWith(`${colegioId}/`)) return logoUrl;
+  try {
+    const { data: archivo, error: errBajar } = await supabaseAdmin.storage.from("intranet").download(rutaAnterior);
+    if (errBajar || !archivo) throw errBajar ?? new Error("sin archivo");
+    const { error: errSubir } = await supabaseAdmin.storage
+      .from(LOGO_BUCKET)
+      .upload(rutaAnterior, archivo, { contentType: "image/png", upsert: true, cacheControl: "31536000" });
+    if (errSubir) throw errSubir;
+    const url = supabaseAdmin.storage.from(LOGO_BUCKET).getPublicUrl(rutaAnterior).data.publicUrl;
+    const { error: errGuardar } = await supabaseAdmin.from("colegios").update({ logo_url: url }).eq("id", colegioId);
+    if (errGuardar) throw errGuardar;
+    return url;
+  } catch (e) {
+    console.warn("[logo] No se pudo trasladar el logo al bucket de logos:", (e as Error)?.message ?? e);
+    return logoUrl;
+  }
+}
 const LOGO_BYTES_MAX = 2 * 1024 * 1024;
 const FIRMA_PNG = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
 
@@ -293,6 +323,18 @@ export async function importSchoolDataForAccessToken(accessToken: string, payloa
   const logs: { label: string; ok: boolean; detail: string }[] = [];
 
   if (replace) {
+    // Integridad (Etapa 1): cursos, asignaturas y estudiantes están referenciados por la
+    // asistencia, las notas y el libro de clases. El reemplazo total los borraría dejando ese
+    // historial huérfano, así que solo se permite en un colegio sin estudiantes.
+    const { count: alumnosExistentes, error: errConteo } = await supabaseAdmin
+      .from("alumnos").select("id", { count: "exact", head: true }).eq("colegio_id", colegioId);
+    if (errConteo) throw errConteo;
+    if ((alumnosExistentes ?? 0) > 0) {
+      throw new Error(
+        "No se puede reemplazar todo: el colegio ya tiene estudiantes con historial (asistencia, notas, libro de clases). " +
+          "Importa sin la opción «reemplazar» para agregar o actualizar datos.",
+      );
+    }
     const tables = ["schedule_slots", "pie_plan", "docente_blocks", "cursos", "docentes", "asignaturas", "espacios", "bloques"] as const;
     for (const table of tables) {
       await runQuery(`Limpiar ${table}`, () => supabaseAdmin.from(table).delete().eq("colegio_id", colegioId));

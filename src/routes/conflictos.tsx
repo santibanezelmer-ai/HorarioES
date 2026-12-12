@@ -1,7 +1,7 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { useMemo } from "react";
-import { AlertTriangle, CheckCircle2, ArrowRight } from "lucide-react";
+import { AlertTriangle, CheckCircle2, ArrowRight, UserX } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { withRetry } from "@/lib/db-retry";
 import { useAuth } from "@/lib/auth-context";
@@ -76,6 +76,15 @@ function ConflictosPage() {
       if (error) throw error; return data as Named[];
     },
   });
+  const { data: asignaturas = [] } = useQuery({
+    queryKey: ["asignaturas-min", colegioId], enabled: !!colegioId,
+    queryFn: async () => {
+      const { data, error } = await withRetry(() =>
+        supabase.from("asignaturas").select("id, nombre").eq("colegio_id", colegioId!)
+      );
+      if (error) throw error; return data as Named[];
+    },
+  });
   const { data: bloques = [] } = useQuery({
     queryKey: ["bloques", colegioId], enabled: !!colegioId,
     queryFn: async () => {
@@ -121,6 +130,29 @@ function ConflictosPage() {
     return out.sort((a, b) => a.dia - b.dia || a.slot - b.slot);
   }, [slots, cursos, docentes, espacios, bloques]);
 
+  // Bloques con asignatura pero sin docente: nadie puede pasar asistencia, completar el libro ni
+  // poner notas en ellos (salvo gestión), y no se pueden calcular reemplazos.
+  const sinDocente = useMemo(() => {
+    const cursosMap = Object.fromEntries(cursos.map((c) => [c.id, c.nombre]));
+    const asigMap = Object.fromEntries(asignaturas.map((a) => [a.id, a.nombre]));
+    const porCurso = new Map<string, { curso: string; bloques: { key: string; texto: string; orden: number }[] }>();
+    for (const s of slots) {
+      if (s.docente_id || !s.asignatura_id) continue;
+      const curso = cursosMap[s.curso_id] ?? "?";
+      let g = porCurso.get(s.curso_id);
+      if (!g) { g = { curso, bloques: [] }; porCurso.set(s.curso_id, g); }
+      g.bloques.push({
+        key: s.id,
+        texto: `${DIAS[s.dia] ?? `Día ${s.dia + 1}`} · ${bloques[s.slot]?.nombre ?? `Bloque ${s.slot + 1}`} · ${asigMap[s.asignatura_id] ?? "Asignatura"}`,
+        orden: s.dia * 100 + s.slot,
+      });
+    }
+    return [...porCurso.values()]
+      .map((g) => ({ ...g, bloques: g.bloques.sort((a, b) => a.orden - b.orden) }))
+      .sort((a, b) => a.curso.localeCompare(b.curso, "es"));
+  }, [slots, cursos, asignaturas, bloques]);
+  const totalSinDocente = sinDocente.reduce((n, g) => n + g.bloques.length, 0);
+
   return (
     <div>
       <PageHeader
@@ -165,6 +197,36 @@ function ConflictosPage() {
           ))}
         </div>
       )}
+
+      <section className="mt-8">
+        <h2 className="text-sm font-semibold mb-1 flex items-center gap-2">
+          <UserX className="w-4 h-4 text-warning" /> Bloques sin docente
+          <span className="text-xs font-normal text-muted-foreground">({totalSinDocente})</span>
+        </h2>
+        <p className="text-xs text-muted-foreground mb-3">
+          Clases con asignatura pero sin docente asignado. En ellas nadie puede pasar asistencia, completar el libro de
+          clases ni registrar notas. Asígnalas desde{" "}
+          <Link to="/horarios" className="text-primary hover:underline">Horarios</Link>.
+        </p>
+        {totalSinDocente === 0 ? (
+          <p className="text-sm text-muted-foreground">Todas las clases tienen docente asignado.</p>
+        ) : (
+          <div className="space-y-2">
+            {sinDocente.map((g) => (
+              <details key={g.curso} className="bg-surface border border-border rounded-2xl p-3 shadow-card">
+                <summary className="cursor-pointer text-sm font-medium">
+                  {g.curso} <span className="text-xs text-muted-foreground">· {g.bloques.length} bloque(s)</span>
+                </summary>
+                <ul className="mt-2 space-y-1">
+                  {g.bloques.map((b) => (
+                    <li key={b.key} className="text-xs text-muted-foreground">{b.texto}</li>
+                  ))}
+                </ul>
+              </details>
+            ))}
+          </div>
+        )}
+      </section>
     </div>
   );
 }

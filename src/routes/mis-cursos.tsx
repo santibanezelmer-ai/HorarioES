@@ -191,6 +191,21 @@ function AlumnosManager({ cursoId, colegioId }: { cursoId: string; colegioId: st
     onError: (e) => toast.error(handleDbError(e)),
   });
 
+  // Un alumno con historial (asistencia, notas, libro, eventos) no se puede borrar: la base lo
+  // impide para no dejar registros huérfanos. En ese caso se ofrece marcarlo como retirado.
+  const retirar = useMutation({
+    mutationFn: async (id: string) => {
+      const hoy = new Date().toLocaleDateString("en-CA");
+      const { error } = await supabase.from("alumnos").update({ retirado_en: hoy } as never).eq("id", id);
+      if (error) throw error;
+    },
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey });
+      toast.success("Alumno marcado como retirado. Su historial se conserva.");
+    },
+    onError: (e) => toast.error(handleDbError(e)),
+  });
+
   const remove = useMutation({
     mutationFn: async (id: string) => {
       const { error } = await supabase.from("alumnos").delete().eq("id", id);
@@ -201,7 +216,18 @@ function AlumnosManager({ cursoId, colegioId }: { cursoId: string; colegioId: st
       setToDelete(null);
       toast.success("Alumno eliminado");
     },
-    onError: (e) => toast.error(handleDbError(e)),
+    onError: (e, id) => {
+      if ((e as { code?: string })?.code === "23503") {
+        setToDelete(null);
+        toast.error("Este alumno tiene asistencia, notas u otros registros y no se puede eliminar.", {
+          description: "Para conservar su historial, márcalo como retirado.",
+          duration: 12000,
+          action: { label: "Marcar como retirado", onClick: () => retirar.mutate(id) },
+        });
+        return;
+      }
+      toast.error(handleDbError(e));
+    },
   });
 
   return (
