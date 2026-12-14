@@ -2,8 +2,8 @@
 
 Réplica local de las tablas, funciones, triggers y políticas RLS de matrícula de producción.
 Sirve para probar las migraciones `20261214174847` (ya aplicada en producción) y
-`20261215120000` (preparada, **no** aplicada), además de su rollback
-`supabase/rollback/cierre_seguridad_matricula_down.sql`. No usa ramas de Supabase ni producción.
+`20261215120000` (aplicada en producción el 2026-12-14) y `20261215130000`, con sus rollbacks en
+`supabase/rollback/`. No usa ramas de Supabase ni producción.
 
 ## Requisitos y ejecución
 
@@ -40,9 +40,14 @@ lista de fallos y código de salida distinto de cero.
    y `11-despues.sql` (G corregido; el docente corrige y reenvía su ficha observada; límites).
 6. Migración `20261215120000`: guarda que aborta sin cambios si hay perfiles con colegio sin rol,
    aplicación, guarda de doble aplicación, verificación de que no altera políticas.
-7. Rollback: huella completa (funciones, permisos, políticas, triggers) igual al estado inicial,
-   md5 iguales a producción, guarda de doble rollback, matrices otra vez y reaplicación con la
-   misma huella.
+7. Rollback: huella completa (funciones, permisos, políticas, triggers y tablas) igual al estado
+   inicial, md5 iguales a producción, guarda de doble rollback, matrices otra vez y reaplicación con
+   la misma huella.
+8. Migración `20261215130000` (asignación de fichas a docentes para ver e imprimir): guardas,
+   aplicación, verificación de que solo cambia lo previsto, `13-asignacion.sql` (el docente
+   asignado ve, abre e imprime solo sus fichas y el curso de ellas; no edita, no verifica, no
+   oficializa; nadie más gana acceso; docente sin cuenta; integridad entre colegios), rollback y
+   reaplicación.
 
 Cada sesión de usuario se simula con `set local role authenticated` y
 `set_config('request.jwt.claims', …)`, igual que PostgREST.

@@ -66,6 +66,15 @@ select v.id::uuid, v.col::uuid, v.per::uuid, v.cur::uuid, v.est::public.matricul
   ('e0000000-0000-0000-0000-000000000007','c0000000-0000-0000-0000-00000000000a','d0000000-0000-0000-0000-00000000000a','f0000000-0000-0000-0000-00000000000a','observada','M07','20678901-8',null,'Observada','a0000000-0000-0000-0000-000000000012',null,null,'MAT-T-07')
   ) v(id, col, per, cur, est, nom, run, mail, motivo, ing, alu, num, cod);
 
+-- Fichas docentes (d0c…NN): 04, 05 y 12 (ex docente, sin rol) en A con cuenta; 20 en A sin cuenta;
+-- 06 en B con cuenta.
+insert into public.docentes (id, colegio_id, nombre, user_id) values
+  ('d0c00000-0000-0000-0000-000000000004', 'c0000000-0000-0000-0000-00000000000a', 'Docente 04', 'a0000000-0000-0000-0000-000000000004'),
+  ('d0c00000-0000-0000-0000-000000000005', 'c0000000-0000-0000-0000-00000000000a', 'Docente 05', 'a0000000-0000-0000-0000-000000000005'),
+  ('d0c00000-0000-0000-0000-000000000012', 'c0000000-0000-0000-0000-00000000000a', 'Ex docente 12', 'a0000000-0000-0000-0000-000000000012'),
+  ('d0c00000-0000-0000-0000-000000000020', 'c0000000-0000-0000-0000-00000000000a', 'Docente sin cuenta', null),
+  ('d0c00000-0000-0000-0000-000000000006', 'c0000000-0000-0000-0000-00000000000b', 'Docente 06', 'a0000000-0000-0000-0000-000000000006');
+
 -- Registros de convivencia en ambos colegios (para el aislamiento por colegio).
 insert into public.anotaciones (colegio_id, alumno_id, descripcion) values
   ('c0000000-0000-0000-0000-00000000000a', 'b0000000-0000-0000-0000-000000000001', 'A hijo fam'),
