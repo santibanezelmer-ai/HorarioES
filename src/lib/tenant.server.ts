@@ -67,9 +67,30 @@ export async function validateAndSetActiveColegioImpl(accessToken: string, slug:
       .eq("user_id", uid).eq("colegio_id", c.id);
     if (!m || m.length === 0) {
       let matched = false;
-      let matchedRole: "apoderado" | "docente" = "apoderado";
+      let matchedRole: string = "apoderado";
+      let invitacionId: string | null = null;
 
       if (email) {
+        // 0. Invitación pendiente y vigente a este colegio (cualquier rol). Antes solo se
+        //    reclamaba en segundo plano (linkPendingInvitations), en paralelo con esta validación:
+        //    si esta llegaba primero, el usuario invitado recibía "No perteneces a este colegio".
+        const { data: invCheck } = await supabaseAdmin
+          .from("invitaciones")
+          .select("id, role")
+          .eq("colegio_id", c.id)
+          .ilike("email", email)
+          .is("accepted_at", null)
+          .gt("expires_at", new Date().toISOString())
+          .order("created_at", { ascending: false })
+          .limit(1);
+        if (invCheck && invCheck.length > 0) {
+          matched = true;
+          matchedRole = invCheck[0].role;
+          invitacionId = invCheck[0].id;
+        }
+      }
+
+      if (email && !matched) {
         // 1. Verificar si el usuario corresponde a un docente registrado en este colegio
         const { data: docCheck } = await supabaseAdmin
           .from("docentes")
@@ -111,11 +132,16 @@ export async function validateAndSetActiveColegioImpl(accessToken: string, slug:
       }
 
       if (matched) {
-        await supabaseAdmin.from("user_roles").insert({
-          user_id: uid,
-          colegio_id: c.id,
-          role: matchedRole,
-        } as never);
+        await supabaseAdmin.from("user_roles").upsert(
+          { user_id: uid, colegio_id: c.id, role: matchedRole } as never,
+          { onConflict: "user_id,colegio_id,role", ignoreDuplicates: true },
+        );
+        if (invitacionId) {
+          await supabaseAdmin
+            .from("invitaciones")
+            .update({ accepted_at: new Date().toISOString() } as never)
+            .eq("id", invitacionId);
+        }
       } else {
         throw new Error("No perteneces a este colegio");
       }
