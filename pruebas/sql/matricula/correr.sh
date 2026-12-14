@@ -37,7 +37,7 @@ huella() { huella_texto | md5sum | cut -d' ' -f1; }
 huella_texto() { # esquema completo, sin datos: funciones (cuerpo y permisos), políticas y triggers
   q -At -c "select 'f '||n.nspname||'.'||p.proname||'('||pg_get_function_identity_arguments(p.oid)||') '||md5(p.prosrc)||' '||coalesce(array_to_string(p.proacl,','),'')
       from pg_proc p join pg_namespace n on n.oid=p.pronamespace where n.nspname in ('public','private','matricula_priv','c1_rls')
-    union all select 'p '||schemaname||'.'||tablename||' '||policyname||' '||permissive||' '||cmd||' '||array_to_string(roles,',')||' '||coalesce(qual,'')||' '||coalesce(with_check,'') from pg_policies
+    union all select replace('p '||schemaname||'.'||tablename||' '||policyname||' '||permissive||' '||cmd||' '||array_to_string(roles,',')||' '||coalesce(qual,'')||' '||coalesce(with_check,''), E'\\n', ' ') from pg_policies
     union all select 't '||tgrelid::regclass::text||' '||pg_get_triggerdef(oid) from pg_trigger where not tgisinternal
     union all select 'r '||c.oid::regclass::text||' '||coalesce(array_to_string(c.relacl,','),'')||' rls='||c.relrowsecurity
       from pg_class c join pg_namespace n on n.oid=c.relnamespace where c.relkind='r' and n.nspname in ('public','private','matricula_priv')" | LC_ALL=C sort
@@ -148,6 +148,37 @@ comparar_huellas_politicas
 debe_abortar $DOWN2 "no está aplicada o ya se revirtió"
 matriz 12-comun.sql
 if q -f $MIG2 >"$TMP/out" 2>&1 && [ "$(huella)" = "$H3" ]; then ok "reaplicación deja la misma huella"; else falla "reaplicación 20261215130000"; grep ERROR "$TMP/out"; fi
+
+MIG3=$RAIZ/supabase/migrations/20261215140000_rendimiento_rls_indices.sql
+DOWN3=$RAIZ/supabase/rollback/rendimiento_rls_indices_down.sql
+indices() { q -At -c "select indexrelid::regclass::text from pg_index x join pg_class c on c.oid=x.indrelid join pg_namespace n on n.oid=c.relnamespace where n.nspname='public' order by 1"; }
+paso "20261215140000: rendimiento (auth.uid() envuelto en RLS + índices de FK)"
+H4=$(huella); huella_texto >"$TMP/h4"; indices >"$TMP/i4"
+debe_abortar $DOWN3 "no está aplicada o ya se revirtió"
+if q -f $MIG3 >"$TMP/out" 2>&1; then ok "aplica 20261215140000 ($(grep -o 'rendimiento: .*' "$TMP/out"))"; else falla "aplica 20261215140000"; grep ERROR "$TMP/out"; fi
+H5=$(huella)
+debe_abortar $MIG3 "ya existe: la migración parece aplicada"
+n=$(q -At -c "select count(*) from pg_policies where schemaname='public' and regexp_replace(coalesce(qual,'')||' '||coalesce(with_check,''), '\( SELECT auth\.(uid|jwt|role)\(\) AS (uid|jwt|role)\)', '', 'g') ~ 'auth\.(uid|jwt|role)\(\)'")
+[ "$n" = "0" ] && ok "ninguna política conserva auth.uid() sin envolver" || falla "$n políticas sin envolver"
+# Solo cambia el texto de USING/WITH CHECK: nombre, tabla, tipo, comando y roles idénticos.
+meta() { q -At -c "select tablename||' '||policyname||' '||permissive||' '||cmd||' '||array_to_string(roles,',') from pg_policies order by 1"; }
+diff <(huella_texto | grep '^p ' | awk '{print $2,$3}' | sort) <(grep '^p ' "$TMP/h4" | awk '{print $2,$3}' | sort) >/dev/null && ok "mismas políticas (tabla y nombre)" || falla "cambió el conjunto de políticas"
+cambios=$(huella_texto | diff "$TMP/h4" - | grep -E '^[<>] ' | grep -v -E '^[<>] p ' || true)
+[ -z "$cambios" ] && ok "funciones, permisos y triggers sin cambios" || { falla "cambios fuera de políticas"; echo "$cambios" | head; }
+huella_texto | grep '^p ' | sed -E 's/\( SELECT auth\.(uid|jwt|role)\(\) AS (uid|jwt|role)\)/auth.\1()/g' | LC_ALL=C sort >"$TMP/p5n"
+grep '^p ' "$TMP/h4" | sed -E 's/\( SELECT auth\.(uid|jwt|role)\(\) AS (uid|jwt|role)\)/auth.\1()/g' | LC_ALL=C sort >"$TMP/p4n"
+diff -q "$TMP/p4n" "$TMP/p5n" >/dev/null && ok "quitando el envoltorio, cada política es idéntica a la anterior (tipo, comando, roles, expresión)" || { falla "las políticas difieren más allá del envoltorio"; diff "$TMP/p4n" "$TMP/p5n" | head -6; }
+
+paso "Con 20261215140000 (mismo comportamiento de acceso)"
+matriz 12-comun.sql; matriz 11-despues.sql; matriz 13-asignacion.sql
+
+paso "Rollback de 20261215140000"
+if q -f $DOWN3 >"$TMP/out" 2>&1; then ok "rollback aplicado (cada política verificada contra su texto original)"; else falla "rollback 20261215140000"; grep ERROR "$TMP/out"; fi
+[ "$(huella)" = "$H4" ] && ok "huella tras rollback = estado previo" || { falla "huella tras rollback ≠ previa"; huella_texto | diff "$TMP/h4" - | head -10; }
+indices | diff -q - "$TMP/i4" >/dev/null && ok "índices tras rollback = estado previo" || falla "índices distintos tras rollback"
+debe_abortar $DOWN3 "no está aplicada o ya se revirtió"
+matriz 12-comun.sql; matriz 13-asignacion.sql
+if q -f $MIG3 >"$TMP/out" 2>&1 && [ "$(huella)" = "$H5" ]; then ok "reaplicación deja la misma huella"; else falla "reaplicación 20261215140000"; grep ERROR "$TMP/out"; fi
 
 echo
 if [ "$fallos" -eq 0 ]; then echo "RESULTADO: OK ($oks comprobaciones)"; else echo "RESULTADO: $fallos FALLOS ($oks OK)"; exit 1; fi

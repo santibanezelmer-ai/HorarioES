@@ -29,7 +29,7 @@ function CoberturaPage() {
   const { data: cursos = [] } = useQuery({
     queryKey: ["cursos-min", colegioId], enabled: !!colegioId,
     queryFn: async () => {
-      const { data, error } = await supabase.from("cursos").select("id, nombre").eq("colegio_id", colegioId!).order("nombre");
+      const { data, error } = await supabase.from("cursos").select("id, nombre, nivel, prof_jefe_id").eq("colegio_id", colegioId!).order("nombre");
       if (error) throw error;
       return data as Curso[];
     },

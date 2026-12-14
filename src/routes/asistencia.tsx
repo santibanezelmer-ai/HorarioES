@@ -331,7 +331,7 @@ function EventosBloque({ colegioId, cursoId, fecha, alumnos }: {
     queryKey: ["bloques", colegioId],
     queryFn: async () => {
       const { data, error } = await supabase
-        .from("bloques").select("id, nombre, hora, orden").eq("colegio_id", colegioId).order("orden");
+        .from("bloques").select("id, nombre, hora, orden, tipo").eq("colegio_id", colegioId).order("orden");
       if (error) throw error;
       return (data ?? []) as Bloque[];
     },

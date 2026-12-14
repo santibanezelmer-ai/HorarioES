@@ -71,7 +71,7 @@ function PlanificacionesPage() {
     enabled: !!colegioId,
     queryFn: async () => {
       const { data } = await withRetry(() =>
-        supabase.from("docentes").select("id, nombre").eq("colegio_id", colegioId!).order("nombre")
+        supabase.from("docentes").select("id, nombre, color, dias, horas_utp").eq("colegio_id", colegioId!).order("nombre")
       );
       return (data ?? []) as { id: string; nombre: string }[];
     },

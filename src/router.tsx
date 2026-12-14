@@ -59,6 +59,9 @@ export const getRouter = () => {
     routeTree,
     context: {},
     scrollRestoration: true,
+    // Precarga el código de la ruta al pasar el cursor o enfocar un enlace.
+    // No hay loaders de datos (salvo unirse.$token), así que solo baja JS.
+    defaultPreload: "intent",
     defaultPreloadStaleTime: 0,
     defaultErrorComponent: DefaultErrorComponent as any,
   });

@@ -84,7 +84,7 @@ function HorariosPage() {
   });
 
   const { data: cursos = [] } = useQuery({
-    queryKey: ["cursos-min", colegioId],
+    queryKey: ["cursos-min", colegioId, "carga"],
     enabled: !!colegioId,
     queryFn: async () => {
       const { data, error } = await withRetry(() =>

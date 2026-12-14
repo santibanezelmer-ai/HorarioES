@@ -88,14 +88,14 @@ function ConvivenciaPage() {
   const { data: cursos = [] } = useQuery({
     queryKey: ["cursos-min", colegioId], enabled: !!colegioId,
     queryFn: async () => {
-      const { data, error } = await supabase.from("cursos").select("id, nombre, prof_jefe_id").eq("colegio_id", colegioId!).order("nombre");
+      const { data, error } = await supabase.from("cursos").select("id, nombre, nivel, prof_jefe_id").eq("colegio_id", colegioId!).order("nombre");
       if (error) throw error;
       return data as Curso[];
     },
   });
 
   const { data: alumnos = [] } = useQuery({
-    queryKey: ["alumnos-all", colegioId], enabled: !!colegioId,
+    queryKey: ["alumnos-min", colegioId], enabled: !!colegioId,
     queryFn: async () => {
       const { data, error } = await supabase.from("alumnos")
         .select("id, nombres, apellidos, curso_id, numero_lista")

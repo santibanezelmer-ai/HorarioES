@@ -48,7 +48,7 @@ function EstudiantesPage() {
     queryKey: ["cursos-min", colegioId], enabled: !!colegioId,
     queryFn: async () => {
       const { data, error } = await supabase.from("cursos")
-        .select("id, nombre, nivel").eq("colegio_id", colegioId!).order("nombre");
+        .select("id, nombre, nivel, prof_jefe_id").eq("colegio_id", colegioId!).order("nombre");
       if (error) throw error;
       return data as Curso[];
     },

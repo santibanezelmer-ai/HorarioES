@@ -7,7 +7,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { withRetry } from "@/lib/db-retry";
 
 type Resultado<T> = { data: T | null; error: unknown };
-const VIGENCIA_MS = 30_000; // igual que el staleTime por defecto de la aplicación
+const VIGENCIA_MS = 60_000; // igual que el staleTime por defecto de la aplicación
 
 async function compartida<T>(
   qc: QueryClient,

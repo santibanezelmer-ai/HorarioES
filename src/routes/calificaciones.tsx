@@ -1,4 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
+import { enParalelo } from "@/lib/concurrencia";
 import { useState, useMemo, useEffect } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
@@ -191,12 +192,13 @@ function CalificacionesPage() {
         const { error } = await supabase.from("calificaciones").insert(toInsert as never);
         if (error) throw error;
       }
-      for (const u of toUpdate) {
+      // Antes: una actualización tras otra (N viajes secuenciales). Ahora hasta 6 a la vez.
+      await enParalelo(toUpdate, 6, async (u) => {
         const { error } = await supabase.from("calificaciones")
           .update({ nota: u.nota, descripcion: u.descripcion, fecha: u.fecha, ponderacion: u.ponderacion } as never)
           .eq("id", u.id);
         if (error) throw error;
-      }
+      });
       if (toDelete.length) {
         const { error } = await supabase.from("calificaciones").delete().in("id", toDelete);
         if (error) throw error;

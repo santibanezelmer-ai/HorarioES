@@ -291,6 +291,7 @@ function MatriculaAdminPage() {
       setApprovingMatricula(null);
       queryClient.invalidateQueries({ queryKey: ["matriculas-list"] });
       queryClient.invalidateQueries({ queryKey: ["alumnos-all"] });
+      queryClient.invalidateQueries({ queryKey: ["alumnos-min"] });
     },
     onError: (err: unknown) => {
       toast.error(mensajeErrorMatricula(err, "No se pudo oficializar la matrícula"));
@@ -551,6 +552,7 @@ function MatriculaAdminPage() {
       setNuevaFicha(crearFichaExtendidaVacia(periodoActivo?.anio || 2026));
       queryClient.invalidateQueries({ queryKey: ["matriculas-list"] });
       queryClient.invalidateQueries({ queryKey: ["alumnos-all"] });
+      queryClient.invalidateQueries({ queryKey: ["alumnos-min"] });
     },
     onError: (err: unknown) => {
       toast.error(mensajeErrorMatricula(err, "Error al registrar matrícula presencial"));
