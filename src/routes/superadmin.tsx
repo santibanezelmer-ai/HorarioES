@@ -53,7 +53,7 @@ function SuperadminPage() {
   const qc = useQueryClient();
 
   const { data: chk, isLoading: checking } = useQuery({
-    queryKey: ["is-superadmin"],
+    queryKey: ["is-superadmin", session?.user?.id],
     enabled: !!accessToken,
     queryFn: () => checkSuperadmin({ data: { accessToken: accessToken! } }),
   });

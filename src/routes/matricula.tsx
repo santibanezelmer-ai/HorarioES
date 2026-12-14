@@ -1,4 +1,5 @@
 import { createFileRoute, Link, useNavigate, Outlet, useChildMatches } from "@tanstack/react-router";
+import { useCursosVisibles } from "@/lib/use-cursos-visibles";
 import { useState, useMemo } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import {
@@ -173,8 +174,9 @@ function MatriculaAdminPage() {
   const [isPeriodosModalOpen, setIsPeriodosModalOpen] = useState(false);
 
   // Períodos de matrícula del establecimiento (con validación de permisos en servidor)
-  const { data: periodosInfo } = useQuery({
-    queryKey: ["periodos-matricula-admin", colegioId, accessToken],
+  // La clave usa el usuario, no el token: al renovarse el token (cada hora) no se repite la consulta.
+  const { data: periodosInfo, isError: errorPeriodos } = useQuery({
+    queryKey: ["periodos-matricula-admin", colegioId, session?.user?.id],
     enabled: !!colegioId && !!accessToken,
     queryFn: () => getPeriodosMatricula({ data: { accessToken: accessToken! } }),
   });
@@ -189,9 +191,13 @@ function MatriculaAdminPage() {
   const hayMultiplesActivos = Boolean(periodosInfo?.hayMultiplesActivos);
 
   // Periodo activo (toma primero la lista del servidor y mantiene respaldo por consulta directa)
+  // Respaldo: solo se consulta si el servidor falló o no informó un período activo
+  // (antes se pedía siempre, en paralelo, aunque no se usara).
+  const necesitaRespaldoPeriodo =
+    errorPeriodos || (periodosInfo !== undefined && !(periodosInfo.periodos ?? []).some((p) => p.activo));
   const { data: periodoActivoDirecto } = useQuery({
     queryKey: ["periodo-activo", colegioId],
-    enabled: !!colegioId,
+    enabled: !!colegioId && necesitaRespaldoPeriodo,
     queryFn: async () => {
       const { data, error } = await supabase
         .from("periodos_matricula")
@@ -235,19 +241,8 @@ function MatriculaAdminPage() {
   });
 
   // Lista de cursos
-  const { data: cursos = [] } = useQuery({
-    queryKey: ["cursos-matricula", colegioId],
-    enabled: !!colegioId,
-    queryFn: async () => {
-      const { data, error } = await supabase
-        .from("cursos")
-        .select("id, nombre, nivel")
-        .eq("colegio_id", colegioId!)
-        .order("nombre");
-      if (error) throw error;
-      return data || [];
-    },
-  });
+  // Misma consulta que otras pantallas (clave compartida): se pide una sola vez por colegio
+  const { data: cursos = [] } = useCursosVisibles();
 
   const opcionesCursoMatricula = useMemo(
     () => construirOpcionesCursoMatricula(cursos),
@@ -256,7 +251,9 @@ function MatriculaAdminPage() {
 
   // Lista de matrículas
   const { data: matriculas = [], isLoading } = useQuery({
-    queryKey: ["matriculas-list", colegioId, periodoActivo?.id],
+    // Sin el período en la clave: la consulta no filtra por período y, al cargarse este,
+    // el cambio de clave descargaba el libro completo por segunda vez.
+    queryKey: ["matriculas-list", colegioId],
     enabled: !!colegioId,
     queryFn: async () => {
       const { data, error } = await supabase

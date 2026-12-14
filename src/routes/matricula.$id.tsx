@@ -1,4 +1,5 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
+import { useCursosVisibles } from "@/lib/use-cursos-visibles";
 import { useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import {
@@ -335,19 +336,8 @@ function FichaMatriculaAdminPage() {
   });
 
   // Cursos disponibles para asignar
-  const { data: cursos = [] } = useQuery({
-    queryKey: ["cursos-select", colegioId],
-    enabled: !!colegioId,
-    queryFn: async () => {
-      const { data, error } = await supabase
-        .from("cursos")
-        .select("id, nombre, nivel")
-        .eq("colegio_id", colegioId!)
-        .order("nombre", { ascending: true });
-      if (error) throw error;
-      return data || [];
-    },
-  });
+  // Misma consulta que otras pantallas (clave compartida): se pide una sola vez por colegio
+  const { data: cursos = [] } = useCursosVisibles();
 
   // Mutación: Guardar la Ficha Admisión 2026 (antecedentes en `datos_ficha`).
   // Solo se envían las columnas que realmente cambiaron, para no reescribir lo que declaró el

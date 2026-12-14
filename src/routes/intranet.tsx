@@ -228,7 +228,7 @@ function IntranetPage() {
 
   // Consulta de publicaciones
   const { data: publicaciones = [], isLoading: pubsLoading } = useQuery({
-    queryKey: ["intranet-publicaciones", colegioId, accessToken],
+    queryKey: ["intranet-publicaciones", colegioId, session?.user?.id],
     enabled: !!colegioId || !!accessToken,
     queryFn: async () => {
       if (accessToken) {
@@ -255,7 +255,7 @@ function IntranetPage() {
 
   // Consulta de documentos oficiales
   const { data: documentos = [], isLoading: docsLoading } = useQuery({
-    queryKey: ["intranet-documentos", colegioId, accessToken],
+    queryKey: ["intranet-documentos", colegioId, session?.user?.id],
     enabled: !!colegioId || !!accessToken,
     queryFn: async () => {
       if (accessToken) {
