@@ -28,7 +28,13 @@ import {
 } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { withRetry } from "@/lib/db-retry";
-import { asistenciaHoyCursos, docentesNombres } from "@/lib/consultas-compartidas";
+import { docentesNombres } from "@/lib/consultas-compartidas";
+import {
+  fetchIndicadoresMatricula,
+  fetchResumenColegio,
+  mensajeErrorIndicadores,
+  puedeVerIndicadoresInstitucionales,
+} from "@/lib/indicadores";
 import { useAuth } from "@/lib/auth-context";
 import { useUserRoles } from "@/lib/use-role";
 import { primaryRole, ROLE_LABEL, type AppRole } from "@/lib/roles";
@@ -38,6 +44,7 @@ import { useColegioConfig, DEFAULT_CONFIG } from "@/lib/use-colegio-config";
 import { useColegioActual } from "@/lib/use-colegio-actual";
 import { useMyDocente } from "@/lib/use-my-docente";
 import { useNotificaciones } from "@/lib/use-notificaciones";
+import { Button } from "@/components/ui/button";
 import { QuickAction, SectionHeader, StatCard, type Tono } from "@/components/institucional";
 import { EmptyState } from "@/components/EmptyState";
 
@@ -57,7 +64,6 @@ const PRIVILEGIADOS: AppRole[] = [
 ];
 
 // ── Utilidades ─────────────────────────────────────────────────────────────────────────────
-const hoyISO = () => new Date().toISOString().slice(0, 10);
 const haceDiasISO = (n: number) => {
   const d = new Date();
   d.setDate(d.getDate() - n);
@@ -99,104 +105,20 @@ async function contar(
   return r.error ? null : (r.count ?? 0);
 }
 
-// ── Métricas del establecimiento (personal directivo y administrativo) ────────────────────
+// ── Métricas del establecimiento (personal directivo y administrativo, vistas F4.1) ────────
 function useMetricasColegio(habilitado: boolean) {
   const { profile } = useAuth();
   const colegioId = profile?.colegio_id;
   const qc = useQueryClient();
   return useQuery({
-    queryKey: ["dashboard-institucional", colegioId],
+    queryKey: ["dashboard-institucional-v2", colegioId],
     enabled: habilitado && !!colegioId,
     staleTime: 30_000,
     queryFn: async () => {
       const c = colegioId!;
-      const hoy = hoyISO();
-      const desde30 = haceDiasISO(30);
-      const desde7 = haceDiasISO(7);
-      const n = (
-        t: "docentes" | "cursos" | "alumnos" | "schedule_slots" | "intranet_publicaciones",
-      ) =>
-        contar(() =>
-          supabase.from(t).select("id", { count: "exact", head: true }).eq("colegio_id", c),
-        );
-
-      const [
-        docentes,
-        cursos,
-        alumnos,
-        slots,
-        publicaciones,
-        asist30Total,
-        asist30Presentes,
-        matriculasPendientes,
-        atrasosHoy,
-        retirosHoy,
-        libro7,
-        planifPorRevisar,
-        califs,
-        asistHoy,
-        libroReciente,
-        listaDocentes,
-      ] = await Promise.all([
-        n("docentes"),
-        n("cursos"),
-        n("alumnos"),
-        n("schedule_slots"),
-        n("intranet_publicaciones"),
-        contar(() =>
-          supabase
-            .from("asistencias")
-            .select("id", { count: "exact", head: true })
-            .eq("colegio_id", c)
-            .gte("fecha", desde30),
-        ),
-        contar(() =>
-          supabase
-            .from("asistencias")
-            .select("id", { count: "exact", head: true })
-            .eq("colegio_id", c)
-            .gte("fecha", desde30)
-            .in("estado", ["presente", "atrasado"]),
-        ),
-        contar(() =>
-          supabase
-            .from("matriculas")
-            .select("id", { count: "exact", head: true })
-            .eq("colegio_id", c)
-            .in("estado", ["solicitada", "en_revision", "observada", "verificada"]),
-        ),
-        contar(() =>
-          supabase
-            .from("atrasos")
-            .select("id", { count: "exact", head: true })
-            .eq("colegio_id", c)
-            .eq("fecha", hoy),
-        ),
-        contar(() =>
-          supabase
-            .from("retiros")
-            .select("id", { count: "exact", head: true })
-            .eq("colegio_id", c)
-            .eq("fecha", hoy),
-        ),
-        contar(() =>
-          supabase
-            .from("libro_clases")
-            .select("id", { count: "exact", head: true })
-            .eq("colegio_id", c)
-            .gte("fecha", desde7),
-        ),
-        contar(() =>
-          supabase
-            .from("planificaciones")
-            .select("id", { count: "exact", head: true })
-            .eq("colegio_id", c)
-            .eq("estado", "entregada"),
-        ),
-        withRetry(() =>
-          supabase.from("calificaciones").select("nota").eq("colegio_id", c).limit(1000),
-        ),
-        asistenciaHoyCursos(qc, c, hoy),
+      const [resumen, matricula, libroReciente, listaDocentes] = await Promise.all([
+        fetchResumenColegio(c),
+        fetchIndicadoresMatricula(c),
         withRetry(() =>
           supabase
             .from("libro_clases")
@@ -208,30 +130,40 @@ function useMetricasColegio(habilitado: boolean) {
         docentesNombres(qc, c),
       ]);
 
-      const notas = (califs.data ?? [])
-        .map((x) => Number(x.nota))
-        .filter((v) => !Number.isNaN(v) && v > 0);
       const docMap = new Map((listaDocentes.data ?? []).map((d) => [d.id, d.nombre]));
       return {
-        docentes,
-        cursos,
-        alumnos,
-        slots,
-        publicaciones,
-        asistencia30: asist30Total
-          ? { pct: ((asist30Presentes ?? 0) / asist30Total) * 100, registros: asist30Total }
-          : null,
-        matriculasPendientes,
-        atrasosHoy,
-        retirosHoy,
-        libro7,
-        planifPorRevisar,
-        promedio: notas.length
-          ? { valor: notas.reduce((a, b) => a + b, 0) / notas.length, n: notas.length }
-          : null,
-        cursosConAsistenciaHoy: asistHoy.error
-          ? null
-          : new Set((asistHoy.data ?? []).map((x) => x.curso_id)).size,
+        docentes: resumen?.docentes_total ?? null,
+        cursos: resumen?.cursos_total ?? null,
+        alumnos: resumen?.alumnos_activos ?? null,
+        alumnosRetirados: resumen?.alumnos_retirados ?? 0,
+        slots: resumen?.slots_total ?? null,
+        publicaciones: resumen?.publicaciones_activas ?? null,
+        asistencia30:
+          resumen && resumen.asist_30d_total > 0 && resumen.asist_30d_pct_efectiva !== null
+            ? {
+                pctEfectiva: resumen.asist_30d_pct_efectiva,
+                pctPuntual: resumen.asist_30d_pct_puntual,
+                atrasados: resumen.asist_30d_atrasados,
+                huerfanas: resumen.asist_30d_huerfanas,
+                registros: resumen.asist_30d_total,
+              }
+            : null,
+        matriculasPendientes: matricula ? matricula.pendientes : null,
+        atrasosHoy: resumen?.atrasos_hoy ?? null,
+        retirosHoy: resumen?.retiros_hoy ?? null,
+        libro7: resumen?.libro_7d_total ?? null,
+        planifPorRevisar: resumen?.planif_por_revisar ?? null,
+        promedio:
+          resumen && resumen.calif_total > 0 && resumen.promedio_calificaciones !== null
+            ? {
+                valorCalificaciones: resumen.promedio_calificaciones,
+                valorPorEstudiante: resumen.promedio_por_estudiante,
+                estudiantes: resumen.estudiantes_con_notas,
+                insuficientes: resumen.evaluaciones_insuficientes_total,
+                n: resumen.calif_total,
+              }
+            : null,
+        cursosConAsistenciaHoy: resumen ? resumen.cursos_con_asistencia_hoy : null,
         actividad: (libroReciente.data ?? []).map((l) => ({
           id: l.id,
           fecha: l.fecha,
@@ -516,8 +448,20 @@ function Dashboard() {
     else if (isApoderadoOnly) navigate({ to: "/intranet", replace: true });
   }, [isApoderadoOnly, isPlatformOnly, rolesLoading, navigate]);
 
-  const institucional = !rolesLoading && !isDocenteOnly && !isPlatformOnly && !isApoderadoOnly;
-  const { data: m, isLoading: mCargando } = useMetricasColegio(institucional);
+  const puedeInstitucional =
+    !rolesLoading &&
+    !isDocenteOnly &&
+    !isPlatformOnly &&
+    !isApoderadoOnly &&
+    puedeVerIndicadoresInstitucionales(roles);
+  const {
+    data: m,
+    isLoading: mCargando,
+    isError: mError,
+    error: mErr,
+    refetch: mRefetch,
+    isFetching: mReintentando,
+  } = useMetricasColegio(puedeInstitucional);
   const doc = useMetricasDocente(!rolesLoading && isDocenteOnly);
 
   const nombre = (profile?.display_name || user?.email || "").split(/[\s@]/)[0] || "Bienvenido";
@@ -681,8 +625,8 @@ function Dashboard() {
   // ── Personal directivo y administrativo ──
   const minimo = cfg.asistencia_min_pct;
   const critico = cfg.riesgo_critico_pct;
-  const asis = m?.asistencia30 ? lecturaAsistencia(m.asistencia30.pct, minimo, critico) : null;
-  const prom = m?.promedio ? lecturaPromedio(m.promedio.valor) : null;
+  const asis = m?.asistencia30 ? lecturaAsistencia(m.asistencia30.pctEfectiva, minimo, critico) : null;
+  const prom = m?.promedio ? lecturaPromedio(m.promedio.valorCalificaciones) : null;
   const cursosTotal = m?.cursos ?? 0;
   const conAsisHoy = m?.cursosConAsistenciaHoy ?? null;
   const findeSemana = [0, 6].includes(new Date().getDay());
@@ -692,12 +636,16 @@ function Dashboard() {
       <StatCard
         key="est"
         icon={GraduationCap}
-        label="Estudiantes"
+        label="Estudiantes activos"
         to="/estudiantes"
         isLoading={mCargando}
         value={m?.alumnos ? fmtNum(m.alumnos) : null}
         vacio="Sin estudiantes registrados"
-        description="Estudiantes registrados en el colegio"
+        description={
+          m?.alumnosRetirados
+            ? `Vigentes (${fmtNum(m.alumnosRetirados)} retirados)`
+            : "Estudiantes vigentes del colegio"
+        }
       />
     ),
     docentes: (
@@ -748,15 +696,15 @@ function Dashboard() {
       <StatCard
         key="asi"
         icon={CheckCircle2}
-        label="Asistencia (30 días)"
+        label="Asistencia efectiva (30d)"
         to="/asistencia"
         isLoading={mCargando}
-        value={m?.asistencia30 ? fmtPct(m.asistencia30.pct) : null}
+        value={m?.asistencia30 ? fmtPct(m.asistencia30.pctEfectiva) : null}
         vacio="Sin registros en 30 días"
         description={
           m?.asistencia30
-            ? `${fmtNum(m.asistencia30.registros)} registros · presentes y atrasos`
-            : "Presentes y atrasos sobre el total"
+            ? `Puntual: ${m.asistencia30.pctPuntual !== null ? fmtPct(m.asistencia30.pctPuntual) : "—"} · Atrasos: ${fmtNum(m.asistencia30.atrasados)} · ${fmtNum(m.asistencia30.registros)} reg.`
+            : "Presentes + atrasados sobre el total"
         }
         tono={asis?.tono ?? "primario"}
         interpretacion={asis?.texto}
@@ -790,14 +738,14 @@ function Dashboard() {
       <StatCard
         key="pro"
         icon={Award}
-        label="Promedio de notas"
-        to="/calificaciones"
+        label="Promedio calificaciones"
+        to="/academico"
         isLoading={mCargando}
-        value={m?.promedio ? m.promedio.valor.toFixed(1).replace(".", ",") : null}
+        value={m?.promedio ? m.promedio.valorCalificaciones.toFixed(2).replace(".", ",") : null}
         vacio="Sin calificaciones"
         description={
           m?.promedio
-            ? `Sobre ${fmtNum(m.promedio.n)} calificaciones${m.promedio.n >= 1000 ? " (muestra de 1.000)" : ""}`
+            ? `${fmtNum(m.promedio.n)} notas · Prom. estudiante: ${m.promedio.valorPorEstudiante !== null ? m.promedio.valorPorEstudiante.toFixed(2).replace(".", ",") : "—"} · < 4,0: ${fmtNum(m.promedio.insuficientes)}`
             : "Escala 1,0 a 7,0"
         }
         tono={prom?.tono ?? "primario"}
@@ -1061,7 +1009,20 @@ function Dashboard() {
         mensaje={vista.mensaje}
         acciones={acciones}
       />
-      <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">{vista.kpis}</div>
+      {puedeInstitucional && mError && (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-destructive/30 bg-destructive/5 p-4 text-sm shadow-card">
+          <div className="flex items-center gap-2.5 text-destructive">
+            <AlertTriangle className="h-4 w-4 shrink-0" />
+            <span>{mensajeErrorIndicadores(mErr)}</span>
+          </div>
+          <Button variant="outline" size="sm" disabled={mReintentando} onClick={() => mRefetch()}>
+            Reintentar
+          </Button>
+        </div>
+      )}
+      {puedeInstitucional && (
+        <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">{vista.kpis}</div>
+      )}
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
         <div className="space-y-6 lg:col-span-2">
           {accesos.length > 0 && (
