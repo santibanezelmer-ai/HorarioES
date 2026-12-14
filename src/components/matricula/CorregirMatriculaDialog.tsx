@@ -106,6 +106,7 @@ export function CorregirMatriculaDialog({
   matricula,
   soloLectura = false,
   oficializada = true,
+  modoDocente = false,
   onClose,
 }: {
   matricula: Record<string, unknown> & { id: string };
@@ -113,6 +114,11 @@ export function CorregirMatriculaDialog({
   oficializada?: boolean;
   /** Quien puede verificar pero no oficializar ve solo el historial. */
   soloLectura?: boolean;
+  /**
+   * Docente que ingresó una ficha observada: corrige y la reenvía a revisión
+   * (corregir_matricula_docente). No verifica ni oficializa; no ve el historial interno.
+   */
+  modoDocente?: boolean;
   onClose: () => void;
 }) {
   const qc = useQueryClient();
@@ -133,8 +139,20 @@ export function CorregirMatriculaDialog({
 
   const guardar = useMutation({
     mutationFn: async () => {
-      const errores = erroresCorreccion(cambios, motivo);
+      // El docente puede reenviar sin cambiar datos (p. ej. si la observación era un documento).
+      const errores = erroresCorreccion(cambios, motivo).filter(
+        (e) => !(modoDocente && e.startsWith("No hay cambios")),
+      );
       if (errores.length) throw new Error(errores.join(" · "));
+      if (modoDocente) {
+        const { data, error } = await supabase.rpc("corregir_matricula_docente", {
+          p_matricula_id: matricula.id,
+          p_cambios: cambios,
+          p_respuesta: motivo.trim(),
+        });
+        if (error) throw error;
+        return data as { campos?: string[] } | null;
+      }
       const { data, error } = await supabase.rpc("corregir_matricula_oficializada", {
         p_matricula_id: matricula.id,
         p_cambios: cambios,
@@ -144,7 +162,11 @@ export function CorregirMatriculaDialog({
       return data as { campos?: string[] } | null;
     },
     onSuccess: (r) => {
-      toast.success(`Corrección registrada (${r?.campos?.length ?? nCambios} dato(s))`);
+      toast.success(
+        modoDocente
+          ? "Ficha corregida y reenviada a revisión"
+          : `Corrección registrada (${r?.campos?.length ?? nCambios} dato(s))`,
+      );
       qc.invalidateQueries({ queryKey: ["matricula-detail", matricula.id] });
       qc.invalidateQueries({ queryKey: ["matricula-correcciones", matricula.id] });
       qc.invalidateQueries({ queryKey: ["matriculas-list"] });
@@ -191,7 +213,9 @@ export function CorregirMatriculaDialog({
           <DialogTitle asChild>
             <h3 className="text-base font-bold text-foreground flex items-center gap-2">
               <PencilLine className="w-4 h-4 text-primary" />{" "}
-              {soloLectura
+              {modoDocente
+                ? "Corregir ficha observada y reenviar"
+                : soloLectura
                 ? "Correcciones de la matrícula"
                 : oficializada
                   ? "Corregir datos de la matrícula oficializada"
@@ -206,7 +230,22 @@ export function CorregirMatriculaDialog({
             <X className="w-4 h-4" />
           </button>
         </div>
-        {!soloLectura && (
+        {modoDocente && (
+          <div className="text-xs space-y-2">
+            {typeof matricula.motivo_observacion_publico === "string" &&
+              matricula.motivo_observacion_publico && (
+                <div className="bg-warning/5 border border-warning/30 rounded-xl p-3">
+                  <p className="font-bold text-warning">Observación del colegio</p>
+                  <p className="text-foreground">{matricula.motivo_observacion_publico}</p>
+                </div>
+              )}
+            <p className="text-muted-foreground">
+              Corrige los antecedentes observados y explica qué hiciste. La ficha vuelve a «En
+              revisión»: la verificación y la oficialización las hace Administración o Dirección.
+            </p>
+          </div>
+        )}
+        {!soloLectura && !modoDocente && (
           <p className="text-xs text-muted-foreground">
             Para errores administrativos (RUN, nombres, fechas, contacto), según el documento que
             los respalda.{" "}
@@ -239,7 +278,7 @@ export function CorregirMatriculaDialog({
               </div>
 
               <label className="block text-[11px] font-medium text-muted-foreground">
-                Motivo de la corrección *
+                {modoDocente ? "Qué corregiste *" : "Motivo de la corrección *"}
                 <textarea
                   className={`${INPUT} min-h-[64px]`}
                   maxLength={MOTIVO_MAX}
@@ -269,12 +308,14 @@ export function CorregirMatriculaDialog({
             </>
           )}
 
-          <div className="space-y-2">
-            <h4 className="text-xs font-bold text-foreground flex items-center gap-1.5">
-              <History className="w-3.5 h-3.5" /> Historial de correcciones
-            </h4>
-            <HistorialCorrecciones matriculaId={matricula.id} />
-          </div>
+          {!modoDocente && (
+            <div className="space-y-2">
+              <h4 className="text-xs font-bold text-foreground flex items-center gap-1.5">
+                <History className="w-3.5 h-3.5" /> Historial de correcciones
+              </h4>
+              <HistorialCorrecciones matriculaId={matricula.id} />
+            </div>
+          )}
         </div>
 
         <div className="flex justify-end gap-2">
@@ -285,9 +326,13 @@ export function CorregirMatriculaDialog({
             <Button
               size="sm"
               onClick={() => guardar.mutate()}
-              disabled={guardar.isPending || nCambios === 0}
+              disabled={guardar.isPending || (nCambios === 0 && !modoDocente)}
             >
-              {guardar.isPending ? "Registrando…" : "Registrar corrección"}
+              {guardar.isPending
+                ? "Registrando…"
+                : modoDocente
+                  ? "Corregir y reenviar a revisión"
+                  : "Registrar corrección"}
             </Button>
           )}
         </div>

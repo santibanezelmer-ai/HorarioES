@@ -1,0 +1,39 @@
+c1_rls.c1_can_edit(_a uuid, _b uuid) 17cddf33120c3441fd92959bb239b9ec
+c1_rls.c1_colegio_de_matricula(_matricula_id uuid) 83d96b1c05b96e0c6ce0256206a19424
+c1_rls.c1_colegios_solo_viewer() ec7d9ffb07b36fbaac43ecc138e06c49
+c1_rls.c1_colegios_viewer_familiar() 9c2e4c78064ad1c7d3a02424e2d62e79
+c1_rls.c1_has_any_role(_a uuid, _b uuid) 3c18094589524f47699b5a5173a42be6
+c1_rls.c1_has_role(_user_id uuid, _colegio_id uuid, _role app_role) ef828b2bb8daa4de7589764da75a545a
+c1_rls.c1_is_superadmin(_user_id uuid) 69ae06c1862d682f373fb599668e9b6a
+c1_rls.c1_mi_correo() 9bd99c1229c353df8c30b8da17fddf1c
+c1_rls.c1_mis_alumnos() ea3448c262059c41243f1cdf36d76b6b
+c1_rls.c1_mis_matriculas() d6a13f93c6336bd02ec347ff64a56019
+c1_rls.c1_user_colegio_id(_user_id uuid) 8601ae41777aebe23ee83a76ba6f05ee
+matricula_priv.autorizado_expresamente(p_user uuid, p_colegio uuid) 91df0cb72065a099467de24815ecc1eb
+matricula_priv.campos_corregibles() c6b2c4914ecaa6d76b2ce9b0bf73bc4c
+matricula_priv.es_docente_que_ingreso(p_colegio uuid, p_ingresada_por uuid) 30d9e21f6fc1008542bc3ea80e02281e
+matricula_priv.es_superadmin(p_user uuid) 0bb9f3b7d4485234a7701c0fbfdb1fca
+matricula_priv.fijar_ingresada_por() c706ebcec035d2b94d35be2d3fc0b5a1
+matricula_priv.historial_inmutable() d9aef32deeec0635f42b402c2f73358b
+matricula_priv.proteger_matricula() d9ca42dce2d61acbd1def89ecbf5c3cc
+matricula_priv.puede_aprobar(p_colegio uuid) 3a247efb22cfb6e4770e4ea651e1728a
+matricula_priv.puede_aprobar_usuario(p_user uuid, p_colegio uuid) 1af3150aa378ef307be0aef5e3ec6383
+matricula_priv.puede_delegar(p_colegio uuid) c00249ec5c8094b10f042bc161e9c7c2
+matricula_priv.puede_delegar_usuario(p_user uuid, p_colegio uuid) 66dcca58e55af1748bd0851630a1f822
+matricula_priv.puede_verificar(p_colegio uuid) 23c7249924db6c91d7848b46cb59e99d
+matricula_priv.puede_verificar_usuario(p_user uuid, p_colegio uuid) 345f3d6a15bb25186cb9bc4583afee3f
+matricula_priv.revisar(p_matricula_id uuid, p_curso_id uuid) afe80a4b8489527ac3b7ef9e3387997b
+matricula_priv.tiene_rol(p_user uuid, p_colegio uuid, p_roles text[]) e3b76c12111df3d9c35ffec41984ee46
+private.user_colegio_id(_user_id uuid) 692c1b6387dd4b68f82c4758062fe74b
+public.aprobar_matricula(p_matricula_id uuid, p_curso_id uuid, p_revisor_id uuid) a4df24f48a42f098f28e1040fc3f4884
+public.corregir_matricula_oficializada(p_matricula_id uuid, p_cambios jsonb, p_motivo text) 7819f7db0ed27d75c9be678ca1d2eae0
+public.fn_auditoria_matriculas() c07555b935eefb9607ded27a3aa3030e
+public.fn_generar_codigo_matricula() de12e9e43c8d554c808c8e7358259ea4
+public.has_any_role(_user_id uuid, _colegio_id uuid) 4e391aa388f0420bd238f9849f833d0e
+public.has_role(_user_id uuid, _colegio_id uuid, _role app_role) 7494edca3d130d24de5344d6e7268996
+public.is_superadmin(_user_id uuid) f1860de003a9b8a1b57db431869b4df0
+public.can_edit(_user_id uuid, _colegio_id uuid) d626a53df88d418f2195094a953f746b
+public.mis_permisos_matricula(p_colegio_id uuid) 5e337335593f5fab3b0bdf13e11025ce
+public.normalizar_rut(p_rut text) cbf37b2b301b80c646d7839aed289e91
+public.user_colegio_id(_user_id uuid) af41f7c760771094413aaaf98399faa9
+public.verificar_matricula(p_matricula_id uuid, p_curso_id uuid, p_registrar boolean) 1a25de817c7c1e35a9f4fef489a44c6d

@@ -439,7 +439,7 @@ export async function aprobarSolicitudDocenteImpl(accessToken: string, id: strin
     if (!ficha.email) ficha.email = s.email;
     await supabaseAdmin
       .from("docentes")
-      .update({ user_id: docenteUid, invited_email: null, ficha } as never)
+      .update({ user_id: docenteUid, ficha } as never)
       .eq("id", f.id);
     docenteId = f.id;
   } else if (vinculo.tipo === "nueva") {

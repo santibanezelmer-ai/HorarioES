@@ -145,6 +145,11 @@ function FichaMatriculaAdminPage() {
   // no se le muestran acciones que la base de datos rechazaría.
   const { data: rolesUsuario = [] } = useUserRoles();
   const soloLectura = rolesUsuario.length > 0 && rolesUsuario.every((r) => r === "viewer");
+  // Editar, observar, pasar a revisión y las notas internas exigen poder verificar (la política
+  // RESTRICTIVE matriculas_gestion_modificacion lo exige). Un docente solo ve sus fichas y, si
+  // están observadas, las corrige y reenvía con «Corregir y reenviar».
+  const gestiona = !soloLectura && permisos.verificar;
+  const [corregirDocente, setCorregirDocente] = useState(false);
   // Ficha imprimible: un solo generador (PDF) para vista previa, impresión y descarga.
   // «imprimir» abre el mismo documento y lanza la impresión apenas está listo.
   const [verFicha, setVerFicha] = useState<false | "ver" | "imprimir">(false);
@@ -691,7 +696,7 @@ function FichaMatriculaAdminPage() {
 
         {/* Acciones de Cabecera */}
         <div className="flex flex-wrap items-center gap-2.5">
-          {!soloLectura && (permisos.verificar || !oficializada) && matricula.estado !== "rechazada" && (
+          {gestiona && matricula.estado !== "rechazada" && (
           <button
             type="button"
             onClick={abrirEditorFicha}
@@ -746,7 +751,7 @@ function FichaMatriculaAdminPage() {
             </button>
           )}
 
-          {!soloLectura && sePuedeOficializar(matricula.estado) && matricula.estado !== "observada" && (
+          {gestiona && sePuedeOficializar(matricula.estado) && matricula.estado !== "observada" && (
             <button
               onClick={() => setIsObservarModalOpen(true)}
               className="inline-flex items-center gap-2 px-3.5 py-2 bg-warning/10 text-warning hover:bg-warning/20 border border-warning/30 rounded-lg text-xs font-semibold transition-all"
@@ -755,7 +760,17 @@ function FichaMatriculaAdminPage() {
             </button>
           )}
 
-          {!soloLectura && matricula.estado === "solicitada" && (
+          {!gestiona && !soloLectura && matricula.estado === "observada" &&
+            matricula.ingresada_por === session?.user?.id && (
+            <button
+              onClick={() => setCorregirDocente(true)}
+              className="inline-flex items-center gap-2 px-3.5 py-2 bg-warning/10 text-warning hover:bg-warning/20 border border-warning/30 rounded-lg text-xs font-semibold transition-all"
+            >
+              <PencilLine className="w-4 h-4" /> Corregir y reenviar
+            </button>
+          )}
+
+          {gestiona && matricula.estado === "solicitada" && (
             <button
               onClick={() =>
                 mutationCambiarEstado.mutate({ nuevoEstado: "en_revision" })
@@ -1520,7 +1535,8 @@ function FichaMatriculaAdminPage() {
             </div>
           )}
 
-          {/* Notas y Observaciones Internas (Colegio) */}
+          {/* Notas y Observaciones Internas (Colegio): solo quien gestiona matrículas */}
+          {gestiona && (
           <div className="bg-surface border border-border rounded-2xl p-5 shadow-sm space-y-3">
             <div className="flex items-center justify-between border-b border-border pb-2">
               <h4 className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
@@ -1552,6 +1568,7 @@ function FichaMatriculaAdminPage() {
               {mutationObs.isPending ? "Guardando…" : "Guardar Observaciones"}
             </button>
           </div>
+          )}
         </div>
       </div>
 
@@ -1687,6 +1704,14 @@ function FichaMatriculaAdminPage() {
           anio={matricula.periodos_matricula?.anio ?? null}
           imprimirAlAbrir={verFicha === "imprimir"}
           onClose={() => setVerFicha(false)}
+        />
+      )}
+      {corregirDocente && (
+        <CorregirMatriculaDialog
+          matricula={matricula as unknown as Record<string, unknown> & { id: string }}
+          oficializada={false}
+          modoDocente
+          onClose={() => setCorregirDocente(false)}
         />
       )}
       {corregir && (

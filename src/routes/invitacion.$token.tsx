@@ -4,7 +4,6 @@ import { useQuery } from "@tanstack/react-query";
 import { Loader2, Building2, CheckCircle2, XCircle } from "lucide-react";
 import { toast } from "sonner";
 import { useAuth } from "@/lib/auth-context";
-import { supabase } from "@/integrations/supabase/client";
 import { getInvitacion, acceptInvitacion } from "@/lib/tenant.functions";
 
 export const Route = createFileRoute("/invitacion/$token")({
@@ -19,6 +18,7 @@ function InvitacionPage() {
   const [busy, setBusy] = useState(false);
   const [name, setName] = useState("");
   const [password, setPassword] = useState("");
+  const [aviso, setAviso] = useState<string | null>(null);
 
   const { data: inv, isLoading, refetch } = useQuery({
     queryKey: ["invitacion", token],
@@ -46,20 +46,31 @@ function InvitacionPage() {
     e.preventDefault();
     setBusy(true);
     try {
-      // Si ya hay sesión, usar accessToken
+      // Con sesión (correo ya confirmado): se acepta y queda el acceso.
       if (user && session?.access_token) {
         const r = await acceptInvitacion({ data: { token, accessToken: session.access_token } });
-        toast.success(`Te uniste a ${colegio.nombre}`);
-        navigate({ to: "/c/$slug/login", params: { slug: r.slug } });
+        if (r.estado === "aceptada") {
+          toast.success(`Te uniste a ${colegio.nombre}`);
+          navigate({ to: "/c/$slug/login", params: { slug: r.slug } });
+        }
         return;
       }
-      // Crear cuenta nueva
-      const r = await acceptInvitacion({ data: { token, password, fullName: name } });
-      // login automático
-      const { error: lerr } = await supabase.auth.signInWithPassword({ email: inv.email, password });
-      if (lerr) throw lerr;
-      toast.success(`Cuenta creada en ${colegio.nombre}`);
-      navigate({ to: "/c/$slug/login", params: { slug: r.slug } });
+      // Sin sesión: se crea la cuenta sin confirmar y llega un correo de activación que vuelve a
+      // este enlace; ahí se acepta con la sesión iniciada.
+      const r = await acceptInvitacion({
+        data: { token, password, fullName: name, origen: window.location.origin },
+      });
+      if (r.estado === "cuenta_existente") {
+        setAviso("Ese correo ya tiene cuenta. Inicia sesión y vuelve a abrir este enlace.");
+      } else if (r.estado === "activacion_enviada") {
+        setAviso(
+          `Te enviamos un correo a ${r.email}. Ábrelo para confirmar tu cuenta: el enlace te trae de vuelta aquí para aceptar la invitación.`,
+        );
+      } else if (r.estado === "correo_no_enviado") {
+        setAviso(
+          `La cuenta se creó, pero no se pudo enviar el correo de confirmación${r.motivo ? ` (${r.motivo})` : ""}. Avisa al colegio.`,
+        );
+      }
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "Error al aceptar invitación");
       void refetch();
@@ -89,7 +100,13 @@ function InvitacionPage() {
           <p className="text-sm text-muted-foreground mb-4">
             Invitación para <b className="text-foreground">{inv.email}</b>
           </p>
-          {user ? (
+          {aviso ? (
+            <div className="space-y-3 text-sm">
+              <CheckCircle2 className="w-8 h-8 text-primary" />
+              <p>{aviso}</p>
+              <Link to="/login" className="text-primary hover:underline">Ir a iniciar sesión</Link>
+            </div>
+          ) : user ? (
             <form onSubmit={handleAccept} className="space-y-3">
               <p className="text-sm">Estás logueado como <b>{user.email}</b>. Acepta para unirte al colegio.</p>
               <button disabled={busy} className="w-full bg-gradient-primary text-white font-semibold py-2.5 rounded-lg flex items-center justify-center gap-2 disabled:opacity-60">

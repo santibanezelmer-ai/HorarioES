@@ -2,6 +2,7 @@
 // estado de entrega desde Resend, envío de invitaciones de Ajustes y recuperación de clave.
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
+import { patronIlike } from "@/lib/correo-coincidencia";
 
 const adminSchema = z.object({ accessToken: z.string().min(1), colegioId: z.string().uuid() });
 
@@ -51,7 +52,7 @@ export const enviarInvitacionPorCorreo = createServerFn({ method: "POST" })
         .from("invitaciones")
         .select("token, email, role, accepted_at")
         .eq("colegio_id", data.colegioId)
-        .ilike("email", email)
+        .ilike("email", patronIlike(email))
         .is("accepted_at", null)
         .order("created_at", { ascending: false })
         .limit(1)
@@ -89,7 +90,7 @@ export const solicitarRecuperacionClave = createServerFn({ method: "POST" })
     const email = data.email.trim().toLowerCase();
     const [{ error }, { data: perfil }] = await Promise.all([
       supabaseAdmin.auth.resetPasswordForEmail(email, { redirectTo: `${sitioPublico(data.origen)}/restablecer-clave` }),
-      supabaseAdmin.from("profiles").select("colegio_id").ilike("email", email).limit(1).maybeSingle(),
+      supabaseAdmin.from("profiles").select("colegio_id").ilike("email", patronIlike(email)).limit(1).maybeSingle(),
     ]);
     // Solo se registra si el correo pertenece a una cuenta (si no, Supabase no envía nada).
     if (perfil) {

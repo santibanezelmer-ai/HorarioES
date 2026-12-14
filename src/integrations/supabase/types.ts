@@ -418,6 +418,7 @@ export type Database = {
           nombre: string
           owner_id: string
           slug: string
+          tipo: string
           updated_at: string
           viernes_max_slot: number | null
         }
@@ -431,6 +432,7 @@ export type Database = {
           nombre?: string
           owner_id: string
           slug: string
+          tipo?: string
           updated_at?: string
           viernes_max_slot?: number | null
         }
@@ -444,6 +446,7 @@ export type Database = {
           nombre?: string
           owner_id?: string
           slug?: string
+          tipo?: string
           updated_at?: string
           viernes_max_slot?: number | null
         }
@@ -1051,6 +1054,7 @@ export type Database = {
           verificado_en: string | null
           verificado_por: string | null
           id: string
+          ingresada_por: string | null
           medicamentos: string | null
           numero_matricula: number | null
           observaciones_apoderado: string | null
@@ -1105,6 +1109,7 @@ export type Database = {
           verificado_en?: string | null
           verificado_por?: string | null
           id?: string
+          ingresada_por?: string | null
           medicamentos?: string | null
           numero_matricula?: number | null
           observaciones_apoderado?: string | null
@@ -1159,6 +1164,7 @@ export type Database = {
           verificado_en?: string | null
           verificado_por?: string | null
           id?: string
+          ingresada_por?: string | null
           medicamentos?: string | null
           numero_matricula?: number | null
           observaciones_apoderado?: string | null
@@ -1847,6 +1853,10 @@ export type Database = {
       revocar_aprobador_matricula: {
         Args: { p_colegio_id: string; p_user_id: string }
         Returns: undefined
+      }
+      corregir_matricula_docente: {
+        Args: { p_matricula_id: string; p_cambios: Json; p_respuesta: string }
+        Returns: Json
       }
       corregir_matricula_oficializada: {
         Args: { p_matricula_id: string; p_cambios: Json; p_motivo: string }

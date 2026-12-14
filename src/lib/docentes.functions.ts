@@ -1,6 +1,7 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { uidFromToken } from "@/lib/tenant.server";
+import { patronIlike } from "@/lib/correo-coincidencia";
 
 const inviteSchema = z.object({
   accessToken: z.string().min(1),
@@ -36,7 +37,7 @@ export const inviteOrLinkDocente = createServerFn({ method: "POST" })
     if (existingUserId) {
       const { error: updErr } = await supabaseAdmin
         .from("docentes")
-        .update({ user_id: existingUserId, invited_email: null })
+        .update({ user_id: existingUserId })
         .eq("id", data.docenteId);
       if (updErr) throw updErr;
 
@@ -61,9 +62,11 @@ export const inviteOrLinkDocente = createServerFn({ method: "POST" })
       .from("invitaciones")
       .select("id, accepted_at, token")
       .eq("colegio_id", data.colegioId)
-      .ilike("email", email)
+      .ilike("email", patronIlike(email))
       .eq("role", "docente")
       .is("accepted_at", null)
+      .order("created_at", { ascending: false })
+      .limit(1)
       .maybeSingle();
 
     let token = existing?.token as string | undefined;
@@ -162,7 +165,7 @@ export const inviteDocentesBulk = createServerFn({ method: "POST" })
         if (existingUserId) {
           await supabaseAdmin
             .from("docentes")
-            .update({ user_id: existingUserId, invited_email: null })
+            .update({ user_id: existingUserId })
             .eq("id", item.docenteId);
 
           const { error: roleErr } = await supabaseAdmin
@@ -255,78 +258,46 @@ export const syncAndGetMyDocente = createServerFn({ method: "POST" })
       .select("id, nombre, color")
       .eq("colegio_id", data.colegioId)
       .eq("user_id", uid)
-      .maybeSingle();
+      .order("created_at", { ascending: true })
+      .limit(1);
 
-    if (currentDoc) {
-      return currentDoc;
+    if (currentDoc && currentDoc.length > 0) {
+      return currentDoc[0];
     }
 
-    // 2. Obtener datos del usuario autenticado
-    const { data: userData } = await supabaseAdmin.auth.admin.getUserById(uid);
-    const email = userData?.user?.email?.trim().toLowerCase();
-    const meta = (userData?.user?.user_metadata ?? {}) as Record<string, unknown>;
-    const fullName = String(meta.full_name || meta.name || "").trim().toLowerCase();
+    // 2. Vincular solo a quien ya pertenece al colegio (rol asignado) y con correo confirmado.
+    //    Antes bastaba un colegioId cualquiera: se buscaba la ficha por correo con ilike (los
+    //    «_» y «%» actúan como comodines) o por el nombre de la cuenta, que el propio usuario
+    //    elige, y se otorgaba el rol docente en ese colegio sin ser miembro.
+    const { data: roles, error: rolesErr } = await supabaseAdmin
+      .from("user_roles")
+      .select("role, colegio_id")
+      .eq("user_id", uid)
+      .or(`colegio_id.eq.${data.colegioId},role.eq.superadmin`);
+    if (rolesErr) throw new Error("No se pudo revisar tu acceso.");
+    const esMiembro = (roles ?? []).some(
+      (r) => r.colegio_id === data.colegioId || (r.role === "superadmin" && r.colegio_id === null),
+    );
+    if (!esMiembro) return null;
 
-    let matchedDocId: string | null = null;
+    const { correoConfirmado, vincularFichasDocente } = await import("@/lib/vinculacion.server");
+    const email = await correoConfirmado(uid);
+    if (!email) return null;
 
-    if (email) {
-      // Buscar por invited_email
-      const { data: byInvited } = await supabaseAdmin
-        .from("docentes")
-        .select("id")
-        .eq("colegio_id", data.colegioId)
-        .ilike("invited_email", email)
-        .maybeSingle();
-
-      if (byInvited) {
-        matchedDocId = byInvited.id;
-      } else {
-        // Buscar por ficha->email
-        const { data: byFicha } = await supabaseAdmin
-          .from("docentes")
-          .select("id")
-          .eq("colegio_id", data.colegioId)
-          .filter("ficha->>email", "ilike", email)
-          .maybeSingle();
-
-        if (byFicha) {
-          matchedDocId = byFicha.id;
-        }
-      }
-    }
-
-    // Si aún no hace match, intentar coincidencia por nombre completo si está disponible
-    if (!matchedDocId && fullName && fullName.length >= 3) {
-      const { data: byName } = await supabaseAdmin
-        .from("docentes")
-        .select("id, user_id")
-        .eq("colegio_id", data.colegioId)
-        .ilike("nombre", fullName)
-        .is("user_id", null);
-
-      if (byName && byName.length === 1) {
-        matchedDocId = byName[0].id;
-      }
-    }
-
-    if (matchedDocId) {
-      await supabaseAdmin
-        .from("docentes")
-        .update({ user_id: uid, invited_email: null } as never)
-        .eq("id", matchedDocId);
-
-      // Otorgar rol de docente si aún no lo tiene
-      await supabaseAdmin
+    const fichas = await vincularFichasDocente(uid, email, data.colegioId);
+    if (fichas.length > 0) {
+      const { error: rolErr } = await supabaseAdmin
         .from("user_roles")
         .upsert({ user_id: uid, colegio_id: data.colegioId, role: "docente" } as never, {
           onConflict: "user_id,colegio_id,role",
           ignoreDuplicates: true,
         });
+      if (rolErr) console.error("syncAndGetMyDocente user_roles failed", rolErr.message);
 
       const { data: updatedDoc } = await supabaseAdmin
         .from("docentes")
         .select("id, nombre, color")
-        .eq("id", matchedDocId)
+        .eq("id", fichas[0].id)
         .single();
 
       return updatedDoc;

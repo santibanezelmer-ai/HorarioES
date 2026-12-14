@@ -26,10 +26,13 @@ export function useMyDocente() {
         .select("id, nombre, color")
         .eq("colegio_id", colegioId!)
         .eq("user_id", userId!)
-        .maybeSingle();
+        .order("created_at", { ascending: true })
+        .limit(1);
 
       if (error) throw error;
-      if (data) return data as MyDocente;
+      // limit(1) y no maybeSingle(): con fichas duplicadas maybeSingle() falla y el docente
+      // quedaba sin acceso a sus cursos.
+      if (data && data.length > 0) return data[0] as MyDocente;
 
       // 2. Si no está vinculado aún y tenemos sesión activa, auto-vincular
       if (accessToken) {

@@ -2,7 +2,6 @@ import { createFileRoute, useNavigate, Link } from "@tanstack/react-router";
 import { useEffect, useState, type FormEvent } from "react";
 import { Building2, Loader2, ArrowRight } from "lucide-react";
 import { toast } from "sonner";
-import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/lib/auth-context";
 import { registerOrganization } from "@/lib/tenant.functions";
 
@@ -31,6 +30,7 @@ function RegisterPage() {
   const [adminPassword, setAdminPassword] = useState("");
   const [phone, setPhone] = useState("");
   const [busy, setBusy] = useState(false);
+  const [registrado, setRegistrado] = useState<{ slug: string; email: string; enviado: boolean } | null>(null);
 
   useEffect(() => {
     if (!loading && user && profile?.colegio_id) navigate({ to: "/dashboard" });
@@ -53,26 +53,41 @@ function RegisterPage() {
           adminEmail: adminEmail.trim().toLowerCase(),
           adminPassword,
           phone: phone.trim() || undefined,
+          origen: window.location.origin,
         },
       });
-      // Auto sign in
-      const { error: signErr } = await supabase.auth.signInWithPassword({
-        email: adminEmail.trim().toLowerCase(),
-        password: adminPassword,
-      });
-      if (signErr) {
-        toast.success("Colegio creado. Inicia sesión para continuar.");
-        navigate({ to: "/c/$slug/login", params: { slug: res.slug } });
-        return;
-      }
-      toast.success(`¡Bienvenido a ${nombre}!`);
-      navigate({ to: "/dashboard" });
+      // La cuenta queda sin confirmar hasta que se abra el correo de activación.
+      setRegistrado({ slug: res.slug, email: res.email, enviado: res.estado === "activacion_enviada" });
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "No se pudo registrar");
     } finally {
       setBusy(false);
     }
   };
+
+  if (registrado) {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-background p-4">
+        <div className="w-full max-w-md bg-surface border border-border rounded-2xl p-6 shadow-elegant text-sm space-y-3">
+          <h1 className="text-xl font-bold">Colegio creado</h1>
+          {registrado.enviado ? (
+            <p>
+              Te enviamos un correo a <b>{registrado.email}</b>. Ábrelo para confirmar tu cuenta y luego
+              inicia sesión en tu colegio.
+            </p>
+          ) : (
+            <p>
+              El colegio se creó, pero no se pudo enviar el correo de confirmación a <b>{registrado.email}</b>.
+              Escríbenos a soporte para activarla.
+            </p>
+          )}
+          <Link to="/c/$slug/login" params={{ slug: registrado.slug }} className="text-primary hover:underline">
+            Ir al acceso del colegio
+          </Link>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="min-h-screen flex items-center justify-center bg-background p-4 relative overflow-hidden">
