@@ -99,7 +99,7 @@ export async function cargarDatosCurso(
     leerTodo<NotaRegistrada & { alumno_id: string; id: string }>((a, b) =>
       supabase
         .from("calificaciones")
-        .select("id, alumno_id, asignatura_id, nota, ponderacion, fecha, created_at")
+        .select("id, alumno_id, asignatura_id, nota, ponderacion, fecha, descripcion, created_at")
         .eq("curso_id", curso.id)
         .gte("fecha", desde)
         .lte("fecha", hasta)

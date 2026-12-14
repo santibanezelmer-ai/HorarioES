@@ -17,7 +17,13 @@ import { useMyDocente } from "@/lib/use-my-docente";
 import { useColegioConfig } from "@/lib/use-colegio-config";
 import { useColegioActual } from "@/lib/use-colegio-actual";
 import { aniosConPeriodos, semestresDelAnio } from "@/lib/informes-config";
-import { NOMBRE_PERIODO, rangoDelPeriodo, type PeriodoInforme } from "@/lib/informes-notas";
+import {
+  fechaMaximaCorte,
+  NOMBRE_PERIODO,
+  rangoDelPeriodo,
+  validarFechaCorte,
+  type PeriodoInforme,
+} from "@/lib/informes-notas";
 import { construirFicha, fechaCorta, hoyLocal, type FichaInforme } from "@/lib/informes-fichas";
 import { cargarAlumnos, cargarCursos, cargarDatosCurso } from "@/lib/informes-datos";
 import { cursosPermitidos, validarGeneracion } from "@/lib/informes-permisos";
@@ -110,13 +116,8 @@ function InformesNotasPage() {
       )
     : [];
 
-  const errorCorte = !semestres?.ok
-    ? null
-    : corte > hoy
-      ? "La fecha de corte no puede ser posterior a hoy."
-      : desdePeriodo && corte < desdePeriodo
-        ? `La fecha de corte es anterior al inicio del período (${fechaCorta(desdePeriodo)}).`
-        : null;
+  const maxCorte = semestres?.ok ? fechaMaximaCorte(periodo, semestres.anio, hoy) : hoy;
+  const errorCorte = semestres?.ok ? validarFechaCorte(corte, periodo, semestres.anio, hoy) : null;
 
   const generar = async () => {
     if (!colegioId || !curso || !semestres?.ok || !anioSel || errorCorte) return;
@@ -274,7 +275,7 @@ function InformesNotasPage() {
                 id="inf-corte"
                 type="date"
                 value={corte}
-                max={hoy}
+                max={maxCorte}
                 onChange={(e) => setCorte(e.target.value || hoy)}
               />
               <p className="text-xs text-muted-foreground">

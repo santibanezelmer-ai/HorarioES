@@ -33,6 +33,7 @@ export interface NotaRegistrada {
   nota: number;
   ponderacion: number | null;
   fecha: string; // YYYY-MM-DD
+  descripcion?: string | null;
   created_at?: string | null;
 }
 
@@ -111,10 +112,50 @@ export function semestreDeFecha(fecha: string, anio: AnioEscolar): "s1" | "s2" |
   return null;
 }
 
+/** Fecha de cierre oficial del período seleccionado (S1 → fin S1; S2/Anual → fin S2). */
+export function finDelPeriodo(periodo: PeriodoInforme, anio: AnioEscolar): string {
+  return periodo === "s1" ? anio.s1.fin : anio.s2.fin;
+}
+
+/**
+ * Tope máximo permitido para la fecha de corte: permite alcanzar la fecha oficial de cierre del
+ * período (p. ej. notas con fecha administrativa de cierre) sin abrir fechas posteriores.
+ */
+export function fechaMaximaCorte(periodo: PeriodoInforme, anio: AnioEscolar, hoy: string): string {
+  const fin = finDelPeriodo(periodo, anio);
+  return fin > hoy ? fin : hoy;
+}
+
+function fechaDMY(iso: string): string {
+  const [a, m, d] = iso.slice(0, 10).split("-");
+  return `${d}/${m}/${a}`;
+}
+
+/** Valida la fecha de corte respecto al inicio y cierre oficial del período seleccionado. */
+export function validarFechaCorte(
+  corte: string,
+  periodo: PeriodoInforme,
+  anio: AnioEscolar,
+  hoy: string,
+): string | null {
+  const desde = periodo === "s2" ? anio.s2.inicio : anio.s1.inicio;
+  const fin = finDelPeriodo(periodo, anio);
+  const max = fechaMaximaCorte(periodo, anio, hoy);
+  if (corte > max) {
+    return fin > hoy
+      ? `La fecha de corte no puede ser posterior al cierre del período (${fechaDMY(fin)}).`
+      : "La fecha de corte no puede ser posterior a hoy.";
+  }
+  if (corte < desde) {
+    return `La fecha de corte es anterior al inicio del período (${fechaDMY(desde)}).`;
+  }
+  return null;
+}
+
 /** Rango de fechas del informe (inclusivo), limitado por la fecha de corte. */
 export function rangoDelPeriodo(periodo: PeriodoInforme, anio: AnioEscolar, corte: string) {
   const desde = periodo === "s2" ? anio.s2.inicio : anio.s1.inicio;
-  const fin = periodo === "s1" ? anio.s1.fin : anio.s2.fin;
+  const fin = finDelPeriodo(periodo, anio);
   return { desde, hasta: corte < fin ? corte : fin };
 }
 
@@ -144,7 +185,9 @@ export function calcularNotas(
     porAsig.set(n.asignatura_id, g);
   }
   const cronologico = (a: NotaRegistrada, b: NotaRegistrada) =>
-    a.fecha.localeCompare(b.fecha) || (a.created_at ?? "").localeCompare(b.created_at ?? "");
+    a.fecha.localeCompare(b.fecha) ||
+    (a.descripcion ?? "").localeCompare(b.descripcion ?? "", "es-CL", { numeric: true }) ||
+    (a.created_at ?? "").localeCompare(b.created_at ?? "");
 
   const filas: FilaAsignatura[] = asignaturas.map((asignatura) => {
     const conceptual = esConceptual(asignatura.nombre);

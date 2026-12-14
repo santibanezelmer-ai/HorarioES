@@ -6,10 +6,14 @@
 import { existsSync, readFileSync } from "node:fs";
 import {
   calcularNotas,
+  fechaMaximaCorte,
+  finDelPeriodo,
   formatoNota,
   formatoPorcentaje,
   nivelOficial,
+  rangoDelPeriodo,
   redondear1,
+  validarFechaCorte,
   type AsignaturaInforme,
   type NotaRegistrada,
 } from "@/lib/informes-notas";
@@ -204,6 +208,63 @@ caso(
   nivelOficial("4° Básico") === "4° AÑO DE ENSEÑANZA BÁSICA" &&
     nivelOficial("2° Medio") === "2° AÑO DE ENSEÑANZA MEDIA" &&
     nivelOficial("Kínder") === "KÍNDER",
+);
+
+// Fecha de corte según cierre oficial del período (caso real: hoy 14-12-2026, cierre S2 15-12-2026)
+const anioCierre15 = {
+  s1: { nombre: "Semestre 1", inicio: "2026-03-01", fin: "2026-07-15" },
+  s2: { nombre: "Semestre 2", inicio: "2026-08-01", fin: "2026-12-15" },
+};
+caso(
+  "Fin del período: S1 usa fin S1; S2 y anual usan fin S2",
+  finDelPeriodo("s1", anioCierre15) === "2026-07-15" &&
+    finDelPeriodo("s2", anioCierre15) === "2026-12-15" &&
+    finDelPeriodo("anual", anioCierre15) === "2026-12-15",
+);
+caso(
+  "Tope máximo de corte: permite 15-12-2026 en S2 y anual estando a 14-12-2026",
+  fechaMaximaCorte("s2", anioCierre15, "2026-12-14") === "2026-12-15" &&
+    fechaMaximaCorte("anual", anioCierre15, "2026-12-14") === "2026-12-15" &&
+    fechaMaximaCorte("s1", anioCierre15, "2026-12-14") === "2026-12-14" &&
+    fechaMaximaCorte("s1", anioCierre15, "2026-07-14") === "2026-07-15",
+);
+caso(
+  "Validación de corte: acepta 15-12-2026 para S2 y anual; rechaza 16-12-2026 y fechas previas al período",
+  validarFechaCorte("2026-12-15", "s2", anioCierre15, "2026-12-14") === null &&
+    validarFechaCorte("2026-12-15", "anual", anioCierre15, "2026-12-14") === null &&
+    validarFechaCorte("2026-12-16", "s2", anioCierre15, "2026-12-14") !== null &&
+    validarFechaCorte("2026-12-16", "anual", anioCierre15, "2026-12-14") !== null &&
+    validarFechaCorte("2026-07-31", "s2", anioCierre15, "2026-12-14") !== null &&
+    validarFechaCorte("2026-12-15", "s1", anioCierre15, "2026-12-14") !== null,
+);
+caso(
+  "Rango del período con corte 15-12-2026 incluye el cierre administrativo completo",
+  JSON.stringify(rangoDelPeriodo("s2", anioCierre15, "2026-12-15")) ===
+    JSON.stringify({ desde: "2026-08-01", hasta: "2026-12-15" }) &&
+    JSON.stringify(rangoDelPeriodo("anual", anioCierre15, "2026-12-15")) ===
+      JSON.stringify({ desde: "2026-03-01", hasta: "2026-12-15" }),
+);
+
+// Ordenamiento por descripcion cuando las notas comparten fecha administrativa y created_at
+const mismoTs = "2026-12-09T19:47:09.450519+00:00";
+const notasMismaFechaDesordenadas: NotaRegistrada[] = [
+  { asignatura_id: "len", nota: 5.7, ponderacion: 1, fecha: "2026-12-15", descripcion: "Nota 10 · 2º semestre (importada)", created_at: mismoTs },
+  { asignatura_id: "len", nota: 6.5, ponderacion: 1, fecha: "2026-12-15", descripcion: "Nota 3 · 2º semestre (importada)", created_at: mismoTs },
+  { asignatura_id: "len", nota: 7.0, ponderacion: 1, fecha: "2026-12-15", descripcion: "Nota 1 · 2º semestre (importada)", created_at: mismoTs },
+  { asignatura_id: "len", nota: 5.8, ponderacion: 1, fecha: "2026-12-15", descripcion: "Nota 5 · 2º semestre (importada)", created_at: mismoTs },
+  { asignatura_id: "len", nota: 6.8, ponderacion: 1, fecha: "2026-12-15", descripcion: "Nota 2 · 2º semestre (importada)", created_at: mismoTs },
+  { asignatura_id: "len", nota: 6.3, ponderacion: 1, fecha: "2026-12-15", descripcion: "Nota 4 · 2º semestre (importada)", created_at: mismoTs },
+];
+const s2Ordenado = calcularNotas("s2", asigs, notasMismaFechaDesordenadas, anioCierre15, "2026-12-15");
+caso(
+  "Ordenamiento natural por descripcion: Nota 1, Nota 2, ..., Nota 10 con misma fecha y created_at",
+  JSON.stringify(s2Ordenado.filas[0].notas) === JSON.stringify([7.0, 6.8, 6.5, 6.3, 5.8, 5.7]),
+  JSON.stringify(s2Ordenado.filas[0].notas),
+);
+const s2Corte14 = calcularNotas("s2", asigs, notasMismaFechaDesordenadas, anioCierre15, "2026-12-14");
+caso(
+  "Corte 14-12-2026 excluye notas del 15-12-2026; corte 15-12-2026 las incluye",
+  s2Corte14.filas[0].notas.length === 0 && s2Ordenado.filas[0].notas.length === 6,
 );
 
 // ── 3. Asistencia ────────────────────────────────────────────────────────────────────────

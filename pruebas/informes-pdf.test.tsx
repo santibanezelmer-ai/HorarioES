@@ -135,5 +135,65 @@ for (const periodo of ["s2", "anual", "s1"] as PeriodoInforme[]) {
   if (salida) writeFileSync(salida.replace("{p}", periodo), buf);
 }
 
+// Integración: cierre administrativo 15-12-2026 emitido el 14-12-2026 con notas S2 en misma fecha
+const anioCierre = {
+  s1: { nombre: "Semestre 1", inicio: "2026-03-01", fin: "2026-07-15" },
+  s2: { nombre: "Semestre 2", inicio: "2026-08-01", fin: "2026-12-15" },
+};
+const notasCierreDesordenadas: NotaRegistrada[] = [
+  { asignatura_id: "a0", nota: 6.2, ponderacion: 1, fecha: "2026-07-15", descripcion: "Nota 1 · 1er semestre", created_at: "2026-12-09T19:47:09Z" },
+  { asignatura_id: "a0", nota: 5.7, ponderacion: 1, fecha: "2026-12-15", descripcion: "Nota 3 · 2º semestre", created_at: "2026-12-09T19:47:09Z" },
+  { asignatura_id: "a0", nota: 7.0, ponderacion: 1, fecha: "2026-12-15", descripcion: "Nota 1 · 2º semestre", created_at: "2026-12-09T19:47:09Z" },
+  { asignatura_id: "a0", nota: 6.5, ponderacion: 1, fecha: "2026-12-15", descripcion: "Nota 2 · 2º semestre", created_at: "2026-12-09T19:47:09Z" },
+];
+const fichaS2Cierre = construirFicha({
+  periodo: "s2",
+  anioNumero: 2026,
+  anio: anioCierre,
+  corte: "2026-12-15",
+  emision: "2026-12-14",
+  config,
+  nombreColegio: "Escuela",
+  cursoNombre: "4° Básico",
+  profesorJefe: "Profesor Jefe de Prueba",
+  asignaturas,
+  alumno: { id: "cierre-s2", nombres: "Estudiante", apellidos: "Cierre", fecha_ingreso: null, retirado_en: null },
+  notas: notasCierreDesordenadas,
+  asistencia: [],
+  diasCurso: new Set(),
+});
+const fichaAnualCierre = construirFicha({
+  periodo: "anual",
+  anioNumero: 2026,
+  anio: anioCierre,
+  corte: "2026-12-15",
+  emision: "2026-12-14",
+  config,
+  nombreColegio: "Escuela",
+  cursoNombre: "4° Básico",
+  profesorJefe: "Profesor Jefe de Prueba",
+  asignaturas,
+  alumno: { id: "cierre-anual", nombres: "Estudiante", apellidos: "Cierre", fecha_ingreso: null, retirado_en: null },
+  notas: notasCierreDesordenadas,
+  asistencia: [],
+  diasCurso: new Set(),
+});
+const bufCierre = await renderToBuffer(
+  createElement(DocumentoInformes, {
+    fichas: [fichaS2Cierre, fichaAnualCierre],
+    logo,
+    titulo: "Informes cierre 2026-12-15",
+  }) as never,
+);
+const paginasCierre = (bufCierre.toString("latin1").match(/\/Type\s*\/Page[^s]/g) ?? []).length;
+caso(
+  "Cierre 15-12-2026 (S2 y anual): incluye notas S2 en orden Nota 1..3 y genera PDF válido",
+  JSON.stringify(fichaS2Cierre.notas.filas[0].notas) === JSON.stringify([7.0, 6.5, 5.7]) &&
+    fichaAnualCierre.notas.filas[0].s1 === 6.2 &&
+    fichaAnualCierre.notas.filas[0].s2 !== null &&
+    paginasCierre === 2,
+  `notas=${JSON.stringify(fichaS2Cierre.notas.filas[0].notas)}, paginas=${paginasCierre}`,
+);
+
 console.log(fallos ? `RESULTADO: ${fallos} FALLOS` : "RESULTADO: OK");
 process.exit(fallos ? 1 : 0);
