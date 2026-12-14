@@ -53,7 +53,7 @@ function ConflictosPage() {
     queryKey: ["cursos-min", colegioId], enabled: !!colegioId,
     queryFn: async () => {
       const { data, error } = await withRetry(() =>
-        supabase.from("cursos").select("id, nombre").eq("colegio_id", colegioId!)
+        supabase.from("cursos").select("id, nombre, nivel, prof_jefe_id").eq("colegio_id", colegioId!).order("nombre")
       );
       if (error) throw error; return data as Named[];
     },
@@ -62,7 +62,7 @@ function ConflictosPage() {
     queryKey: ["docentes-min", colegioId], enabled: !!colegioId,
     queryFn: async () => {
       const { data, error } = await withRetry(() =>
-        supabase.from("docentes").select("id, nombre, color").eq("colegio_id", colegioId!)
+        supabase.from("docentes").select("id, nombre, color, dias, horas_utp").eq("colegio_id", colegioId!)
       );
       if (error) throw error; return data as Named[];
     },
@@ -80,7 +80,7 @@ function ConflictosPage() {
     queryKey: ["asignaturas-min", colegioId], enabled: !!colegioId,
     queryFn: async () => {
       const { data, error } = await withRetry(() =>
-        supabase.from("asignaturas").select("id, nombre").eq("colegio_id", colegioId!)
+        supabase.from("asignaturas").select("id, nombre, color").eq("colegio_id", colegioId!)
       );
       if (error) throw error; return data as Named[];
     },
@@ -89,7 +89,7 @@ function ConflictosPage() {
     queryKey: ["bloques", colegioId], enabled: !!colegioId,
     queryFn: async () => {
       const { data, error } = await withRetry(() =>
-        supabase.from("bloques").select("id, nombre, orden").eq("colegio_id", colegioId!).order("orden")
+        supabase.from("bloques").select("id, nombre, hora, orden, tipo").eq("colegio_id", colegioId!).order("orden")
       );
       if (error) throw error; return data as Bloque[];
     },

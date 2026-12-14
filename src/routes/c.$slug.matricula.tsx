@@ -1,4 +1,5 @@
 import { createFileRoute, useParams, Link } from "@tanstack/react-router";
+import { enParalelo } from "@/lib/concurrencia";
 import { useState } from "react";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import {
@@ -464,15 +465,16 @@ function PublicMatriculaPortal() {
       const documentos: Partial<Record<TipoDocumentoPublico, ResultadoDocumento>> = {};
       for (const t of r.sin_firma) documentos[t] = "no_subido";
       let subidos = 0;
-      for (const s of r.subidas) {
+      // Hasta 3 archivos en paralelo (antes, uno tras otro)
+      await enParalelo(r.subidas, 3, async (s) => {
         const file = adjuntos.find((a) => a.tipo === s.tipo)?.file;
-        if (!file) continue;
+        if (!file) return;
         const up = await supabase.storage
           .from("matriculas")
           .uploadToSignedUrl(s.ruta, s.token, file, { contentType: file.type });
         if (up.error) documentos[s.tipo] = "no_subido";
         else subidos++;
-      }
+      });
       if (r.ticket && subidos > 0) {
         try {
           const conf = await confirmarDocumentosPostulacion({ data: { slug, ticket: r.ticket } });

@@ -27,7 +27,7 @@ function AdminLoginPage() {
 
   const accessToken = session?.access_token;
   const { data: chk, isLoading: checking, isFetched } = useQuery({
-    queryKey: ["is-superadmin", accessToken],
+    queryKey: ["is-superadmin", session?.user?.id],
     enabled: !!accessToken && !loading,
     queryFn: () => checkSuperadmin({ data: { accessToken: accessToken! } }),
     retry: false,

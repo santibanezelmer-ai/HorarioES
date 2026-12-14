@@ -52,7 +52,7 @@ function BloquesPage() {
   const [open, setOpen] = useState(false);
 
   const { data: items = [], isLoading } = useQuery({
-    queryKey: ["bloques", colegioId],
+    queryKey: ["bloques", colegioId, "completo"],
     enabled: !!colegioId,
     queryFn: async () => {
       const { data, error } = await withRetry(() =>

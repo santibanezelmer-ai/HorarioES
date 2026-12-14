@@ -42,7 +42,7 @@ export function FichaApoderadoView({ alumnos, colegioId }: Props) {
 
   // Cargar datos escolares mediante Server Function con verificación Zero-Trust en el backend
   const { data, isLoading } = useQuery({
-    queryKey: ["ficha-apoderado-detalle-secure", alumnoId, colegioId, accessToken],
+    queryKey: ["ficha-apoderado-detalle-secure", alumnoId, colegioId, session?.user?.id],
     enabled: !!alumnoId && !!accessToken,
     staleTime: 60_000,
     queryFn: async () => {

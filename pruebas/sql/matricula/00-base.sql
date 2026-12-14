@@ -118,6 +118,13 @@ create table public.retiros (
 create table public.invitaciones (
   id uuid not null default gen_random_uuid() primary key, colegio_id uuid not null, email text not null,
   role public.app_role not null, accepted_at timestamptz, expires_at timestamptz default now() + interval '7 days');
+-- Fichas docentes (columnas que usa 20261215130000). Sin privilegios para authenticated/anon (se
+-- revocan abajo): la asignación debe funcionar sin que el docente lea esta tabla.
+create table public.docentes (
+  id uuid not null default gen_random_uuid() primary key, colegio_id uuid not null, nombre text not null,
+  user_id uuid, invited_email text, ficha jsonb,
+  created_at timestamptz not null default now(), updated_at timestamptz not null default now());
+create unique index docentes_user_id_colegio_unique on public.docentes (colegio_id, user_id) where user_id is not null;
 
 grant select, insert, update, delete on all tables in schema public to authenticated;
 grant all on all tables in schema public to service_role;
@@ -127,6 +134,7 @@ do $$ declare t text; begin
     execute format('alter table public.%I enable row level security', t);
   end loop;
 end $$;
+revoke all on table public.docentes from authenticated, anon;
 
 -- Funciones auxiliares de producción (cuerpos exactos, con \r\n) ----------------------------
 create function public.update_updated_at_column() returns trigger language plpgsql as $$

@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { Session, User } from "@supabase/supabase-js";
 import { supabase } from "@/integrations/supabase/client";
 import { getMyProfile } from "@/lib/profile.functions";
@@ -54,6 +54,23 @@ function marcarIngresoVinculado(user: User) {
   }
 }
 
+/**
+ * Supabase entrega un objeto `User` nuevo en cada evento (incluido TOKEN_REFRESHED). Si los datos
+ * no cambiaron se conserva la referencia anterior, para no re-renderizar a quienes dependen de `user`.
+ */
+function mismoUsuario(a: User | null, b: User | null): boolean {
+  if (a === b) return true;
+  if (!a || !b) return false;
+  return (
+    a.id === b.id &&
+    a.email === b.email &&
+    a.updated_at === b.updated_at &&
+    a.last_sign_in_at === b.last_sign_in_at &&
+    JSON.stringify(a.user_metadata ?? null) === JSON.stringify(b.user_metadata ?? null) &&
+    JSON.stringify(a.app_metadata ?? null) === JSON.stringify(b.app_metadata ?? null)
+  );
+}
+
 const wait = (ms: number) => new Promise((resolve) => window.setTimeout(resolve, ms));
 const withTimeout = <T,>(promise: Promise<T>, ms = 4000): Promise<T | null> =>
   Promise.race([promise, wait(ms).then(() => null)]);
@@ -101,7 +118,10 @@ async function fetchProfile(uid: string, fallbackUser?: User, accessToken?: stri
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [session, setSession] = useState<Session | null>(null);
-  const [user, setUser] = useState<User | null>(null);
+  const [user, setUserCrudo] = useState<User | null>(null);
+  const setUser = useCallback((siguiente: User | null) => {
+    setUserCrudo((previo) => (mismoUsuario(previo, siguiente) ? previo : siguiente));
+  }, []);
   const [profile, setProfile] = useState<Profile | null>(null);
   const [loading, setLoading] = useState(true);
   const [enRecuperacion, setEnRecuperacion] = useState(false);
@@ -210,18 +230,24 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     };
   }, []);
 
-  const signOut = async () => {
+  const signOut = useCallback(async () => {
     await supabase.auth.signOut();
     olvidarPerfil();
-  };
+  }, []);
 
-  const refreshProfile = async () => {
+  const refreshProfile = useCallback(async () => {
     // Explícito: siempre vuelve a leer el perfil (p. ej. tras validar el colegio activo)
     if (user) await loadProfile(user.id, user, session?.access_token, true);
-  };
+  }, [user, session?.access_token, loadProfile]);
+
+  // Valor estable: los consumidores solo se re-renderizan cuando cambia algún dato real.
+  const valor = useMemo(
+    () => ({ user, session, profile, loading, enRecuperacion, signOut, refreshProfile }),
+    [user, session, profile, loading, enRecuperacion, signOut, refreshProfile],
+  );
 
   return (
-    <AuthContext.Provider value={{ user, session, profile, loading, enRecuperacion, signOut, refreshProfile }}>
+    <AuthContext.Provider value={valor}>
       {children}
     </AuthContext.Provider>
   );

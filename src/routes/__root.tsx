@@ -83,7 +83,16 @@ function RootComponent() {
   useSupabaseKeepAlive();
 
   const [queryClient] = useState(() => new QueryClient({
-    defaultOptions: { queries: { staleTime: 30_000, retry: 1 } },
+    defaultOptions: {
+      queries: {
+        // Catálogos (cursos, bloques, docentes…) cambian poco: se evita
+        // volver a pedirlos en cada navegación o al volver a la pestaña.
+        staleTime: 60_000,
+        gcTime: 10 * 60_000,
+        retry: 1,
+        refetchOnWindowFocus: false,
+      },
+    },
   }));
 
   return (

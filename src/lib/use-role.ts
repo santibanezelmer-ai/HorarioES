@@ -23,7 +23,7 @@ export function useUserRoles() {
   return useQuery({
     queryKey: ["user-roles", userId, colegioId],
     enabled: !!userId,
-    staleTime: 30_000,
+    staleTime: 5 * 60_000, // los roles cambian rara vez; se invalidan al cambiar de usuario
     queryFn: async () => {
       const { data, error } = await supabase
         .from("user_roles")

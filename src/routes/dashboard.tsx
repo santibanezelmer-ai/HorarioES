@@ -193,7 +193,10 @@ function useMetricasDocente(habilitado: boolean) {
         withRetry(() =>
           supabase
             .from("schedule_slots")
-            .select("id, dia, slot, curso_id, asignatura_id")
+            // Nombres de curso y asignatura en la misma solicitud (antes, una segunda ronda)
+            .select(
+              "id, dia, slot, curso_id, asignatura_id, curso:cursos!schedule_slots_curso_id_fkey(nombre), asignatura:asignaturas!schedule_slots_asignatura_id_fkey(nombre)",
+            )
             .eq("colegio_id", c)
             .eq("docente_id", d),
         ),
@@ -223,19 +226,6 @@ function useMetricasDocente(habilitado: boolean) {
       ]);
       const slots = misSlots.data ?? [];
       const cursoIds = [...new Set(slots.map((s) => s.curso_id))];
-      const asigIds = [
-        ...new Set(slots.map((s) => s.asignatura_id).filter((x): x is string => !!x)),
-      ];
-      const [cursos, asigs] = await Promise.all([
-        cursoIds.length
-          ? withRetry(() => supabase.from("cursos").select("id, nombre").in("id", cursoIds))
-          : Promise.resolve({ data: [] as { id: string; nombre: string }[] }),
-        asigIds.length
-          ? withRetry(() => supabase.from("asignaturas").select("id, nombre").in("id", asigIds))
-          : Promise.resolve({ data: [] as { id: string; nombre: string }[] }),
-      ]);
-      const cMap = new Map((cursos.data ?? []).map((x) => [x.id, x.nombre]));
-      const aMap = new Map((asigs.data ?? []).map((x) => [x.id, x.nombre]));
       const bMap = new Map(
         (bloques.data ?? []).filter((b) => b.tipo === "clase").map((b) => [b.orden, b]),
       );
@@ -249,8 +239,8 @@ function useMetricasDocente(habilitado: boolean) {
                 id: s.id,
                 bloque: bMap.get(s.slot)?.nombre ?? `Bloque ${s.slot}`,
                 hora: bMap.get(s.slot)?.hora ?? null,
-                curso: cMap.get(s.curso_id) ?? "Curso",
-                asignatura: s.asignatura_id ? (aMap.get(s.asignatura_id) ?? null) : null,
+                curso: s.curso?.nombre ?? "Curso",
+                asignatura: s.asignatura_id ? (s.asignatura?.nombre ?? null) : null,
               }));
       return {
         esDiaHabil: dia !== null,

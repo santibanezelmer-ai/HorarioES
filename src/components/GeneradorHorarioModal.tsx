@@ -368,14 +368,13 @@ export function GeneradorHorarioModal({
       if (cursosAfectados.length === 0) return;
 
       // 1. Eliminar slots existentes de los cursos afectados
-      for (const cid of cursosAfectados) {
-        const { error: delErr } = await supabase
-          .from("schedule_slots")
-          .delete()
-          .eq("colegio_id", colegioId)
-          .eq("curso_id", cid);
-        if (delErr) throw delErr;
-      }
+      // Una sola solicitud para todos los cursos afectados (antes, una por curso)
+      const { error: delErr } = await supabase
+        .from("schedule_slots")
+        .delete()
+        .eq("colegio_id", colegioId)
+        .in("curso_id", cursosAfectados);
+      if (delErr) throw delErr;
 
       // 2. Insertar nuevos slots generados
       if (slotsTotales.length > 0) {
@@ -389,8 +388,8 @@ export function GeneradorHorarioModal({
           espacio_id: s.espacio_id,
         }));
 
-        // Inserción en bloques de hasta 100 para evitar límites de tamaño
-        const chunkSize = 100;
+        // Inserción en bloques de hasta 500 filas (pocas columnas por fila)
+        const chunkSize = 500;
         for (let i = 0; i < payload.length; i += chunkSize) {
           const chunk = payload.slice(i, i + chunkSize);
           const { error: insErr } = await supabase.from("schedule_slots").insert(chunk as any);
