@@ -418,6 +418,7 @@ export type Database = {
           nombre: string
           owner_id: string
           slug: string
+          tipo: string
           updated_at: string
           viernes_max_slot: number | null
         }
@@ -431,6 +432,7 @@ export type Database = {
           nombre?: string
           owner_id: string
           slug: string
+          tipo?: string
           updated_at?: string
           viernes_max_slot?: number | null
         }
@@ -444,6 +446,7 @@ export type Database = {
           nombre?: string
           owner_id?: string
           slug?: string
+          tipo?: string
           updated_at?: string
           viernes_max_slot?: number | null
         }

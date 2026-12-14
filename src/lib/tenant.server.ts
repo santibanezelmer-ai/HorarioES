@@ -47,15 +47,24 @@ export async function getColegioBySlugImpl(slug: string) {
   return c;
 }
 
-/** Colegios activos para el selector de la pantalla de ingreso (solo datos públicos). */
+/**
+ * Colegios para el selector público de /login. Solo los activos y de tipo «produccion» (los de
+ * «demo» o «prueba» no se listan, aunque siguen accesibles por su enlace /c/<slug>/login), y solo
+ * los campos que el selector muestra: nombre, slug y logo. Elegir un colegio no da acceso: la
+ * pertenencia se valida al iniciar sesión (validateAndSetActiveColegioImpl).
+ */
 export async function listColegiosPublicosImpl() {
   const { data, error } = await supabaseAdmin
     .from("colegios")
     .select("nombre, slug, logo_url")
     .eq("activo", true)
+    .eq("tipo", "produccion")
     .order("nombre");
-  if (error) throw error;
-  return data ?? [];
+  if (error) {
+    console.error("listColegiosPublicos failed", error);
+    throw new Error("No se pudo cargar la lista de colegios.");
+  }
+  return (data ?? []).map((c) => ({ nombre: c.nombre, slug: c.slug, logo_url: c.logo_url }));
 }
 
 export async function validateAndSetActiveColegioImpl(accessToken: string, slug: string) {
@@ -143,10 +152,15 @@ export async function validateAndSetActiveColegioImpl(accessToken: string, slug:
       }
 
       if (matched) {
-        await supabaseAdmin.from("user_roles").upsert(
+        const { error: rolErr } = await supabaseAdmin.from("user_roles").upsert(
           { user_id: uid, colegio_id: c.id, role: matchedRole } as never,
           { onConflict: "user_id,colegio_id,role", ignoreDuplicates: true },
         );
+        if (rolErr) {
+          // Sin rol guardado no se acepta la invitación: queda pendiente para el próximo intento.
+          console.error("validateAndSetActiveColegio user_roles failed", rolErr);
+          throw new Error("No se pudo registrar tu acceso a este colegio. Intenta nuevamente.");
+        }
         if (invitacionId) {
           await supabaseAdmin
             .from("invitaciones")

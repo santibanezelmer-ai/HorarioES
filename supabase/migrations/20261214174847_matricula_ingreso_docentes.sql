@@ -1,4 +1,10 @@
--- supabase/migrations/20261214180000_matricula_ingreso_docentes.sql
+-- supabase/migrations/20261214174847_matricula_ingreso_docentes.sql
+--
+-- YA APLICADA EN PRODUCCIÓN (proyecto sxadthmnijgitmxpdjbu) el 2026-12-14, registrada en
+-- supabase_migrations.schema_migrations como versión 20261214174847 «matricula_ingreso_docentes».
+-- El nombre del archivo coincide con esa versión para que `supabase db push` no la vuelva a
+-- aplicar. Aun así es idempotente (if not exists / create or replace / drop ... if exists).
+-- Reversión: ver el bloque «Reversión» al final.
 --
 -- Los docentes ingresan matrículas presenciales; la dirección (o quien pueda oficializar) las
 -- acepta; y el docente que la ingresó puede ver su ficha para imprimirla.
@@ -87,3 +93,16 @@ update public.matriculas m
       order by l.created_at
       limit 1)
  where m.ingresada_por is null;
+
+-- Reversión (manual, no se ejecuta):
+--   drop policy matriculas_gestion_alta on public.matriculas;
+--   create policy matriculas_gestion_alta on public.matriculas as restrictive for insert
+--     to authenticated with check (matricula_priv.puede_verificar(colegio_id));
+--   drop policy matriculas_gestion_lectura on public.matriculas;
+--   create policy matriculas_gestion_lectura on public.matriculas as restrictive for select
+--     to authenticated using (matricula_priv.puede_verificar(colegio_id)
+--       or id = any ((select c1_rls.c1_mis_matriculas())::uuid[]));
+--   drop trigger trg_fijar_ingresada_por on public.matriculas;
+--   drop function matricula_priv.fijar_ingresada_por();
+--   drop function matricula_priv.es_docente_que_ingreso(uuid, uuid);
+--   (la columna ingresada_por puede conservarse; no afecta a quien no la usa)

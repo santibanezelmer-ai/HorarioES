@@ -22,10 +22,17 @@ function LoginPickerPage() {
   const navigate = useNavigate();
   const [slug, setSlug] = useState("");
 
-  const { data: colegios = [], isLoading: cargandoColegios, isError } = useQuery({
+  const {
+    data: colegios = [],
+    isLoading: cargandoColegios,
+    isError,
+    refetch,
+    isFetching,
+  } = useQuery({
     queryKey: ["colegios-publicos"],
     queryFn: () => listColegiosPublicos(),
     staleTime: 5 * 60_000,
+    retry: 1,
   });
 
   useEffect(() => {
@@ -113,7 +120,24 @@ function LoginPickerPage() {
                 <Loader2 className="w-4 h-4 animate-spin" /> Cargando colegios…
               </div>
             ) : isError ? (
-              <p className="text-sm text-destructive">No se pudo cargar la lista de colegios. Recarga la página.</p>
+              <div className="space-y-2 rounded-xl border border-destructive/30 bg-destructive/5 px-3 py-2.5 text-sm">
+                <p className="text-destructive">
+                  No se pudo cargar la lista de colegios. Revisa tu conexión a internet.
+                </p>
+                <button
+                  type="button"
+                  onClick={() => refetch()}
+                  disabled={isFetching}
+                  className="text-xs font-semibold text-primary hover:underline disabled:opacity-60"
+                >
+                  {isFetching ? "Reintentando…" : "Reintentar"}
+                </button>
+              </div>
+            ) : colegios.length === 0 ? (
+              <p className="rounded-xl border border-border px-3 py-2.5 text-sm text-muted-foreground">
+                No hay colegios disponibles para ingresar. Si usas un enlace directo de tu colegio, ábrelo
+                desde ahí.
+              </p>
             ) : (
               <select
                 id="selector-colegio"
