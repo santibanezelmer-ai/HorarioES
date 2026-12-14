@@ -1,7 +1,8 @@
 -- =============================================================================================
 -- Cierre de seguridad — matrículas observadas y colegio activo del perfil
 --
--- ESTADO: PREPARADA. NO aplicada en producción. Probada en la rama aislada de Supabase.
+-- ESTADO: PREPARADA. NO aplicada en producción. Probada en una réplica local de PostgreSQL
+-- (pruebas/sql/matricula/correr.sh), sin ramas de Supabase.
 -- Requiere autorización expresa antes de aplicarse en producción.
 --
 -- 1. public.corregir_matricula_docente(p_matricula_id, p_cambios, p_respuesta)
