@@ -104,7 +104,7 @@ export async function validateAndSetActiveColegioImpl(accessToken: string, slug:
           matchedRole = "docente";
           await supabaseAdmin
             .from("docentes")
-            .update({ user_id: uid, invited_email: null } as never)
+            .update({ user_id: uid } as never)
             .eq("id", docCheck[0].id);
         } else {
           // 2. Verificar si es apoderado registrado por email en matriculas o alumnos
@@ -152,7 +152,7 @@ export async function validateAndSetActiveColegioImpl(accessToken: string, slug:
   if (email) {
     await supabaseAdmin
       .from("docentes")
-      .update({ user_id: uid, invited_email: null } as never)
+      .update({ user_id: uid } as never)
       .eq("colegio_id", c.id)
       .ilike("invited_email", email);
 
@@ -430,7 +430,7 @@ export async function acceptInvitacionImpl(args: {
   if (inv.role === "docente") {
     await supabaseAdmin
       .from("docentes")
-      .update({ user_id: userId, invited_email: null } as never)
+      .update({ user_id: userId } as never)
       .eq("colegio_id", inv.colegio_id)
       .ilike("invited_email", inv.email);
 
@@ -475,7 +475,7 @@ export async function linkPendingInvitationsImpl(accessToken: string) {
     if (inv.role === "docente") {
       await supabaseAdmin
         .from("docentes")
-        .update({ user_id: uid, invited_email: null } as never)
+        .update({ user_id: uid } as never)
         .eq("colegio_id", inv.colegio_id)
         .ilike("invited_email", email);
 
@@ -511,7 +511,7 @@ export async function linkPendingInvitationsImpl(accessToken: string) {
     if (doc.user_id !== uid) {
       await supabaseAdmin
         .from("docentes")
-        .update({ user_id: uid, invited_email: null } as never)
+        .update({ user_id: uid } as never)
         .eq("id", doc.id);
 
       await supabaseAdmin

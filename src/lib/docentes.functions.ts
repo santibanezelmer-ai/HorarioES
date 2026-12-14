@@ -36,7 +36,7 @@ export const inviteOrLinkDocente = createServerFn({ method: "POST" })
     if (existingUserId) {
       const { error: updErr } = await supabaseAdmin
         .from("docentes")
-        .update({ user_id: existingUserId, invited_email: null })
+        .update({ user_id: existingUserId })
         .eq("id", data.docenteId);
       if (updErr) throw updErr;
 
@@ -162,7 +162,7 @@ export const inviteDocentesBulk = createServerFn({ method: "POST" })
         if (existingUserId) {
           await supabaseAdmin
             .from("docentes")
-            .update({ user_id: existingUserId, invited_email: null })
+            .update({ user_id: existingUserId })
             .eq("id", item.docenteId);
 
           const { error: roleErr } = await supabaseAdmin
@@ -255,10 +255,11 @@ export const syncAndGetMyDocente = createServerFn({ method: "POST" })
       .select("id, nombre, color")
       .eq("colegio_id", data.colegioId)
       .eq("user_id", uid)
-      .maybeSingle();
+      .order("created_at", { ascending: true })
+      .limit(1);
 
-    if (currentDoc) {
-      return currentDoc;
+    if (currentDoc && currentDoc.length > 0) {
+      return currentDoc[0];
     }
 
     // 2. Obtener datos del usuario autenticado
@@ -276,10 +277,11 @@ export const syncAndGetMyDocente = createServerFn({ method: "POST" })
         .select("id")
         .eq("colegio_id", data.colegioId)
         .ilike("invited_email", email)
-        .maybeSingle();
+        .order("created_at", { ascending: true })
+        .limit(1);
 
-      if (byInvited) {
-        matchedDocId = byInvited.id;
+      if (byInvited && byInvited.length > 0) {
+        matchedDocId = byInvited[0].id;
       } else {
         // Buscar por ficha->email
         const { data: byFicha } = await supabaseAdmin
@@ -287,10 +289,11 @@ export const syncAndGetMyDocente = createServerFn({ method: "POST" })
           .select("id")
           .eq("colegio_id", data.colegioId)
           .filter("ficha->>email", "ilike", email)
-          .maybeSingle();
+          .order("created_at", { ascending: true })
+          .limit(1);
 
-        if (byFicha) {
-          matchedDocId = byFicha.id;
+        if (byFicha && byFicha.length > 0) {
+          matchedDocId = byFicha[0].id;
         }
       }
     }
@@ -312,7 +315,7 @@ export const syncAndGetMyDocente = createServerFn({ method: "POST" })
     if (matchedDocId) {
       await supabaseAdmin
         .from("docentes")
-        .update({ user_id: uid, invited_email: null } as never)
+        .update({ user_id: uid } as never)
         .eq("id", matchedDocId);
 
       // Otorgar rol de docente si aún no lo tiene
