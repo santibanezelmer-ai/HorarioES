@@ -1854,6 +1854,10 @@ export type Database = {
         Args: { p_colegio_id: string; p_user_id: string }
         Returns: undefined
       }
+      corregir_matricula_docente: {
+        Args: { p_matricula_id: string; p_cambios: Json; p_respuesta: string }
+        Returns: Json
+      }
       corregir_matricula_oficializada: {
         Args: { p_matricula_id: string; p_cambios: Json; p_motivo: string }
         Returns: Json

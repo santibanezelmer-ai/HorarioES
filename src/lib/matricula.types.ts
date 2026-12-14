@@ -87,6 +87,8 @@ export interface Matricula {
   verificado_en?: string | null;
   /** Antecedentes de la ficha impresa sin columna propia (ver src/lib/matricula-ficha.ts). */
   motivo_observacion_publico?: string | null;
+  /** Usuario que ingresó la ficha (lo fija la base de datos). */
+  ingresada_por?: string | null;
   created_at: string;
   updated_at: string;
 
