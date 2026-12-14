@@ -1,7 +1,11 @@
 import { createFileRoute, useNavigate, Link } from "@tanstack/react-router";
 import { useEffect, useState, type FormEvent } from "react";
-import { Building2, ArrowRight, Users, Sparkles } from "lucide-react";
+import { useQuery } from "@tanstack/react-query";
+import { Building2, ArrowRight, Users, Loader2 } from "lucide-react";
 import { useAuth } from "@/lib/auth-context";
+import { listColegiosPublicos } from "@/lib/tenant.functions";
+
+const CLAVE_ULTIMO_COLEGIO = "horarioes:ultimo-colegio";
 
 export const Route = createFileRoute("/login")({
   head: () => ({
@@ -18,16 +22,44 @@ function LoginPickerPage() {
   const navigate = useNavigate();
   const [slug, setSlug] = useState("");
 
+  const { data: colegios = [], isLoading: cargandoColegios, isError } = useQuery({
+    queryKey: ["colegios-publicos"],
+    queryFn: () => listColegiosPublicos(),
+    staleTime: 5 * 60_000,
+  });
+
   useEffect(() => {
     if (!loading && user && profile?.colegio_id) navigate({ to: "/dashboard" });
   }, [user, profile, loading, navigate]);
 
+  // Preselecciona el último colegio usado en este equipo (o el único, si hay uno solo)
+  useEffect(() => {
+    if (slug || colegios.length === 0) return;
+    let ultimo: string | null = null;
+    try {
+      ultimo = localStorage.getItem(CLAVE_ULTIMO_COLEGIO);
+    } catch {
+      /* sin almacenamiento */
+    }
+    if (ultimo && colegios.some((c) => c.slug === ultimo)) setSlug(ultimo);
+    else if (colegios.length === 1) setSlug(colegios[0].slug);
+  }, [colegios, slug]);
+
   const go = (e: FormEvent) => {
     e.preventDefault();
-    const s = slug.toLowerCase().replace(/[^a-z0-9-]/g, "");
-    if (!s) return;
-    navigate({ to: "/c/$slug/login", params: { slug: s } });
+    if (!slug) return;
+    try {
+      localStorage.setItem(CLAVE_ULTIMO_COLEGIO, slug);
+    } catch {
+      /* sin almacenamiento */
+    }
+    navigate({ to: "/c/$slug/login", params: { slug } });
   };
+
+  // Nombres repetidos: se muestra también el identificador para distinguirlos
+  const nombresRepetidos = new Set(
+    colegios.map((c) => c.nombre).filter((n, i, arr) => arr.indexOf(n) !== i),
+  );
 
   return (
     <div className="min-h-screen flex items-center justify-center bg-background p-4 relative overflow-hidden">
@@ -73,20 +105,33 @@ function LoginPickerPage() {
             </span>
           </div>
           <form onSubmit={go} className="space-y-3">
-            <label htmlFor="identificador-colegio" className="text-xs font-medium text-muted-foreground block mb-1.5">
-              Identificador del colegio
+            <label htmlFor="selector-colegio" className="text-xs font-medium text-muted-foreground block mb-1.5">
+              Colegio
             </label>
-            <input
-              id="identificador-colegio"
-              value={slug}
-              onChange={(e) => setSlug(e.target.value)}
-              className="w-full px-3 py-2.5 bg-input border border-border rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-ring"
-              placeholder="Ej. colegio-ejemplo"
-              autoComplete="organization"
-              autoCapitalize="none"
-              spellCheck={false}
-              autoFocus
-            />
+            {cargandoColegios ? (
+              <div className="flex items-center gap-2 px-3 py-2.5 bg-input border border-border rounded-xl text-sm text-muted-foreground">
+                <Loader2 className="w-4 h-4 animate-spin" /> Cargando colegios…
+              </div>
+            ) : isError ? (
+              <p className="text-sm text-destructive">No se pudo cargar la lista de colegios. Recarga la página.</p>
+            ) : (
+              <select
+                id="selector-colegio"
+                value={slug}
+                onChange={(e) => setSlug(e.target.value)}
+                className="w-full px-3 py-2.5 bg-input border border-border rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-ring"
+                autoFocus
+              >
+                <option value="" disabled>
+                  Selecciona tu colegio
+                </option>
+                {colegios.map((c) => (
+                  <option key={c.slug} value={c.slug}>
+                    {nombresRepetidos.has(c.nombre) ? `${c.nombre} (${c.slug})` : c.nombre}
+                  </option>
+                ))}
+              </select>
+            )}
             <button type="submit" disabled={!slug}
               className="w-full bg-gradient-primary text-white font-semibold py-2.5 rounded-lg hover:opacity-90 flex items-center justify-center gap-2 shadow-elegant disabled:opacity-60">
               Continuar <ArrowRight className="w-4 h-4" />

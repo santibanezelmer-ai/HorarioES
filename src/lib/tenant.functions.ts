@@ -3,6 +3,7 @@ import { z } from "zod";
 import {
   TENANT_ROLES,
   getColegioBySlugImpl,
+  listColegiosPublicosImpl,
   validateAndSetActiveColegioImpl,
   createColegioImpl,
   listColegiosImpl,
@@ -37,6 +38,9 @@ export const getColegioBySlug = createServerFn({ method: "POST" })
   .inputValidator((input) =>
     z.object({ slug: z.string().min(1).max(64).regex(/^[a-zA-Z0-9_-]+$/) }).parse(input))
   .handler(async ({ data }) => getColegioBySlugImpl(data.slug));
+
+export const listColegiosPublicos = createServerFn({ method: "GET" })
+  .handler(async () => listColegiosPublicosImpl());
 
 export const validateAndSetActiveColegio = createServerFn({ method: "POST" })
   .inputValidator((input) =>

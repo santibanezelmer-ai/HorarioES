@@ -47,6 +47,17 @@ export async function getColegioBySlugImpl(slug: string) {
   return c;
 }
 
+/** Colegios activos para el selector de la pantalla de ingreso (solo datos públicos). */
+export async function listColegiosPublicosImpl() {
+  const { data, error } = await supabaseAdmin
+    .from("colegios")
+    .select("nombre, slug, logo_url")
+    .eq("activo", true)
+    .order("nombre");
+  if (error) throw error;
+  return data ?? [];
+}
+
 export async function validateAndSetActiveColegioImpl(accessToken: string, slug: string) {
   const uid = await uidFromToken(accessToken);
   const { data: c } = await supabaseAdmin
