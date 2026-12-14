@@ -1051,6 +1051,7 @@ export type Database = {
           verificado_en: string | null
           verificado_por: string | null
           id: string
+          ingresada_por: string | null
           medicamentos: string | null
           numero_matricula: number | null
           observaciones_apoderado: string | null
@@ -1105,6 +1106,7 @@ export type Database = {
           verificado_en?: string | null
           verificado_por?: string | null
           id?: string
+          ingresada_por?: string | null
           medicamentos?: string | null
           numero_matricula?: number | null
           observaciones_apoderado?: string | null
@@ -1159,6 +1161,7 @@ export type Database = {
           verificado_en?: string | null
           verificado_por?: string | null
           id?: string
+          ingresada_por?: string | null
           medicamentos?: string | null
           numero_matricula?: number | null
           observaciones_apoderado?: string | null
