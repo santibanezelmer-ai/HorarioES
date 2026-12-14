@@ -421,9 +421,19 @@ export async function acceptInvitacionImpl(args: {
     userId = created.user.id;
   }
 
-  await supabaseAdmin.from("user_roles").insert({
-    user_id: userId, colegio_id: inv.colegio_id, role: inv.role,
-  } as never);
+  // Si el rol no queda guardado no se marca la invitación como aceptada: antes el error se
+  // ignoraba (p. ej. un 500 con la base sobrecargada) y la persona quedaba con cuenta pero sin
+  // acceso, y sin invitación pendiente que reclamar.
+  const { error: rolErr } = await supabaseAdmin.from("user_roles").upsert(
+    { user_id: userId, colegio_id: inv.colegio_id, role: inv.role } as never,
+    { onConflict: "user_id,colegio_id,role", ignoreDuplicates: true },
+  );
+  if (rolErr) {
+    console.error("acceptInvitacion user_roles failed", rolErr);
+    throw new Error(
+      "Tu cuenta se creó, pero no se pudo asignar tu acceso. Inicia sesión en tu colegio con tu correo y clave para completarlo.",
+    );
+  }
   await supabaseAdmin.from("profiles").update({ colegio_id: inv.colegio_id }).eq("user_id", userId);
   await supabaseAdmin.from("invitaciones").update({ accepted_at: new Date().toISOString() }).eq("id", inv.id);
 
