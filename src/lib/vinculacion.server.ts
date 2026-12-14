@@ -108,7 +108,9 @@ export async function esCorreoDeFamilia(correo: string, colegioId: string): Prom
     .limit(50);
   if (
     (mats ?? []).some(
-      (m) => mismoCorreo(m.apoderado_titular_email, correo) || mismoCorreo(m.apoderado_suplente_email, correo),
+      (m) =>
+        mismoCorreo(m.apoderado_titular_email, correo) ||
+        mismoCorreo(m.apoderado_suplente_email, correo),
     )
   ) {
     return true;
@@ -165,7 +167,9 @@ export async function vinculosFamilia(
   return {
     matriculas: (mats ?? [])
       .filter(
-        (m) => mismoCorreo(m.apoderado_titular_email, correo) || mismoCorreo(m.apoderado_suplente_email, correo),
+        (m) =>
+          mismoCorreo(m.apoderado_titular_email, correo) ||
+          mismoCorreo(m.apoderado_suplente_email, correo),
       )
       .map((m) => ({
         colegio_id: m.colegio_id,

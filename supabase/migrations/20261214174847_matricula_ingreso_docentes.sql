@@ -29,6 +29,8 @@ alter table public.matriculas
 create index if not exists matriculas_ingresada_por_idx
   on public.matriculas (ingresada_por) where ingresada_por is not null;
 
+-- Desde la app (anon/authenticated) siempre es quien inserta; desde el servidor se respeta.
+-- (Comentario fuera del cuerpo: el cuerpo es byte a byte el aplicado en producción.)
 create or replace function matricula_priv.fijar_ingresada_por()
 returns trigger
 language plpgsql
@@ -36,7 +38,6 @@ set search_path to ''
 as $$
 begin
   if tg_op = 'INSERT' then
-    -- Desde la app (anon/authenticated) siempre es quien inserta; desde el servidor se respeta.
     if current_user in ('anon', 'authenticated') then
       new.ingresada_por := auth.uid();
     end if;

@@ -20,8 +20,41 @@
 --    retiros, etc.). En producción no hay hoy perfiles en esa situación (consulta de solo
 --    lectura), así que el cambio no quita acceso a nadie que lo tenga legítimamente.
 --
--- ROLLBACK: al final del archivo (bloque comentado).
+-- ROLLBACK: supabase/rollback/cierre_seguridad_matricula_down.sql (restaura los cuerpos de
+-- producción byte a byte; probado en la réplica local pruebas/sql/matricula/correr.sh).
 -- =============================================================================================
+begin;
+
+-- 0. Comprobaciones previas: si algo no es lo esperado, no se aplica nada.
+do $previo$
+declare v_n int;
+begin
+  if to_regprocedure('public.corregir_matricula_docente(uuid, jsonb, text)') is not null then
+    raise exception 'corregir_matricula_docente ya existe: la migración parece aplicada';
+  end if;
+  if to_regprocedure('matricula_priv.campos_corregibles()') is null
+     or to_regprocedure('matricula_priv.tiene_rol(uuid, uuid, text[])') is null
+     or to_regclass('public.matricula_correcciones') is null then
+    raise exception 'Faltan 20261211120100/20261211120200: aplicarlas antes';
+  end if;
+  if not exists (select 1 from information_schema.columns where table_schema = 'public'
+                   and table_name = 'matriculas' and column_name = 'ingresada_por') then
+    raise exception 'Falta matriculas.ingresada_por: aplicar antes 20261214174847';
+  end if;
+  if md5((select prosrc from pg_proc where oid = 'public.user_colegio_id(uuid)'::regprocedure)) <> 'af41f7c760771094413aaaf98399faa9'
+     or md5((select prosrc from pg_proc where oid = 'private.user_colegio_id(uuid)'::regprocedure)) <> '692c1b6387dd4b68f82c4758062fe74b' then
+    raise exception 'user_colegio_id no es la versión esperada (producción al 2026-12-14): revisar antes de continuar';
+  end if;
+  -- Quien tenga colegio en su perfil pero ningún rol ahí perdería ese acceso: se revisa antes.
+  select count(*) into v_n from public.profiles p
+   where p.colegio_id is not null
+     and not exists (select 1 from public.user_roles r where r.user_id = p.user_id and r.colegio_id = p.colegio_id)
+     and not exists (select 1 from public.user_roles s where s.user_id = p.user_id and s.role::text = 'superadmin');
+  if v_n > 0 then
+    raise exception 'Hay % perfil(es) con colegio sin rol en él: revisar (asignar rol o limpiar) antes de aplicar', v_n;
+  end if;
+end
+$previo$;
 
 -- 1. Corrección de ficha observada por el docente que la ingresó ------------------------------
 create or replace function public.corregir_matricula_docente(
@@ -209,18 +242,4 @@ as $function$
   select public.user_colegio_id(_user_id)
 $function$;
 
--- =============================================================================================
--- ROLLBACK (ejecutar manualmente solo si hay que revertir):
---
--- drop function if exists public.corregir_matricula_docente(uuid, jsonb, text);
---
--- create or replace function public.user_colegio_id(_user_id uuid)
--- returns uuid language sql stable security definer set search_path to 'public' as $function$
---   SELECT colegio_id FROM public.profiles WHERE user_id = _user_id LIMIT 1
--- $function$;
---
--- create or replace function private.user_colegio_id(_user_id uuid)
--- returns uuid language sql stable security definer set search_path to 'public' as $function$
---   SELECT colegio_id FROM public.profiles WHERE user_id = _user_id LIMIT 1
--- $function$;
--- =============================================================================================
+commit;
