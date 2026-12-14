@@ -21,6 +21,7 @@ import { Label } from "@/components/ui/label";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Switch } from "@/components/ui/switch";
 import { Cargando } from "@/components/institucional";
+import { patronIlike } from "@/lib/correo-coincidencia";
 import {
   Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter,
 } from "@/components/ui/dialog";
@@ -157,7 +158,7 @@ function DocentesPage() {
         await supabase.from("invitaciones")
           .delete()
           .eq("colegio_id", colegioId!)
-          .ilike("email", d.invited_email)
+          .ilike("email", patronIlike(d.invited_email))
           .eq("role", "docente")
           .is("accepted_at", null);
       }

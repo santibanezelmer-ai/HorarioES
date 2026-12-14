@@ -31,6 +31,7 @@ export const registerOrganization = createServerFn({ method: "POST" })
       adminPassword: z.string().min(8, "Mínimo 8 caracteres").max(128),
       adminName: z.string().trim().min(2).max(120),
       phone: z.string().trim().max(40).optional(),
+      origen: z.string().url().max(200).optional(),
     }).parse(input))
   .handler(async ({ data }) => registerOrganizationImpl(data));
 
@@ -100,6 +101,7 @@ export const acceptInvitacion = createServerFn({ method: "POST" })
       password: z.string().min(8).max(128).optional(),
       fullName: z.string().min(1).max(120).optional(),
       accessToken: z.string().optional(),
+      origen: z.string().url().max(200).optional(),
     }).parse(input))
   .handler(async ({ data }) => acceptInvitacionImpl(data));
 

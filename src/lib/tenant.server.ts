@@ -1,6 +1,18 @@
 import { createClient } from "@supabase/supabase-js";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import type { Database } from "@/integrations/supabase/types";
+import { mismoCorreo, normalizarCorreo, patronIlike } from "@/lib/correo-coincidencia";
+import { registrarEnvio, resultadoAuth, sitioPublico } from "@/lib/correo.server";
+import {
+  correoConfirmado,
+  esCorreoDeFamilia,
+  invitacionesPendientes,
+  vincularFichasDocente,
+} from "@/lib/vinculacion.server";
+
+function esCorreoExistente(e: { message?: string; code?: string; status?: number }) {
+  return e.code === "email_exists" || e.code === "user_already_exists" || /already (been )?registered|already exists/i.test(e.message ?? "");
+}
 
 export const TENANT_ROLES = ["admin", "utp", "editor", "viewer", "docente"] as const;
 export type TenantRole = (typeof TENANT_ROLES)[number];
@@ -40,7 +52,7 @@ export async function getColegioBySlugImpl(slug: string) {
   const { data: c, error } = await supabaseAdmin
     .from("colegios")
     .select("id, nombre, slug, logo_url, color_primario, activo")
-    .ilike("slug", slug)
+    .ilike("slug", patronIlike(slug))
     .maybeSingle();
   if (error) throw error;
   if (!c || !c.activo) return null;
@@ -71,123 +83,67 @@ export async function validateAndSetActiveColegioImpl(accessToken: string, slug:
   const uid = await uidFromToken(accessToken);
   const { data: c } = await supabaseAdmin
     .from("colegios").select("id, nombre, slug, logo_url, color_primario")
-    .ilike("slug", slug).eq("activo", true).maybeSingle();
+    .ilike("slug", patronIlike(slug)).eq("activo", true).maybeSingle();
   if (!c) throw new Error("Colegio no encontrado");
 
   const { data: sa } = await supabaseAdmin
     .from("user_roles").select("id")
     .eq("user_id", uid).eq("role", "superadmin").is("colegio_id", null).maybeSingle();
 
-  const userRes = await supabaseAdmin.auth.admin.getUserById(uid);
-  const email = userRes?.data?.user?.email?.toLowerCase().trim();
+  // Solo un correo confirmado sirve para vincular la cuenta con invitaciones o fichas.
+  const email = await correoConfirmado(uid);
 
   if (!sa) {
     const { data: m } = await supabaseAdmin
       .from("user_roles").select("role")
       .eq("user_id", uid).eq("colegio_id", c.id);
     if (!m || m.length === 0) {
-      let matched = false;
-      let matchedRole: string = "apoderado";
+      if (!email) throw new Error("No perteneces a este colegio");
+
+      let rol: string | null = null;
       let invitacionId: string | null = null;
 
-      if (email) {
-        // 0. Invitación pendiente y vigente a este colegio (cualquier rol). Antes solo se
-        //    reclamaba en segundo plano (linkPendingInvitations), en paralelo con esta validación:
-        //    si esta llegaba primero, el usuario invitado recibía "No perteneces a este colegio".
-        const { data: invCheck } = await supabaseAdmin
-          .from("invitaciones")
-          .select("id, role")
-          .eq("colegio_id", c.id)
-          .ilike("email", email)
-          .is("accepted_at", null)
-          .gt("expires_at", new Date().toISOString())
-          .order("created_at", { ascending: false })
-          .limit(1);
-        if (invCheck && invCheck.length > 0) {
-          matched = true;
-          matchedRole = invCheck[0].role;
-          invitacionId = invCheck[0].id;
-        }
-      }
-
-      if (email && !matched) {
-        // 1. Verificar si el usuario corresponde a un docente registrado en este colegio
-        const { data: docCheck } = await supabaseAdmin
-          .from("docentes")
-          .select("id")
-          .eq("colegio_id", c.id)
-          .or(`invited_email.ilike.${email},ficha->>email.ilike.${email}`)
-          .limit(1);
-
-        if (docCheck && docCheck.length > 0) {
-          matched = true;
-          matchedRole = "docente";
-          await supabaseAdmin
-            .from("docentes")
-            .update({ user_id: uid } as never)
-            .eq("id", docCheck[0].id);
-        } else {
-          // 2. Verificar si es apoderado registrado por email en matriculas o alumnos
-          const { data: matCheck } = await supabaseAdmin
-            .from("matriculas")
-            .select("id")
-            .eq("colegio_id", c.id)
-            .or(`apoderado_titular_email.ilike.${email},apoderado_suplente_email.ilike.${email}`)
-            .limit(1);
-
-          if (matCheck && matCheck.length > 0) {
-            matched = true;
-          } else {
-            const { data: alCheck } = await supabaseAdmin
-              .from("alumnos")
-              .select("id")
-              .eq("colegio_id", c.id)
-              .ilike("apoderado", `%${email}%`)
-              .limit(1);
-            if (alCheck && alCheck.length > 0) {
-              matched = true;
-            }
-          }
-        }
-      }
-
-      if (matched) {
-        const { error: rolErr } = await supabaseAdmin.from("user_roles").upsert(
-          { user_id: uid, colegio_id: c.id, role: matchedRole } as never,
-          { onConflict: "user_id,colegio_id,role", ignoreDuplicates: true },
-        );
-        if (rolErr) {
-          // Sin rol guardado no se acepta la invitación: queda pendiente para el próximo intento.
-          console.error("validateAndSetActiveColegio user_roles failed", rolErr);
-          throw new Error("No se pudo registrar tu acceso a este colegio. Intenta nuevamente.");
-        }
-        if (invitacionId) {
-          await supabaseAdmin
-            .from("invitaciones")
-            .update({ accepted_at: new Date().toISOString() } as never)
-            .eq("id", invitacionId);
-        }
+      // 1. Invitación vigente a este colegio para este correo exacto (cualquier rol).
+      const [inv] = await invitacionesPendientes(email, c.id);
+      if (inv) {
+        rol = inv.role;
+        invitacionId = inv.id;
       } else {
+        // 2. Ficha docente de este colegio con este correo, sin cuenta o ya de esta cuenta.
+        const fichas = await vincularFichasDocente(uid, email, c.id);
+        if (fichas.length > 0) rol = "docente";
+      }
+
+      if (!rol) {
+        // 3. Las familias no ingresan por el acceso de funcionarios.
+        if (await esCorreoDeFamilia(email, c.id)) {
+          throw new Error(
+            "Tu correo está registrado como apoderado. Ingresa por el Portal Apoderados.",
+          );
+        }
         throw new Error("No perteneces a este colegio");
+      }
+
+      const { error: rolErr } = await supabaseAdmin.from("user_roles").upsert(
+        { user_id: uid, colegio_id: c.id, role: rol } as never,
+        { onConflict: "user_id,colegio_id,role", ignoreDuplicates: true },
+      );
+      if (rolErr) {
+        // Sin rol guardado no se acepta la invitación: queda pendiente para el próximo intento.
+        console.error("validateAndSetActiveColegio user_roles failed", rolErr);
+        throw new Error("No se pudo registrar tu acceso a este colegio. Intenta nuevamente.");
+      }
+      if (invitacionId) {
+        await supabaseAdmin
+          .from("invitaciones")
+          .update({ accepted_at: new Date().toISOString() } as never)
+          .eq("id", invitacionId);
       }
     }
   }
 
-  // Asegurar que si el usuario tiene ficha de docente en este colegio quede vinculada con su user_id
-  if (email) {
-    await supabaseAdmin
-      .from("docentes")
-      .update({ user_id: uid } as never)
-      .eq("colegio_id", c.id)
-      .ilike("invited_email", email);
-
-    await supabaseAdmin
-      .from("docentes")
-      .update({ user_id: uid } as never)
-      .eq("colegio_id", c.id)
-      .is("user_id", null)
-      .filter("ficha->>email", "ilike", email);
-  }
+  // Si tiene ficha docente en este colegio aún sin cuenta, queda vinculada (nunca la de otro).
+  if (email) await vincularFichasDocente(uid, email, c.id);
 
   await supabaseAdmin.from("profiles").update({ colegio_id: c.id }).eq("user_id", uid);
   return c;
@@ -200,7 +156,7 @@ export async function createColegioImpl(args: {
   await requireSuperadmin(uid);
 
   const { data: dup } = await supabaseAdmin
-    .from("colegios").select("id").ilike("slug", args.slug).maybeSingle();
+    .from("colegios").select("id").ilike("slug", patronIlike(args.slug)).maybeSingle();
   if (dup) throw new Error("Ese slug ya existe");
 
   const { data: created, error } = await supabaseAdmin
@@ -225,26 +181,29 @@ export async function registerOrganizationImpl(args: {
   adminPassword: string;
   adminName: string;
   phone?: string;
+  origen?: string;
 }) {
-  const email = args.adminEmail.trim().toLowerCase();
+  const email = normalizarCorreo(args.adminEmail);
   const slug = args.slug.trim().toLowerCase();
 
   const { data: dup } = await supabaseAdmin
-    .from("colegios").select("id").ilike("slug", slug).maybeSingle();
+    .from("colegios").select("id").ilike("slug", patronIlike(slug)).maybeSingle();
   if (dup) throw new Error("Ese identificador ya está en uso. Elige otro.");
 
-  const { data: existing } = await supabaseAdmin.auth.admin.listUsers();
-  const found = existing.users.find((u) => (u.email ?? "").toLowerCase() === email);
-  if (found) throw new Error("Ese correo ya tiene una cuenta. Inicia sesión en tu colegio.");
-
+  // La cuenta se crea SIN confirmar: el registro es público y nadie debe poder quedarse con un
+  // correo ajeno (una cuenta confirmada recibiría las invitaciones y fichas de ese correo).
+  // Auth rechaza el correo repetido, así que no hace falta recorrer la lista de usuarios.
   const { data: created, error: cErr } = await supabaseAdmin.auth.admin.createUser({
     email,
     password: args.adminPassword,
-    email_confirm: true,
+    email_confirm: false,
     user_metadata: { full_name: args.adminName, phone: args.phone ?? null },
   });
+  if (cErr && esCorreoExistente(cErr)) {
+    throw new Error("Ese correo ya tiene una cuenta. Inicia sesión en tu colegio.");
+  }
   if (cErr || !created?.user) {
-    console.error("registerOrganization createUser failed", cErr);
+    console.error("registerOrganization createUser failed", cErr?.message);
     throw new Error("No se pudo crear la cuenta. Verifica el correo e intenta nuevamente.");
   }
   const userId = created.user.id;
@@ -254,18 +213,39 @@ export async function registerOrganizationImpl(args: {
       nombre: args.nombre, slug, owner_id: userId, activo: true,
     } as never).select("id, slug, nombre").single();
   if (colErr) {
-    console.error("registerOrganization createColegio failed", colErr);
+    console.error("registerOrganization createColegio failed", colErr.message);
     await supabaseAdmin.auth.admin.deleteUser(userId).catch(() => {});
     throw new Error("No se pudo crear la organización. Intenta nuevamente.");
   }
 
-  await supabaseAdmin.from("user_roles").insert({
+  const { error: rolErr } = await supabaseAdmin.from("user_roles").insert({
     user_id: userId, colegio_id: colegio.id, role: "admin",
   } as never);
+  if (rolErr) {
+    console.error("registerOrganization user_roles failed", rolErr.message);
+    await supabaseAdmin.from("colegios").delete().eq("id", colegio.id);
+    await supabaseAdmin.auth.admin.deleteUser(userId).catch(() => {});
+    throw new Error("No se pudo crear la organización. Intenta nuevamente.");
+  }
 
   await supabaseAdmin.from("profiles").update({ colegio_id: colegio.id }).eq("user_id", userId);
 
-  return { ok: true, slug: colegio.slug, colegioId: colegio.id };
+  const { error: errCorreo } = await supabaseAdmin.auth.resend({
+    type: "signup",
+    email,
+    options: { emailRedirectTo: `${sitioPublico(args.origen)}/c/${colegio.slug}/login` },
+  });
+  const envio = resultadoAuth(errCorreo);
+  await registrarEnvio({ colegioId: colegio.id, tipo: "confirmacion_cuenta", destinatario: email, proveedor: "supabase_auth", resultado: envio, referencia: "registro" });
+  if (errCorreo) console.warn("registerOrganization resend", errCorreo.code, errCorreo.message);
+
+  return {
+    ok: true,
+    slug: colegio.slug,
+    colegioId: colegio.id,
+    estado: errCorreo ? ("correo_no_enviado" as const) : ("activacion_enviada" as const),
+    email,
+  };
 }
 
 export async function listColegiosImpl(accessToken: string) {
@@ -341,7 +321,7 @@ export async function updateColegioImpl(args: {
     const slug = args.slug.trim().toLowerCase();
     if (!/^[a-z0-9-]{2,64}$/.test(slug)) throw new Error("Slug inválido");
     const { data: dup } = await supabaseAdmin
-      .from("colegios").select("id").ilike("slug", slug).neq("id", args.id).maybeSingle();
+      .from("colegios").select("id").ilike("slug", patronIlike(slug)).neq("id", args.id).maybeSingle();
     if (dup) throw new Error("Ese slug ya está en uso");
     patch.slug = slug;
   }
@@ -410,9 +390,22 @@ export async function getInvitacionImpl(token: string) {
   return { ...inv, _status: "valid" as const, colegio: c };
 }
 
+export type ResultadoInvitacion =
+  | { estado: "aceptada"; slug: string }
+  | { estado: "activacion_enviada"; email: string }
+  | { estado: "correo_no_enviado"; email: string; motivo: string | null }
+  | { estado: "cuenta_existente" };
+
+/**
+ * Aceptar una invitación por correo.
+ *  - Con sesión: solo si el correo de la cuenta está CONFIRMADO y es exactamente el invitado.
+ *  - Sin sesión: se crea la cuenta SIN confirmar y se envía el correo de activación, que vuelve a
+ *    este mismo enlace. El rol se otorga recién al aceptar con la sesión iniciada. Así quien solo
+ *    tiene el enlace (p. ej. lo vio en Ajustes) no puede crear una cuenta con un correo ajeno.
+ */
 export async function acceptInvitacionImpl(args: {
-  token: string; password?: string; fullName?: string; accessToken?: string;
-}) {
+  token: string; password?: string; fullName?: string; accessToken?: string; origen?: string;
+}): Promise<ResultadoInvitacion> {
   const { data: inv } = await supabaseAdmin.from("invitaciones")
     .select("id, email, role, colegio_id, expires_at, accepted_at, token")
     .eq("token", args.token).maybeSingle();
@@ -420,31 +413,38 @@ export async function acceptInvitacionImpl(args: {
   if (inv.accepted_at) throw new Error("Esta invitación ya fue usada");
   if (new Date(inv.expires_at) < new Date()) throw new Error("Invitación expirada");
 
-  let userId: string;
-  if (args.accessToken) {
-    userId = await uidFromToken(args.accessToken);
-    const { data: u } = await supabaseAdmin.auth.admin.getUserById(userId);
-    if ((u.user?.email ?? "").toLowerCase() !== inv.email.toLowerCase()) {
-      throw new Error("Esta invitación es para otro correo");
-    }
-  } else {
+  if (!args.accessToken) {
     if (!args.password) throw new Error("Falta contraseña");
-    const { data: existing } = await supabaseAdmin.auth.admin.listUsers();
-    const found = existing.users.find((u) => (u.email ?? "").toLowerCase() === inv.email.toLowerCase());
-    if (found) throw new Error("Ese correo ya tiene cuenta. Inicia sesión y vuelve a abrir el enlace.");
-
-    const { data: created, error: cErr } = await supabaseAdmin.auth.admin.createUser({
-      email: inv.email,
+    const email = normalizarCorreo(inv.email);
+    const { error: cErr } = await supabaseAdmin.auth.admin.createUser({
+      email,
       password: args.password,
-      email_confirm: true,
-      user_metadata: { full_name: args.fullName ?? inv.email.split("@")[0] },
+      email_confirm: false,
+      user_metadata: { full_name: args.fullName ?? email.split("@")[0] },
     });
-    if (cErr || !created?.user) {
-      console.error("acceptInvitacion createUser failed", cErr);
+    if (cErr && esCorreoExistente(cErr)) return { estado: "cuenta_existente" };
+    if (cErr) {
+      console.error("acceptInvitacion createUser failed", cErr.message);
       throw new Error("No se pudo crear la cuenta. Intenta de nuevo o contacta al administrador.");
     }
-    userId = created.user.id;
+    const { error: errCorreo } = await supabaseAdmin.auth.resend({
+      type: "signup",
+      email,
+      options: { emailRedirectTo: `${sitioPublico(args.origen)}/invitacion/${inv.token}` },
+    });
+    const envio = resultadoAuth(errCorreo);
+    await registrarEnvio({ colegioId: inv.colegio_id, tipo: "confirmacion_cuenta", destinatario: email, proveedor: "supabase_auth", resultado: envio, referencia: "invitacion" });
+    if (errCorreo) {
+      console.warn("acceptInvitacion resend", errCorreo.code, errCorreo.message);
+      return { estado: "correo_no_enviado", email, motivo: envio.error };
+    }
+    return { estado: "activacion_enviada", email };
   }
+
+  const userId = await uidFromToken(args.accessToken);
+  const email = await correoConfirmado(userId);
+  if (!email) throw new Error("Confirma tu correo (revisa tu bandeja) antes de aceptar la invitación.");
+  if (!mismoCorreo(email, inv.email)) throw new Error("Esta invitación es para otro correo");
 
   // Si el rol no queda guardado no se marca la invitación como aceptada: antes el error se
   // ignoraba (p. ej. un 500 con la base sobrecargada) y la persona quedaba con cuenta pero sin
@@ -454,73 +454,42 @@ export async function acceptInvitacionImpl(args: {
     { onConflict: "user_id,colegio_id,role", ignoreDuplicates: true },
   );
   if (rolErr) {
-    console.error("acceptInvitacion user_roles failed", rolErr);
-    throw new Error(
-      "Tu cuenta se creó, pero no se pudo asignar tu acceso. Inicia sesión en tu colegio con tu correo y clave para completarlo.",
-    );
+    console.error("acceptInvitacion user_roles failed", rolErr.message);
+    throw new Error("No se pudo asignar tu acceso. Intenta nuevamente en unos minutos.");
   }
+  if (inv.role === "docente") await vincularFichasDocente(userId, email, inv.colegio_id);
   await supabaseAdmin.from("profiles").update({ colegio_id: inv.colegio_id }).eq("user_id", userId);
   await supabaseAdmin.from("invitaciones").update({ accepted_at: new Date().toISOString() }).eq("id", inv.id);
 
-  if (inv.role === "docente") {
-    await supabaseAdmin
-      .from("docentes")
-      .update({ user_id: userId } as never)
-      .eq("colegio_id", inv.colegio_id)
-      .ilike("invited_email", inv.email);
-
-    await supabaseAdmin
-      .from("docentes")
-      .update({ user_id: userId } as never)
-      .eq("colegio_id", inv.colegio_id)
-      .is("user_id", null)
-      .filter("ficha->>email", "ilike", inv.email);
-  }
-
   const { data: c } = await supabaseAdmin.from("colegios").select("slug").eq("id", inv.colegio_id).single();
-  return { ok: true, slug: c!.slug };
+  return { estado: "aceptada", slug: c!.slug };
 }
 
+/**
+ * Al iniciar sesión: aplica las invitaciones pendientes del correo de la cuenta y vincula las
+ * fichas docentes sin cuenta que tengan ese correo. Solo con correo confirmado y coincidencia
+ * exacta; nunca reasigna una ficha que ya es de otra cuenta.
+ */
 export async function linkPendingInvitationsImpl(accessToken: string) {
   const uid = await uidFromToken(accessToken);
-  const { data: userData, error: userError } = await supabaseAdmin.auth.admin.getUserById(uid);
-  if (userError) throw userError;
-
-  const email = (userData.user?.email ?? "").trim().toLowerCase();
+  const email = await correoConfirmado(uid);
   if (!email) return [];
-
-  const { data: invitations, error } = await supabaseAdmin
-    .from("invitaciones")
-    .select("id, colegio_id, role")
-    .ilike("email", email)
-    .is("accepted_at", null)
-    .gt("expires_at", new Date().toISOString());
-  if (error) throw error;
 
   const linked: Array<{ colegio_id: string; role: string }> = [];
 
-  for (const inv of invitations ?? []) {
-    await supabaseAdmin
+  for (const inv of await invitacionesPendientes(email)) {
+    const { error: rolErr } = await supabaseAdmin
       .from("user_roles")
       .upsert({ user_id: uid, colegio_id: inv.colegio_id, role: inv.role } as never, {
         onConflict: "user_id,colegio_id,role",
         ignoreDuplicates: true,
       });
-
-    if (inv.role === "docente") {
-      await supabaseAdmin
-        .from("docentes")
-        .update({ user_id: uid } as never)
-        .eq("colegio_id", inv.colegio_id)
-        .ilike("invited_email", email);
-
-      await supabaseAdmin
-        .from("docentes")
-        .update({ user_id: uid } as never)
-        .eq("colegio_id", inv.colegio_id)
-        .is("user_id", null)
-        .filter("ficha->>email", "ilike", email);
+    if (rolErr) {
+      // La invitación queda pendiente para el próximo intento.
+      console.error("linkPendingInvitations user_roles failed", rolErr.message);
+      continue;
     }
+    if (inv.role === "docente") await vincularFichasDocente(uid, email, inv.colegio_id);
 
     await supabaseAdmin
       .from("profiles")
@@ -536,28 +505,21 @@ export async function linkPendingInvitationsImpl(accessToken: string) {
     linked.push({ colegio_id: inv.colegio_id, role: inv.role });
   }
 
-  // Además, si el usuario tiene registros en docentes que coincidan con su email pero tengan user_id desactualizado o nulo
-  const { data: docMatches } = await supabaseAdmin
-    .from("docentes")
-    .select("id, colegio_id, user_id")
-    .or(`invited_email.ilike.${email},ficha->>email.ilike.${email}`);
-
-  for (const doc of docMatches ?? []) {
-    if (doc.user_id !== uid) {
-      await supabaseAdmin
-        .from("docentes")
-        .update({ user_id: uid } as never)
-        .eq("id", doc.id);
-
-      await supabaseAdmin
-        .from("user_roles")
-        .upsert({ user_id: uid, colegio_id: doc.colegio_id, role: "docente" } as never, {
-          onConflict: "user_id,colegio_id,role",
-          ignoreDuplicates: true,
-        });
-
-      linked.push({ colegio_id: doc.colegio_id, role: "docente" });
+  // Fichas docentes sin cuenta con este correo exacto (creadas por la administración del
+  // colegio): se vinculan y se otorga el rol docente en ese colegio.
+  for (const f of await vincularFichasDocente(uid, email)) {
+    if (!f.nueva) continue;
+    const { error: rolErr } = await supabaseAdmin
+      .from("user_roles")
+      .upsert({ user_id: uid, colegio_id: f.colegio_id, role: "docente" } as never, {
+        onConflict: "user_id,colegio_id,role",
+        ignoreDuplicates: true,
+      });
+    if (rolErr) {
+      console.error("linkPendingInvitations docente role failed", rolErr.message);
+      continue;
     }
+    linked.push({ colegio_id: f.colegio_id, role: "docente" });
   }
 
   return linked;
