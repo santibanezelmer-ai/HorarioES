@@ -16,6 +16,7 @@ import {
   ChevronDown,
 } from "lucide-react";
 import { useAuth } from "@/lib/auth-context";
+import { redondear1 } from "@/lib/informes-notas";
 import { type MyAlumno } from "@/lib/use-my-alumnos";
 import { getFichaAlumnoSecure } from "@/lib/apoderados.functions";
 import { PrivacyShield } from "@/components/PrivacyShield";
@@ -76,7 +77,7 @@ export function FichaApoderadoView({ alumnos, colegioId }: Props) {
       sumW += w;
       sumWV += Number(c.nota) * w;
     }
-    const promedioGeneral = sumW > 0 ? (sumWV / sumW).toFixed(1) : "—";
+    const promedioGeneral = sumW > 0 ? redondear1(sumWV / sumW).toFixed(1) : "—";
 
     // Notas agrupadas por asignatura
     const porAsignatura = new Map<
@@ -235,7 +236,7 @@ export function FichaApoderadoView({ alumnos, colegioId }: Props) {
                 <div className="divide-y divide-border">
                   {Array.from(stats.porAsignatura.entries()).map(([asigId, item]) => {
                     const asig = asigMap.get(asigId);
-                    const promedioAsig = (item.sum / item.w).toFixed(1);
+                    const promedioAsig = redondear1(item.sum / item.w).toFixed(1);
                     const isAprobado = Number(promedioAsig) >= 4.0;
 
                     return (
