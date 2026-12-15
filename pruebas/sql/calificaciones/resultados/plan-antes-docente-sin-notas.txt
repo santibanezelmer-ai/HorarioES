@@ -1,0 +1,115 @@
+Sort (actual time=3328.758..3328.771 rows=0 loops=1)
+  Sort Key: calificaciones.fecha
+  Sort Method: quicksort  Memory: 25kB
+  Buffers: shared hit=437543
+  InitPlan 1 (returns $0)
+    ->  Result (actual time=2.680..2.681 rows=1 loops=1)
+          Buffers: shared hit=670
+  InitPlan 2 (returns $1)
+    ->  Result (never executed)
+  InitPlan 3 (returns $2)
+    ->  Result (actual time=0.022..0.022 rows=1 loops=1)
+  InitPlan 4 (returns $3)
+    ->  Result (actual time=0.015..0.015 rows=1 loops=1)
+  InitPlan 21 (returns $24)
+    ->  Result (actual time=0.035..0.035 rows=1 loops=1)
+  InitPlan 22 (returns $25)
+    ->  Result (actual time=0.007..0.008 rows=1 loops=1)
+  ->  Seq Scan on calificaciones (actual time=3328.740..3328.749 rows=0 loops=1)
+        Filter: (((NOT COALESCE((colegio_id = ANY ($0)), false)) OR (alumno_id = ANY ($1))) AND (private.can_edit($2, colegio_id) OR ((colegio_id = private.user_colegio_id($3)) AND (hashed SubPlan 20)) OR (private.has_any_role($24, colegio_id) AND ((NOT private.is_docente_only($25, colegio_id)) OR (SubPlan 60)))))
+        Rows Removed by Filter: 1370
+        Buffers: shared hit=437540
+        SubPlan 20
+          ->  Seq Scan on schedule_slots s (actual time=58.905..58.907 rows=0 loops=1)
+                Filter: (((private.has_any_role($19, colegio_id) AND ((NOT private.is_docente_only($20, colegio_id)) OR (docente_id = private.my_docente_id($21, colegio_id)) OR (asistente_id = private.my_docente_id($22, colegio_id)))) OR (id = ANY ($23))) AND ((docente_id = private.my_docente_id($17, colegio_id)) OR (asistente_id = private.my_docente_id($18, colegio_id))))
+                Rows Removed by Filter: 1802
+                Buffers: shared hit=6769
+                InitPlan 13 (returns $17)
+                  ->  Result (never executed)
+                InitPlan 14 (returns $18)
+                  ->  Result (never executed)
+                InitPlan 15 (returns $19)
+                  ->  Result (actual time=0.010..0.010 rows=1 loops=1)
+                InitPlan 16 (returns $20)
+                  ->  Result (actual time=0.007..0.007 rows=1 loops=1)
+                InitPlan 17 (returns $21)
+                  ->  Result (actual time=0.005..0.006 rows=1 loops=1)
+                InitPlan 18 (returns $22)
+                  ->  Result (actual time=0.014..0.014 rows=1 loops=1)
+                InitPlan 19 (returns $23)
+                  ->  Result (actual time=1.290..1.290 rows=1 loops=1)
+                        Buffers: shared hit=147
+        SubPlan 60
+          ->  Index Scan using cursos_pkey on cursos c (actual time=2.189..2.189 rows=0 loops=1370)
+                Index Cond: (id = calificaciones.curso_id)
+                Filter: ((colegio_id = calificaciones.colegio_id) AND ((private.has_any_role($46, colegio_id) AND ((NOT private.is_docente_only($47, colegio_id)) OR (prof_jefe_id = private.my_docente_id($48, colegio_id)) OR (SubPlan 50))) OR matricula_priv.es_curso_de_ficha_asignada(id, colegio_id) OR (id = ANY ($67))) AND ((prof_jefe_id = private.my_docente_id($26, colegio_id)) OR (SubPlan 31)))
+                Rows Removed by Filter: 1
+                Buffers: shared hit=415952
+                InitPlan 23 (returns $26)
+                  ->  Result (never executed)
+                InitPlan 40 (returns $46)
+                  ->  Result (actual time=0.006..0.006 rows=1 loops=1)
+                InitPlan 41 (returns $47)
+                  ->  Result (actual time=0.006..0.006 rows=1 loops=1)
+                InitPlan 42 (returns $48)
+                  ->  Result (actual time=0.005..0.005 rows=1 loops=1)
+                InitPlan 59 (returns $67)
+                  ->  Result (actual time=2.936..2.936 rows=1 loops=1)
+                        Buffers: shared hit=54
+                SubPlan 50
+                  ->  Bitmap Heap Scan on schedule_slots s_2 (actual time=2.078..2.078 rows=0 loops=1370)
+                        Recheck Cond: ((curso_id = c.id) AND (colegio_id = c.colegio_id))
+                        Filter: (((private.has_any_role($53, colegio_id) AND ((NOT private.is_docente_only($54, colegio_id)) OR (docente_id = private.my_docente_id($55, colegio_id)) OR (asistente_id = private.my_docente_id($56, colegio_id)))) OR (id = ANY ($57))) AND ((docente_id = private.my_docente_id($49, colegio_id)) OR (asistente_id = private.my_docente_id($50, colegio_id))))
+                        Rows Removed by Filter: 32
+                        Heap Blocks: exact=2050
+                        Buffers: shared hit=402102
+                        InitPlan 43 (returns $49)
+                          ->  Result (never executed)
+                        InitPlan 44 (returns $50)
+                          ->  Result (never executed)
+                        InitPlan 45 (returns $53)
+                          ->  Result (actual time=0.005..0.005 rows=1 loops=1)
+                        InitPlan 46 (returns $54)
+                          ->  Result (actual time=0.006..0.006 rows=1 loops=1)
+                        InitPlan 47 (returns $55)
+                          ->  Result (actual time=0.006..0.006 rows=1 loops=1)
+                        InitPlan 48 (returns $56)
+                          ->  Result (actual time=0.005..0.005 rows=1 loops=1)
+                        InitPlan 49 (returns $57)
+                          ->  Result (actual time=1.189..1.190 rows=1 loops=1)
+                                Buffers: shared hit=12
+                        ->  BitmapAnd (actual time=0.008..0.008 rows=0 loops=1370)
+                              Buffers: shared hit=5480
+                              ->  Bitmap Index Scan on idx_slots_curso (actual time=0.002..0.002 rows=32 loops=1370)
+                                    Index Cond: (curso_id = c.id)
+                                    Buffers: shared hit=2740
+                              ->  Bitmap Index Scan on idx_slots_colegio (actual time=0.005..0.005 rows=416 loops=1370)
+                                    Index Cond: (colegio_id = c.colegio_id)
+                                    Buffers: shared hit=2740
+                SubPlan 31
+                  ->  Bitmap Heap Scan on schedule_slots s_1 (never executed)
+                        Recheck Cond: ((asignatura_id = calificaciones.asignatura_id) AND (curso_id = c.id))
+                        Filter: (((private.has_any_role($31, colegio_id) AND ((NOT private.is_docente_only($32, colegio_id)) OR (docente_id = private.my_docente_id($33, colegio_id)) OR (asistente_id = private.my_docente_id($34, colegio_id)))) OR (id = ANY ($35))) AND ((docente_id = private.my_docente_id($27, colegio_id)) OR (asistente_id = private.my_docente_id($28, colegio_id))))
+                        InitPlan 24 (returns $27)
+                          ->  Result (never executed)
+                        InitPlan 25 (returns $28)
+                          ->  Result (never executed)
+                        InitPlan 26 (returns $31)
+                          ->  Result (never executed)
+                        InitPlan 27 (returns $32)
+                          ->  Result (never executed)
+                        InitPlan 28 (returns $33)
+                          ->  Result (never executed)
+                        InitPlan 29 (returns $34)
+                          ->  Result (never executed)
+                        InitPlan 30 (returns $35)
+                          ->  Result (never executed)
+                        ->  BitmapAnd (never executed)
+                              ->  Bitmap Index Scan on idx_schedule_slots_asignatura_id (never executed)
+                                    Index Cond: (asignatura_id = calificaciones.asignatura_id)
+                              ->  Bitmap Index Scan on idx_slots_curso (never executed)
+                                    Index Cond: (curso_id = c.id)
+Planning:
+  Buffers: shared hit=465
+Planning Time: 1.975 ms
+Execution Time: 3346.185 ms

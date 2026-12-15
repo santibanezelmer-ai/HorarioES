@@ -1,0 +1,46 @@
+Sort (actual time=4.501..4.555 rows=1370 loops=1)
+  Sort Key: calificaciones.fecha
+  Sort Method: quicksort  Memory: 166kB
+  Buffers: shared hit=1077
+  InitPlan 1 (returns $0)
+    ->  Result (actual time=3.050..3.050 rows=1 loops=1)
+          Buffers: shared hit=621
+  InitPlan 2 (returns $1)
+    ->  Result (never executed)
+  InitPlan 4 (returns $3)
+    ->  Result (actual time=0.263..0.264 rows=1 loops=1)
+          Buffers: shared hit=191
+          InitPlan 3 (returns $2)
+            ->  Result (actual time=0.002..0.002 rows=1 loops=1)
+  InitPlan 5 (returns $4)
+    ->  Result (actual time=0.262..0.262 rows=1 loops=1)
+          Buffers: shared hit=50
+  InitPlan 7 (returns $6)
+    ->  Result (never executed)
+          InitPlan 6 (returns $5)
+            ->  Result (never executed)
+  InitPlan 8 (returns $7)
+    ->  Result (never executed)
+  InitPlan 9 (returns $8)
+    ->  Result (never executed)
+  InitPlan 11 (returns $10)
+    ->  Result (never executed)
+          InitPlan 10 (returns $9)
+            ->  Result (never executed)
+  InitPlan 12 (returns $11)
+    ->  Result (never executed)
+  InitPlan 13 (returns $12)
+    ->  Result (never executed)
+  InitPlan 14 (returns $13)
+    ->  Result (never executed)
+  InitPlan 15 (returns $14)
+    ->  Result (never executed)
+  InitPlan 16 (returns $15)
+    ->  Result (never executed)
+  ->  Seq Scan on calificaciones (actual time=3.587..4.335 rows=1370 loops=1)
+        Filter: (((NOT COALESCE((colegio_id = ANY ($0)), false)) OR (alumno_id = ANY ($1))) AND ($3 OR (colegio_id = ANY ($4)) OR ((colegio_id = $6) AND (colegio_id = ANY ($7)) AND ((((((colegio_id)::text || '|'::text) || (curso_id)::text) || '|'::text) || (asignatura_id)::text) = ANY ($8))) OR $10 OR (colegio_id = ANY ($11)) OR ((colegio_id = ANY ($12)) AND (((((curso_id)::text || '|'::text) || (colegio_id)::text) = ANY ($13)) OR ((((((curso_id)::text || '|'::text) || (asignatura_id)::text) || '|'::text) || (colegio_id)::text) = ANY ($14)) OR ((((((curso_id)::text || '|'::text) || (asignatura_id)::text) || '|'::text) || (colegio_id)::text) = ANY ($15))))))
+        Buffers: shared hit=1074
+Planning:
+  Buffers: shared hit=344
+Planning Time: 0.623 ms
+Execution Time: 4.690 ms

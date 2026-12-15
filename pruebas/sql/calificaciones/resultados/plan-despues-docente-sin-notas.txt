@@ -1,0 +1,56 @@
+Sort (actual time=9.655..9.662 rows=0 loops=1)
+  Sort Key: calificaciones.fecha
+  Sort Method: quicksort  Memory: 25kB
+  Buffers: shared hit=1588
+  InitPlan 1 (returns $0)
+    ->  Result (actual time=2.381..2.381 rows=1 loops=1)
+          Buffers: shared hit=621
+  InitPlan 2 (returns $1)
+    ->  Result (never executed)
+  InitPlan 4 (returns $3)
+    ->  Result (actual time=0.277..0.278 rows=1 loops=1)
+          Buffers: shared hit=191
+          InitPlan 3 (returns $2)
+            ->  Result (actual time=0.002..0.002 rows=1 loops=1)
+  InitPlan 5 (returns $4)
+    ->  Result (actual time=0.353..0.353 rows=1 loops=1)
+          Buffers: shared hit=50
+  InitPlan 7 (returns $6)
+    ->  Result (actual time=0.319..0.319 rows=1 loops=1)
+          Buffers: shared hit=71
+          InitPlan 6 (returns $5)
+            ->  Result (actual time=0.006..0.006 rows=1 loops=1)
+  InitPlan 8 (returns $7)
+    ->  Result (actual time=0.258..0.259 rows=1 loops=1)
+          Buffers: shared hit=11
+  InitPlan 9 (returns $8)
+    ->  Result (actual time=0.833..0.833 rows=1 loops=1)
+          Buffers: shared hit=248
+  InitPlan 11 (returns $10)
+    ->  Result (actual time=0.058..0.058 rows=1 loops=1)
+          Buffers: shared hit=1
+          InitPlan 10 (returns $9)
+            ->  Result (actual time=0.004..0.004 rows=1 loops=1)
+  InitPlan 12 (returns $11)
+    ->  Result (actual time=0.387..0.387 rows=1 loops=1)
+          Buffers: shared hit=17
+  InitPlan 13 (returns $12)
+    ->  Result (actual time=0.240..0.240 rows=1 loops=1)
+          Buffers: shared hit=4
+  InitPlan 14 (returns $13)
+    ->  Result (actual time=0.549..0.550 rows=1 loops=1)
+          Buffers: shared hit=78
+  InitPlan 15 (returns $14)
+    ->  Result (actual time=0.668..0.669 rows=1 loops=1)
+          Buffers: shared hit=19
+  InitPlan 16 (returns $15)
+    ->  Result (actual time=1.128..1.129 rows=1 loops=1)
+          Buffers: shared hit=62
+  ->  Seq Scan on calificaciones (actual time=9.639..9.640 rows=0 loops=1)
+        Filter: (((NOT COALESCE((colegio_id = ANY ($0)), false)) OR (alumno_id = ANY ($1))) AND ($3 OR (colegio_id = ANY ($4)) OR ((colegio_id = $6) AND (colegio_id = ANY ($7)) AND ((((((colegio_id)::text || '|'::text) || (curso_id)::text) || '|'::text) || (asignatura_id)::text) = ANY ($8))) OR $10 OR (colegio_id = ANY ($11)) OR ((colegio_id = ANY ($12)) AND (((((curso_id)::text || '|'::text) || (colegio_id)::text) = ANY ($13)) OR ((((((curso_id)::text || '|'::text) || (asignatura_id)::text) || '|'::text) || (colegio_id)::text) = ANY ($14)) OR ((((((curso_id)::text || '|'::text) || (asignatura_id)::text) || '|'::text) || (colegio_id)::text) = ANY ($15))))))
+        Rows Removed by Filter: 1370
+        Buffers: shared hit=1585
+Planning:
+  Buffers: shared hit=344
+Planning Time: 0.635 ms
+Execution Time: 9.884 ms

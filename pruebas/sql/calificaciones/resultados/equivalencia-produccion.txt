@@ -1,0 +1,13 @@
+Equivalencia en producción (solo lectura), 2026-12-15 ~02:45–03:00 UTC, con equivalencia-produccion.sql.
+Proyecto sxadthmnijgitmxpdjbu, políticas vigentes (antes de la migración), 6 tandas.
+
+28 cuentas × 541 destinos (colegio|curso|asignatura) × 2 expresiones (lectura y escritura) = 30.296 comparaciones.
+Diferencias: 0.   Cuentas con bloques cruzados (colegio del bloque ≠ colegio del curso): 0.
+
+Filas de calificaciones legibles según la expresión original, por cuenta (identificadores omitidos):
+  1330 ×7 cuentas (administración, UTP, editor, superadmin, viewer de personal)
+  1316, 413, 251, 189, 148, 93 (docentes con notas)
+  0 ×15 cuentas (docentes sin notas, cuentas sin rol en el colegio de las notas)
+Control cruzado con el RLS real medido antes del reinicio: admin 1330 = 1330, docente 413 = 413, docente sin notas 0 = 0.
+
+Tiempo de las tandas: 4,5 s (1 cuenta), 19,4 s, 16,4 s, 13,4 s, 21,2 s, 18,1 s (5–6 cuentas cada una).

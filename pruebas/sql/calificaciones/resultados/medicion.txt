@@ -1,0 +1,64 @@
+Medición local reproducible (2026-12-15, PostgreSQL 16.15 (Ubuntu 16.15-0ubuntu0.24.04.1), 4 núcleos).
+Mediana en ms de la consulta completa como la cuenta (RLS incluido). Antes: 3 repeticiones; después: 9.
+
+LISTA (todas las notas visibles)            | filas | antes ms | después ms
+admin P                                      |  1370 |     88.0 |        1.9
+admin Q                                      |     0 |    208.8 |        2.4
+docente 01                                   |   140 |   3103.6 |        5.6
+docente 02                                   |   205 |   2919.2 |        5.5
+docente 03                                   |   140 |   2174.6 |        5.4
+docente 04                                   |   275 |   2102.2 |        5.4
+docente 05                                   |   210 |   2346.0 |        5.4
+docente 06                                   |   140 |   2451.8 |        5.4
+docente 07                                   |   210 |   2243.2 |        5.4
+docente 08                                   |   200 |   2284.7 |        5.5
+docente 09                                   |   130 |   2425.1 |        5.5
+docente 10                                   |   270 |   1971.3 |        5.6
+docente 11                                   |    70 |   2394.7 |        5.6
+docente 12                                   |    70 |   2298.7 |        5.5
+docente 13                                   |    70 |   2291.9 |        5.5
+docente 14                                   |    70 |   2128.1 |        5.6
+docente 15                                   |     0 |   2516.0 |        5.5
+docente 16                                   |   140 |   2063.7 |        5.6
+docente 17                                   |    70 |   2588.3 |        5.4
+docente 18                                   |     0 |   3273.6 |        4.9
+editor P                                     |  1370 |     88.3 |        1.9
+superadmin                                   |  1370 |     84.2 |        1.7
+utp P                                        |  1370 |     86.9 |        1.9
+viewer P                                     |  1370 |    265.9 |        3.4
+
+PANTALLA (un curso + una asignatura)         | filas | antes ms | después ms
+admin P                                      |    70 |      3.8 |        1.5
+admin Q                                      |     0 |      9.7 |        2.0
+docente 01                                   |    70 |     34.5 |        3.0
+docente 02                                   |     0 |    155.0 |        3.8
+docente 03                                   |     0 |    152.7 |        3.8
+docente 04                                   |    70 |     13.1 |        2.3
+docente 05                                   |     0 |     57.6 |        3.8
+docente 06                                   |     0 |     60.6 |        3.8
+docente 07                                   |     0 |     65.3 |        3.8
+docente 08                                   |     0 |     72.9 |        3.8
+docente 09                                   |     0 |     77.5 |        3.8
+docente 10                                   |     0 |     83.5 |        3.8
+docente 11                                   |     0 |    101.3 |        3.8
+docente 12                                   |     0 |    122.9 |        3.8
+docente 13                                   |     0 |    165.2 |        3.8
+docente 14                                   |     0 |     82.3 |        3.8
+docente 15                                   |     0 |    160.4 |        3.8
+docente 16                                   |     0 |    142.2 |        3.9
+docente 17                                   |     0 |    165.5 |        3.9
+docente 18                                   |     0 |    196.5 |        3.3
+editor P                                     |    70 |      3.8 |        1.5
+superadmin                                   |    70 |      3.7 |        1.3
+utp P                                        |    70 |      3.9 |        1.5
+viewer P                                     |    70 |     24.3 |        2.5
+
+CONCURRENTE (8 sesiones a la vez, LISTA)     | filas | antes ms | después ms
+sesión 1 docente 1                          |   140 |   4792.4 |       13.5
+sesión 2 docente 2                          |   205 |   4283.0 |       14.2
+sesión 3 docente 3                          |   140 |   4906.9 |        9.5
+sesión 4 docente 4                          |   275 |   4330.8 |       14.1
+sesión 5 docente 5                          |   210 |   4544.1 |        9.5
+sesión 6 docente 6                          |   140 |   4691.8 |        9.5
+sesión 7 docente 7                          |   210 |   4414.6 |        9.5
+sesión 8 docente 8                          |   200 |   4373.0 |        9.6
