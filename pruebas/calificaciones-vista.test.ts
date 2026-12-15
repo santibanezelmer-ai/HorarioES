@@ -14,7 +14,7 @@ import {
   vistaInicial,
   type EvaluacionVista,
 } from "@/lib/calificaciones-vista";
-import { calcularNotas, type NotaRegistrada } from "@/lib/informes-notas";
+import { calcularNotas, redondear1, type NotaRegistrada } from "@/lib/informes-notas";
 import type { AnioEscolar } from "@/lib/informes-config";
 
 let fallos = 0;
@@ -104,9 +104,10 @@ function evaluacionesAzar(n: number): EvaluacionVista[] {
   );
 }
 
-// ── Promedio de la planilla: misma fórmula que la columna «Promedio» anterior ───────────────────
-// Copia literal de la función que tenía src/routes/calificaciones.tsx antes del rediseño.
-function promedioAnterior(evaluaciones: EvaluacionVista[], alumnoId: string) {
+// ── Promedio de la planilla: mismo promedio ponderado de siempre, redondeado con redondear1 ────────
+// Regla: desde ,x5 sube (6,65 a 6,69 → 6,7; 6,64 → 6,6). Antes se usaba toFixed(1), que por coma
+// flotante podía bajar un ,x5 (p. ej. 5,9 · 7,0 · 7,0 · 6,7 = 6,6499999… → «6,6»).
+function promedioEsperado(evaluaciones: EvaluacionVista[], alumnoId: string) {
   let sum = 0,
     w = 0;
   evaluaciones.forEach((ev) => {
@@ -115,26 +116,65 @@ function promedioAnterior(evaluaciones: EvaluacionVista[], alumnoId: string) {
     sum += Number(n.nota) * ev.ponderacion;
     w += ev.ponderacion;
   });
-  return w ? (sum / w).toFixed(1) : "—";
+  return w ? redondear1(sum / w).toFixed(1) : "—";
 }
+const planilla = (notas: number[], pond: number[] = notas.map(() => 1)): EvaluacionVista[] =>
+  notas.map((n, i) => ({
+    key: `e${i}`,
+    descripcion: `E${i}`,
+    fecha: "2026-09-01",
+    ponderacion: pond[i],
+    notas: { a1: { id: `n${i}`, alumno_id: "a1", nota: n } },
+  })) as unknown as EvaluacionVista[];
 {
   let distintos = 0;
   for (let r = 0; r < 300; r++) {
     const evs = evaluacionesAzar(1 + Math.floor(azar() * 14));
     const p = separarPorPeriodo(evs, anio);
     for (const a of alumnos) {
-      if (promedioPlanilla(evs, a) !== promedioAnterior(evs, a)) distintos++;
+      if (promedioPlanilla(evs, a) !== promedioEsperado(evs, a)) distintos++;
       for (const lista of [p.s1, p.s2, p.fuera]) {
-        if (promedioPlanilla(lista, a) !== promedioAnterior(lista, a)) distintos++;
+        if (promedioPlanilla(lista, a) !== promedioEsperado(lista, a)) distintos++;
       }
     }
   }
   caso(
-    "Promedio de planilla idéntico al anterior (300 planillas × 4 estudiantes × 4 conjuntos)",
+    "Promedio de planilla = promedio ponderado redondeado con redondear1 (300 planillas)",
     distintos === 0,
     `${distintos} distintos`,
   );
   caso("Promedio sin notas → «—»", promedioPlanilla([], "a1") === "—");
+  caso(
+    "5,9 · 7,0 · 7,0 · 6,7 (= 6,65) → 6,7 (toFixed daba 6,6)",
+    promedioPlanilla(planilla([5.9, 7, 7, 6.7]), "a1") === "6.7",
+  );
+  caso("6,6 · 6,7 (= 6,65) → 6,7", promedioPlanilla(planilla([6.6, 6.7]), "a1") === "6.7");
+  caso(
+    "6,6 · 6,7 · 6,7 (= 6,666…) → 6,7",
+    promedioPlanilla(planilla([6.6, 6.7, 6.7]), "a1") === "6.7",
+  );
+  caso(
+    "6,6 · 6,7 · 6,7 · 6,7 · 6,8 (= 6,7) → 6,7",
+    promedioPlanilla(planilla([6.6, 6.7, 6.7, 6.7, 6.8]), "a1") === "6.7",
+  );
+  caso(
+    "6,6 · 6,6 · 6,6 · 6,7 · 6,7 (= 6,64) → 6,6",
+    promedioPlanilla(planilla([6.6, 6.6, 6.6, 6.7, 6.7]), "a1") === "6.6",
+  );
+  caso("3,9 · 4,0 (= 3,95) → 4,0", promedioPlanilla(planilla([3.9, 4.0]), "a1") === "4.0");
+  caso(
+    "Ponderado: 6,6 x1 · 6,7 x1 · 6,7 x2 (= 6,675) → 6,7",
+    promedioPlanilla(planilla([6.6, 6.7, 6.7], [1, 1, 2]), "a1") === "6.7",
+  );
+  {
+    // Todo promedio exacto de 6,65 a 6,69 sube a 6,7; de 6,60 a 6,64 queda en 6,6.
+    let mal = 0;
+    for (let c = 660; c <= 669; c++) {
+      const esperado = c >= 665 ? "6.7" : "6.6";
+      if (formatoPromedio(c / 100) !== esperado) mal++;
+    }
+    caso("6,60–6,64 → 6,6 y 6,65–6,69 → 6,7", mal === 0, `${mal} mal`);
+  }
 }
 
 // ── Vista anual: mismas cifras que «Informes de notas» (calcularNotas, período anual) ──────────

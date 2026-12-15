@@ -3,6 +3,7 @@ import { useMemo, useState } from "react";
 import { GraduationCap, TrendingUp, TrendingDown, ClipboardList, Users, Award } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/lib/auth-context";
+import { redondear1 } from "@/lib/informes-notas";
 import { useMyDocente } from "@/lib/use-my-docente";
 import { EmptyState } from "@/components/EmptyState";
 import { ExportMenu } from "@/components/ExportMenu";
@@ -213,7 +214,7 @@ export function ResumenAcademicoDocente() {
         };
         for (const a of asigVisibles) {
           const p = promAlumnoAsig(al.id, a.id);
-          row[a.nombre] = p !== null ? Number(p.toFixed(1)) : "";
+          row[a.nombre] = p !== null ? redondear1(p) : "";
         }
         const pg = promAlumno(al.id);
         row["Promedio"] = pg !== null ? Number(pg.toFixed(2)) : "";
@@ -396,7 +397,7 @@ export function ResumenAcademicoDocente() {
                                     const p = promAlumnoAsig(al.id, a.id);
                                     return (
                                       <td key={a.id} className="text-right px-2 py-2">
-                                        {p !== null ? <span className={notaColor(p)}>{p.toFixed(1)}</span> : <span className="text-muted-foreground">—</span>}
+                                        {p !== null ? <span className={notaColor(redondear1(p))}>{redondear1(p).toFixed(1)}</span> : <span className="text-muted-foreground">—</span>}
                                       </td>
                                     );
                                   })

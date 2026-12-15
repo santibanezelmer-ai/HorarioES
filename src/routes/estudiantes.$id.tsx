@@ -7,6 +7,7 @@ import {
 } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/lib/auth-context";
+import { redondear1 } from "@/lib/informes-notas";
 import { PageHeader } from "@/components/PageHeader";
 
 import { Cargando, StatCard } from "@/components/institucional";
@@ -62,7 +63,7 @@ function FichaEstudiante() {
       const w = Number(c.ponderacion ?? 1);
       sumW += w; sumWV += Number(c.nota) * w;
     }
-    const promedio = sumW > 0 ? (sumWV / sumW).toFixed(1) : "—";
+    const promedio = sumW > 0 ? redondear1(sumWV / sumW).toFixed(1) : "—";
 
     // promedio por asignatura
     const porAsig = new Map<string, { sum: number; w: number }>();
@@ -123,7 +124,7 @@ function FichaEstudiante() {
           <div className="mt-2 space-y-1">
             {stats && Array.from(stats.porAsig.entries()).map(([aid, v]) => {
               const asig = asigMap[aid];
-              const prom = (v.sum / v.w).toFixed(1);
+              const prom = redondear1(v.sum / v.w).toFixed(1);
               return (
                 <div key={aid} className="flex items-center justify-between text-xs">
                   <span className="font-medium" style={{ color: asig?.color }}>{asig?.nombre ?? "—"}</span>

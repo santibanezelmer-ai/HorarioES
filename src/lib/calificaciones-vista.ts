@@ -60,7 +60,8 @@ export function vistaInicial(hoy: string, anio: AnioEscolar): "s1" | "s2" {
 
 /**
  * Promedio de la planilla para un estudiante: promedio ponderado de sus notas en las evaluaciones
- * dadas, con un decimal. Es exactamente el cálculo que mostraba la columna «Promedio».
+ * dadas, con un decimal redondeado con redondear1 (desde ,x5 sube: 6,65 → 6,7), la misma regla de
+ * los informes. Antes usaba toFixed(1), que por errores de coma flotante podía dejar 6,65 en 6,6.
  */
 export function promedioPlanilla(
   evaluaciones: readonly EvaluacionVista[],
@@ -74,7 +75,7 @@ export function promedioPlanilla(
     sum += Number(n.nota) * ev.ponderacion;
     w += ev.ponderacion;
   });
-  return w ? (sum / w).toFixed(1) : "—";
+  return w ? redondear1(sum / w).toFixed(1) : "—";
 }
 
 export interface ResumenAnualAlumno {
