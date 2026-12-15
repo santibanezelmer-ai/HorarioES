@@ -6,6 +6,10 @@
 import { supabase } from "@/integrations/supabase/client";
 import { diasConAsistenciaDelCurso, type RegistroAsistencia } from "@/lib/asistencia-calculo";
 import { esConceptual, type AsignaturaInforme, type NotaRegistrada } from "@/lib/informes-notas";
+import {
+  esMatriculaExclusivamenteFutura,
+  resolverNominaHistorica,
+} from "@/lib/matricula-promocion";
 
 const PAGINA = 1000;
 
@@ -55,9 +59,14 @@ export interface DatosCursoInforme {
   diasCurso: Set<string>;
 }
 
+type ClienteInformes = Pick<typeof supabase, "from">;
+
 /** Cursos del colegio con su profesor jefe (RLS decide cuáles llegan). */
-export async function cargarCursos(colegioId: string): Promise<CursoInforme[]> {
-  const { data, error } = await supabase
+export async function cargarCursos(
+  colegioId: string,
+  cliente: ClienteInformes = supabase,
+): Promise<CursoInforme[]> {
+  const { data, error } = await cliente
     .from("cursos")
     .select("id, nombre, prof_jefe_id, asignaturas")
     .eq("colegio_id", colegioId)
@@ -67,16 +76,182 @@ export async function cargarCursos(colegioId: string): Promise<CursoInforme[]> {
 }
 
 /** Estudiantes del curso vigentes en algún momento desde `desde` (incluye retiros posteriores). */
-export async function cargarAlumnos(cursoId: string, desde: string): Promise<AlumnoInforme[]> {
-  const { data, error } = await supabase
+export async function cargarAlumnos(
+  colegioId: string,
+  cursoId: string,
+  desde: string,
+  hasta?: string,
+  cliente: ClienteInformes = supabase,
+): Promise<AlumnoInforme[]> {
+  let query = cliente
     .from("alumnos")
     .select("id, curso_id, nombres, apellidos, rut, numero_lista, fecha_ingreso, retirado_en")
+    .eq("colegio_id", colegioId)
     .eq("curso_id", cursoId)
-    .or(`retirado_en.is.null,retirado_en.gte.${desde}`)
+    .or(`retirado_en.is.null,retirado_en.gte.${desde}`);
+  if (hasta) {
+    query = query.or(`fecha_ingreso.is.null,fecha_ingreso.lte.${hasta}`);
+  }
+  const { data, error } = await query
     .order("numero_lista", { nullsFirst: false })
     .order("apellidos");
   if (error) throw new Error(error.message);
   return (data ?? []) as AlumnoInforme[];
+}
+
+/**
+ * Nómina histórica exacta de un curso para un año escolar (`desde..hasta`).
+ * Protege actas e informes históricos contra cambios posteriores de matrícula (p. ej. matrícula
+ * 2027): conserva estudiantes con calificaciones/asistencia en el curso ese año aunque luego hayan
+ * sido promovidos, y excluye estudiantes ingresados o matriculados solo para un año futuro.
+ */
+export async function cargarAlumnosHistoricos(
+  colegioId: string,
+  cursoId: string,
+  desde: string,
+  hasta: string,
+  anioEscolar: number,
+  cliente: ClienteInformes = supabase,
+): Promise<AlumnoInforme[]> {
+  const [actuales, notasIds, asistIds] = await Promise.all([
+    cargarAlumnos(colegioId, cursoId, desde, hasta, cliente),
+    leerTodo<{ alumno_id: string }>((a, b) =>
+      cliente
+        .from("calificaciones")
+        .select("alumno_id")
+        .eq("colegio_id", colegioId)
+        .eq("curso_id", cursoId)
+        .gte("fecha", desde)
+        .lte("fecha", hasta)
+        .order("id")
+        .range(a, b),
+    ),
+    leerTodo<{ alumno_id: string }>((a, b) =>
+      cliente
+        .from("asistencias")
+        .select("alumno_id")
+        .eq("colegio_id", colegioId)
+        .eq("curso_id", cursoId)
+        .gte("fecha", desde)
+        .lte("fecha", hasta)
+        .order("id")
+        .range(a, b),
+    ),
+  ]);
+
+  const actividadEnCursoIds = new Set<string>([
+    ...notasIds.map((r) => r.alumno_id),
+    ...asistIds.map((r) => r.alumno_id),
+  ]);
+  const actualesPorId = new Map(actuales.map((a) => [a.id, a]));
+
+  // Estudiantes que tienen calificaciones o asistencia en este curso ese año pero ya no están en
+  // `alumnos.curso_id` (p. ej. promovidos en un año posterior): se recuperan para su acta histórica.
+  const faltantesIds = [...actividadEnCursoIds].filter((id) => !actualesPorId.has(id));
+  let historicosExtra: AlumnoInforme[] = [];
+  if (faltantesIds.length > 0) {
+    const { data, error } = await cliente
+      .from("alumnos")
+      .select("id, curso_id, nombres, apellidos, rut, numero_lista, fecha_ingreso, retirado_en")
+      .eq("colegio_id", colegioId)
+      .in("id", faltantesIds);
+    if (!error && data) {
+      historicosExtra = data as AlumnoInforme[];
+    }
+  }
+  const alumnosConActividadEnCurso: AlumnoInforme[] = [
+    ...actuales.filter((a) => actividadEnCursoIds.has(a.id)),
+    ...historicosExtra,
+  ];
+
+  // Estudiantes actualmente en el curso pero sin actividad en [desde, hasta]: se comprueba si
+  // corresponden realmente a otro curso ese año o a una matrícula futura (> anioEscolar).
+  const sinActividadIds = actuales
+    .filter((a) => !actividadEnCursoIds.has(a.id))
+    .map((a) => a.id);
+
+  const enOtroCurso = new Set<string>();
+  const soloFuturo = new Set<string>();
+  if (sinActividadIds.length > 0) {
+    type FilaMatriculaFutura = {
+      alumno_id: string | null;
+      fecha_aprobacion: string | null;
+      periodos_matricula: { anio: number; nombre: string } | null;
+    };
+
+    const [otrasNotas, otrasAsist, matsFuturas] = await Promise.all([
+      leerTodo<{ alumno_id: string }>((a, b) =>
+        cliente
+          .from("calificaciones")
+          .select("alumno_id")
+          .eq("colegio_id", colegioId)
+          .in("alumno_id", sinActividadIds)
+          .neq("curso_id", cursoId)
+          .gte("fecha", desde)
+          .lte("fecha", hasta)
+          .order("id")
+          .range(a, b),
+      ),
+      leerTodo<{ alumno_id: string }>((a, b) =>
+        cliente
+          .from("asistencias")
+          .select("alumno_id")
+          .eq("colegio_id", colegioId)
+          .in("alumno_id", sinActividadIds)
+          .neq("curso_id", cursoId)
+          .gte("fecha", desde)
+          .lte("fecha", hasta)
+          .order("id")
+          .range(a, b),
+      ),
+      leerTodo<FilaMatriculaFutura>((a, b) =>
+        cliente
+          .from("matriculas")
+          .select("alumno_id, estado, fecha_aprobacion, periodos_matricula(anio, nombre)")
+          .eq("colegio_id", colegioId)
+          .in("alumno_id", sinActividadIds)
+          .eq("estado", "aprobada")
+          .order("id")
+          .range(a, b) as unknown as PromiseLike<Respuesta<FilaMatriculaFutura>>,
+      ).catch(() => [] as FilaMatriculaFutura[]),
+    ]);
+    for (const r of otrasNotas) {
+      enOtroCurso.add(r.alumno_id);
+    }
+    for (const r of otrasAsist) {
+      enOtroCurso.add(r.alumno_id);
+    }
+    if (matsFuturas.length > 0) {
+      const porAl = new Map<string, { tieneActual: boolean; tieneFutura: boolean }>();
+      for (const m of matsFuturas) {
+        if (!m.alumno_id) continue;
+        const p = m.periodos_matricula;
+        const esFutura = esMatriculaExclusivamenteFutura({
+          anioConsultado: anioEscolar,
+          periodoAnio: p?.anio ?? null,
+          periodoNombre: p?.nombre ?? null,
+          fechaAprobacion: m.fecha_aprobacion,
+        });
+        const st = porAl.get(m.alumno_id) ?? { tieneActual: false, tieneFutura: false };
+        if (esFutura) st.tieneFutura = true;
+        else if (p?.anio !== undefined && p.anio <= anioEscolar) st.tieneActual = true;
+        porAl.set(m.alumno_id, st);
+      }
+      for (const [alId, st] of porAl) {
+        if (st.tieneFutura && !st.tieneActual) soloFuturo.add(alId);
+      }
+    }
+  }
+
+  return resolverNominaHistorica({
+    cursoId,
+    desde,
+    hasta,
+    alumnosActualesDelCurso: actuales,
+    alumnosConActividadEnCurso,
+    alumnosConActividadEnOtroCurso: enOtroCurso,
+    alumnosSoloMatriculaFutura: soloFuturo,
+  });
 }
 
 /**
@@ -89,17 +264,19 @@ export async function cargarDatosCurso(
   alumnos: AlumnoInforme[],
   desde: string,
   hasta: string,
+  cliente: ClienteInformes = supabase,
 ): Promise<DatosCursoInforme> {
   const [asigs, notas, asistencias, jefe] = await Promise.all([
-    supabase
+    cliente
       .from("asignaturas")
       .select("id, nombre, orden")
       .eq("colegio_id", colegioId)
       .order("orden"),
     leerTodo<NotaRegistrada & { alumno_id: string; id: string }>((a, b) =>
-      supabase
+      cliente
         .from("calificaciones")
         .select("id, alumno_id, asignatura_id, nota, ponderacion, fecha, descripcion, created_at")
+        .eq("colegio_id", colegioId)
         .eq("curso_id", curso.id)
         .gte("fecha", desde)
         .lte("fecha", hasta)
@@ -107,9 +284,10 @@ export async function cargarDatosCurso(
         .range(a, b),
     ),
     leerTodo<RegistroAsistencia & { id: string }>((a, b) =>
-      supabase
+      cliente
         .from("asistencias")
         .select("id, alumno_id, fecha, estado")
+        .eq("colegio_id", colegioId)
         .eq("curso_id", curso.id)
         .gte("fecha", desde)
         .lte("fecha", hasta)
@@ -117,7 +295,12 @@ export async function cargarDatosCurso(
         .range(a, b),
     ),
     curso.prof_jefe_id
-      ? supabase.from("docentes").select("nombre").eq("id", curso.prof_jefe_id).maybeSingle()
+      ? cliente
+          .from("docentes")
+          .select("nombre")
+          .eq("colegio_id", colegioId)
+          .eq("id", curso.prof_jefe_id)
+          .maybeSingle()
       : Promise.resolve({ data: null, error: null }),
   ]);
   if (asigs.error) throw new Error(asigs.error.message);

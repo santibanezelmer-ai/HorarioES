@@ -19,6 +19,7 @@ import {
 } from "@/lib/informes-notas";
 import { calcularAsistenciaAlumno, diasConAsistenciaDelCurso } from "@/lib/asistencia-calculo";
 import { aniosConPeriodos, leerConfigInformes, semestresDelAnio } from "@/lib/informes-config";
+import { hoyChile, hoyLocal } from "@/lib/informes-fichas";
 
 let fallos = 0;
 let pruebas = 0;
@@ -265,6 +266,19 @@ const s2Corte14 = calcularNotas("s2", asigs, notasMismaFechaDesordenadas, anioCi
 caso(
   "Corte 14-12-2026 excluye notas del 15-12-2026; corte 15-12-2026 las incluye",
   s2Corte14.filas[0].notas.length === 0 && s2Ordenado.filas[0].notas.length === 6,
+);
+
+// Zona horaria de Chile (America/Santiago): verano UTC-3 e invierno UTC-4 sin desfases UTC
+caso(
+  "Fecha de Chile (verano UTC-3): 2026-12-15T01:30Z es 2026-12-14 y 2026-12-15T03:05Z es 2026-12-15",
+  hoyChile(new Date("2026-12-15T01:30:00Z")) === "2026-12-14" &&
+    hoyChile(new Date("2026-12-15T03:05:00Z")) === "2026-12-15" &&
+    hoyLocal(new Date("2026-12-15T01:30:00Z")) === "2026-12-14",
+);
+caso(
+  "Fecha de Chile (invierno UTC-4): 2026-07-16T03:30Z es 2026-07-15 y 2026-07-16T04:05Z es 2026-07-16",
+  hoyChile(new Date("2026-07-16T03:30:00Z")) === "2026-07-15" &&
+    hoyChile(new Date("2026-07-16T04:05:00Z")) === "2026-07-16",
 );
 
 // ── 3. Asistencia ────────────────────────────────────────────────────────────────────────

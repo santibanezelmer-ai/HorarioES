@@ -11,6 +11,7 @@
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as AcademicoRouteImport } from './routes/academico'
+import { Route as ActasAnualesRouteImport } from './routes/actas-anuales'
 import { Route as AjustesRouteImport } from './routes/ajustes'
 import { Route as AsignaturasRouteImport } from './routes/asignaturas'
 import { Route as AsistenciaRouteImport } from './routes/asistencia'
@@ -73,6 +74,11 @@ const IndexRoute = IndexRouteImport.update({
 const AcademicoRoute = AcademicoRouteImport.update({
   id: '/academico',
   path: '/academico',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ActasAnualesRoute = ActasAnualesRouteImport.update({
+  id: '/actas-anuales',
+  path: '/actas-anuales',
   getParentRoute: () => rootRouteImport,
 } as any)
 const AjustesRoute = AjustesRouteImport.update({
@@ -344,6 +350,7 @@ const CSlugMatriculaRoute = CSlugMatriculaRouteImport.update({
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/academico': typeof AcademicoRoute
+  '/actas-anuales': typeof ActasAnualesRoute
   '/ajustes': typeof AjustesRoute
   '/asignaturas': typeof AsignaturasRoute
   '/asistencia': typeof AsistenciaRoute
@@ -401,6 +408,7 @@ export interface FileRoutesByFullPath {
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/academico': typeof AcademicoRoute
+  '/actas-anuales': typeof ActasAnualesRoute
   '/ajustes': typeof AjustesRoute
   '/asignaturas': typeof AsignaturasRoute
   '/asistencia': typeof AsistenciaRoute
@@ -459,6 +467,7 @@ export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
   '/academico': typeof AcademicoRoute
+  '/actas-anuales': typeof ActasAnualesRoute
   '/ajustes': typeof AjustesRoute
   '/asignaturas': typeof AsignaturasRoute
   '/asistencia': typeof AsistenciaRoute
@@ -518,6 +527,7 @@ export interface FileRouteTypes {
   fullPaths:
     | '/'
     | '/academico'
+    | '/actas-anuales'
     | '/ajustes'
     | '/asignaturas'
     | '/asistencia'
@@ -575,6 +585,7 @@ export interface FileRouteTypes {
   to:
     | '/'
     | '/academico'
+    | '/actas-anuales'
     | '/ajustes'
     | '/asignaturas'
     | '/asistencia'
@@ -632,6 +643,7 @@ export interface FileRouteTypes {
     | '__root__'
     | '/'
     | '/academico'
+    | '/actas-anuales'
     | '/ajustes'
     | '/asignaturas'
     | '/asistencia'
@@ -690,6 +702,7 @@ export interface FileRouteTypes {
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   AcademicoRoute: typeof AcademicoRoute
+  ActasAnualesRoute: typeof ActasAnualesRoute
   AjustesRoute: typeof AjustesRoute
   AsignaturasRoute: typeof AsignaturasRoute
   AsistenciaRoute: typeof AsistenciaRoute
@@ -756,6 +769,13 @@ declare module '@tanstack/react-router' {
       path: '/academico'
       fullPath: '/academico'
       preLoaderRoute: typeof AcademicoRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/actas-anuales': {
+      id: '/actas-anuales'
+      path: '/actas-anuales'
+      fullPath: '/actas-anuales'
+      preLoaderRoute: typeof ActasAnualesRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/ajustes': {
@@ -1171,6 +1191,7 @@ const SuperadminRouteWithChildren = SuperadminRoute._addFileChildren(
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   AcademicoRoute: AcademicoRoute,
+  ActasAnualesRoute: ActasAnualesRoute,
   AjustesRoute: AjustesRoute,
   AsignaturasRoute: AsignaturasRoute,
   AsistenciaRoute: AsistenciaRoute,
