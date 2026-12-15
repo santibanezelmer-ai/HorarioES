@@ -99,8 +99,9 @@ const nombreAlumno = (al: Alumno) =>
     .filter(Boolean)
     .join(", ") || "—";
 
-// Columnas de evaluaciones por grupo según el ancho: 5 en escritorio, 4 en tableta y 2 en teléfono.
-// Así la planilla nunca necesita desplazamiento horizontal.
+// Columnas de evaluaciones por grupo según el ancho: 10 en escritorio, 6 en tableta y 3 en teléfono.
+// En escritorio caben todas las evaluaciones habituales de un semestre en una sola página, y la
+// planilla nunca necesita desplazamiento horizontal.
 const CONSULTA_ESCRITORIO = "(min-width: 1024px)";
 const CONSULTA_TABLETA = "(min-width: 640px)";
 function useColumnasPorGrupo(): number {
@@ -115,11 +116,11 @@ function useColumnasPorGrupo(): number {
     },
     () =>
       window.matchMedia(CONSULTA_ESCRITORIO).matches
-        ? 5
+        ? 10
         : window.matchMedia(CONSULTA_TABLETA).matches
-          ? 4
-          : 2,
-    () => 5,
+          ? 6
+          : 3,
+    () => 10,
   );
 }
 
@@ -702,11 +703,11 @@ function PlanillaPeriodo({
       )}
       <table className="w-full table-fixed text-sm">
         <colgroup>
-          <col className="w-[9.5rem] sm:w-[13rem] lg:w-[16rem]" />
+          <col className="w-[9.5rem] sm:w-[12rem] lg:w-[16rem]" />
           {visibles.map((ev) => (
             <col key={ev.key} />
           ))}
-          <col className="w-[4rem] sm:w-[5.5rem]" />
+          <col className="w-[4rem] sm:w-[4.5rem]" />
         </colgroup>
         <thead className="bg-surface-2 text-[11px] font-bold uppercase tracking-wide text-muted-foreground">
           <tr>
@@ -728,8 +729,8 @@ function PlanillaPeriodo({
                   {ev.descripcion}
                 </button>
                 <span className="block truncate font-mono text-[10px] text-muted-foreground">
-                  <span className="hidden lg:inline">{fechaCorta(ev.fecha)}</span>
-                  <span className="lg:hidden">{fechaCorta(ev.fecha).slice(0, 5)}</span>
+                  <span className="hidden xl:inline">{fechaCorta(ev.fecha)}</span>
+                  <span className="xl:hidden">{fechaCorta(ev.fecha).slice(0, 5)}</span>
                   {ev.ponderacion !== 1 ? ` · x${ev.ponderacion}` : ""}
                 </span>
                 <div className="mt-0.5 flex justify-center gap-0.5">
