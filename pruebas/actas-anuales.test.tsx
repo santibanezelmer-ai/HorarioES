@@ -347,6 +347,35 @@ caso(
   wb.SheetNames.join(", "),
 );
 
+// Exclusión de bloques horarios no calificables («Lectura», «Taller jec», «Taller ...»)
+const actaSinBloques = construirActaAnual({
+  anioNumero: 2026,
+  anio,
+  corte: "2026-12-15",
+  emision: "2026-12-15",
+  config,
+  nombreColegio: "Escuela Nuevo Porvenir",
+  cursoId: "c4",
+  cursoNombre: "4° Básico",
+  profesorJefe: "Docente",
+  asignaturas: [
+    ...asignaturas,
+    { id: "lec", nombre: "Lectura", orden: 11 },
+    { id: "tjec", nombre: "Taller jec", orden: 10 },
+    { id: "tal", nombre: "Taller Folclore", orden: 14 },
+  ],
+  alumnos: [alumnos[0]],
+  notasPorAlumno,
+  asistenciaPorAlumno,
+  diasCurso: dias10,
+});
+caso(
+  "Exclusión en Actas Anuales: omite «Lectura», «Taller jec» y talleres del acta",
+  actaSinBloques.asignaturas.map((a) => a.id).join(",") === asignaturas.map((a) => a.id).join(",") &&
+    actaSinBloques.estudiantes[0].asignaturas.length === asignaturas.length,
+  actaSinBloques.asignaturas.map((a) => a.nombre).join(", "),
+);
+
 console.log(`${pruebas - fallos}/${pruebas} comprobaciones correctas`);
 console.log(fallos ? `RESULTADO: ${fallos} FALLOS` : "RESULTADO: OK");
 process.exit(fallos ? 1 : 0);

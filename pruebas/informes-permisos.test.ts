@@ -110,6 +110,23 @@ caso(
   sinConf.map((a) => a.id).join(",") === "mat,ori",
 );
 
+const conBloquesHorarios = [
+  ...todas,
+  { id: "lec", nombre: "Lectura", orden: 6 },
+  { id: "tjec", nombre: "Taller jec", orden: 7 },
+  { id: "tfol", nombre: "Taller Folclore", orden: 8 },
+];
+const filtradas = asignaturasDelCurso(
+  { asignaturas: { len: 4, mat: 3, ori: 1, tal: 2, lec: 5, tjec: 2, tfol: 2 } },
+  conBloquesHorarios,
+  new Set(["ing"]),
+);
+caso(
+  "Asignaturas: excluye «Lectura» y «Taller / Taller jec» aunque tengan horas en el horario",
+  filtradas.map((a) => a.id).join(",") === "len,mat,ori,ing",
+  filtradas.map((a) => a.nombre).join(", "),
+);
+
 // R1 y R3: Aislamiento multi-tenant (colegio_id en todas las consultas) y paginación (> 1.000)
 // en otrasNotas / otrasAsist dentro de cargarAlumnosHistoricos.
 interface ConsultaRegistrada {

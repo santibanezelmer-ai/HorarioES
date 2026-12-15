@@ -20,6 +20,7 @@ import type { AlumnoInforme } from "@/lib/informes-datos";
 import {
   calcularNotas,
   esConceptual,
+  esExcluidaDeInformes,
   nivelOficial,
   rangoDelPeriodo,
   redondear1,
@@ -377,7 +378,7 @@ const mayus = (s: string) => s.trim().replace(/\s+/g, " ").toLocaleUpperCase("es
 export function construirActaAnual(e: EntradaActaAnual): ActaAnualCurso {
   const asistenciaMinPct = e.asistenciaMinPct ?? 85;
   const rango = rangoDelPeriodo("anual", e.anio, e.corte);
-  const asignaturas = [...e.asignaturas];
+  const asignaturas = e.asignaturas.filter((a) => !esExcluidaDeInformes(a.nombre));
 
   let totalCalif = 0;
   let totalCalifS1 = 0;

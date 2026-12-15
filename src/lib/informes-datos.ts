@@ -5,7 +5,12 @@
 // de la API (1.000 por defecto).
 import { supabase } from "@/integrations/supabase/client";
 import { diasConAsistenciaDelCurso, type RegistroAsistencia } from "@/lib/asistencia-calculo";
-import { esConceptual, type AsignaturaInforme, type NotaRegistrada } from "@/lib/informes-notas";
+import {
+  esConceptual,
+  esExcluidaDeInformes,
+  type AsignaturaInforme,
+  type NotaRegistrada,
+} from "@/lib/informes-notas";
 import {
   esMatriculaExclusivamenteFutura,
   resolverNominaHistorica,
@@ -357,6 +362,8 @@ export function asignaturasDelCurso(
   );
   const sinConfig = asignadas.size === 0;
   return todas.filter(
-    (a) => asignadas.has(a.id) || conNotas.has(a.id) || (sinConfig && esConceptual(a.nombre)),
+    (a) =>
+      !esExcluidaDeInformes(a.nombre) &&
+      (asignadas.has(a.id) || conNotas.has(a.id) || (sinConfig && esConceptual(a.nombre))),
   );
 }
