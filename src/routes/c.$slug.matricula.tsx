@@ -1766,6 +1766,18 @@ function PublicMatriculaPortal() {
                           ficha={fichaExtendida}
                           onChange={setFichaExtendida}
                           nombreColegio={colegio.nombre}
+                          contextoDeclaracion={{
+                            anio: periodoActivo?.anio || 2026,
+                            comuna: formData.estudiante_comuna,
+                            cursoNombre: resolverCursoSeleccionado(
+                              formData.curso_postula_id,
+                              opcionesCursoMatricula
+                            ).label,
+                            estudianteNombre: `${formData.estudiante_nombres} ${formData.estudiante_apellidos}`.trim(),
+                            estudianteRut: formData.estudiante_rut,
+                            apoderadoNombre: `${formData.apoderado_titular_nombres} ${formData.apoderado_titular_apellidos}`.trim(),
+                            apoderadoRut: formData.apoderado_titular_rut,
+                          }}
                         />
                       </div>
 

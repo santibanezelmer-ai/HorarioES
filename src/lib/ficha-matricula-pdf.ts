@@ -116,10 +116,10 @@ export function exportarFichaMatriculaPDF(datos: DatosExportarFichaPDF): boolean
   <title>${esc(tituloDoc)}</title>
   <style>
     @page { size: A4 portrait; margin: 10mm; }
-    * { box-sizing: border-box; }
+    * { box-sizing: border-box; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
     body {
       font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif;
-      color: #000;
+      color: #0f172a;
       background: #fff;
       margin: 0;
       padding: 16px;
@@ -155,46 +155,55 @@ export function exportarFichaMatriculaPDF(datos: DatosExportarFichaPDF): boolean
       justify-content: space-between;
       align-items: center;
       gap: 12px;
-      border-bottom: 2px solid #000;
-      padding-bottom: 8px;
+      background: #0f4c5c;
+      color: #fff;
+      border-radius: 6px 6px 0 0;
+      border-bottom: 3px solid #0f172a;
+      padding: 10px 12px;
       margin-bottom: 10px;
     }
-    .school h1 { margin: 0; font-size: 12pt; text-transform: uppercase; }
-    .school p { margin: 2px 0 0; font-size: 7.5pt; color: #334155; }
+    .school h1 { margin: 0; font-size: 11.5pt; text-transform: uppercase; color: #fff; }
+    .school p { margin: 2px 0 0; font-size: 7.5pt; color: #e0f2f1; }
     .badge-title {
-      border: 2px solid #000;
-      background: #f3f4f6;
-      padding: 4px 10px;
+      border: 1.5px solid #e0f2f1;
+      background: #0a3642;
+      color: #fff;
+      padding: 5px 10px;
       font-weight: 700;
-      font-size: 10pt;
+      font-size: 9.5pt;
       text-transform: uppercase;
       text-align: center;
+      border-radius: 4px;
     }
     .num-box {
-      border: 1px solid #000;
+      border: 1px solid #e0f2f1;
+      background: #e0f2f1;
+      color: #0f172a;
       border-radius: 4px;
       padding: 4px 8px;
       text-align: right;
-      min-width: 105px;
+      min-width: 108px;
     }
-    .num-box .lbl { font-size: 6.5pt; text-transform: uppercase; font-weight: 700; color: #334155; }
-    .num-box .val { font-size: 10pt; font-weight: 700; font-family: ui-monospace, Consolas, monospace; }
-    .num-box .sub { font-size: 6.5pt; font-family: ui-monospace, Consolas, monospace; color: #475569; }
+    .num-box .lbl { font-size: 6.5pt; text-transform: uppercase; font-weight: 700; color: #0f4c5c; }
+    .num-box .val { font-size: 10pt; font-weight: 700; font-family: ui-monospace, Consolas, monospace; color: #0f172a; }
+    .num-box .sub { font-size: 6.5pt; font-family: ui-monospace, Consolas, monospace; color: #334155; }
     .section { margin-bottom: 8px; break-inside: avoid; }
     .sec-title {
-      background: #e5e7eb;
-      border: 1px solid #000;
+      background: #0f4c5c;
+      color: #fff;
+      border: 1px solid #0f4c5c;
       border-bottom: none;
-      padding: 3px 6px;
+      padding: 3.5px 7px;
       font-weight: 700;
       font-size: 8pt;
       text-transform: uppercase;
+      letter-spacing: 0.02em;
     }
     table { width: 100%; border-collapse: collapse; font-size: 7.8pt; }
-    th, td { border: 1px solid #000; padding: 3px 5px; vertical-align: top; text-align: left; }
-    th { background: #f8fafc; font-weight: 700; }
-    .lbl-cell { font-weight: 700; background: #fafafa; }
-    .center { text-align: center; font-weight: 700; }
+    th, td { border: 1px solid #64748b; padding: 3px 5px; vertical-align: top; text-align: left; color: #0f172a; }
+    th { background: #e6f1f3; color: #0a3642; font-weight: 700; }
+    .lbl-cell { font-weight: 700; background: #f8fafc; color: #0f172a; }
+    .center { text-align: center; font-weight: 700; color: #0f4c5c; }
     .mono { font-family: ui-monospace, Consolas, monospace; }
     .firmas {
       display: grid;
@@ -205,9 +214,9 @@ export function exportarFichaMatriculaPDF(datos: DatosExportarFichaPDF): boolean
       font-size: 8pt;
       break-inside: avoid;
     }
-    .firma-box { border-top: 1px solid #000; padding-top: 5px; }
-    .firma-name { font-weight: 700; text-transform: uppercase; margin: 0; }
-    .firma-sub { font-size: 7pt; color: #334155; margin: 2px 0 0; }
+    .firma-box { border-top: 1.5px solid #0f4c5c; padding-top: 5px; }
+    .firma-name { font-weight: 700; text-transform: uppercase; margin: 0; color: #0f172a; }
+    .firma-sub { font-size: 7pt; color: #475569; margin: 2px 0 0; }
     .footer {
       text-align: center;
       font-size: 6.8pt;
@@ -529,7 +538,17 @@ export function exportarFichaMatriculaPDF(datos: DatosExportarFichaPDF): boolean
             <td class="center">${ficha.autoriza_evaluacion_especialista ? "☑ SÍ" : "☐ NO"}</td>
           </tr>
           <tr>
-            <td>¿EL ESTUDIANTE OPTARÁ A CLASES DE RELIGIÓN?</td>
+            <td>
+              ¿EL ESTUDIANTE OPTARÁ A CLASES DE RELIGIÓN?${
+                ficha.opta_religion === "si" && ficha.religion_credo.trim()
+                  ? ` <strong>(${esc(ficha.religion_credo)})</strong>`
+                  : ""
+              }${
+                ficha.opta_religion === "si" && ficha.religion_declaracion_aceptada
+                  ? " · <em>Declaración simple aceptada</em>"
+                  : ""
+              }
+            </td>
             <td class="center">${ficha.opta_religion === "si" ? "☑ SÍ" : ficha.opta_religion === "no" ? "☑ NO" : "☐ SÍ ☐ NO"}</td>
           </tr>
           <tr>
@@ -561,6 +580,294 @@ export function exportarFichaMatriculaPDF(datos: DatosExportarFichaPDF): boolean
 
     <div class="footer">
       Documento generado por HorarioES — Fecha de emisión: ${esc(new Date().toLocaleDateString("es-CL"))} ${esc(new Date().toLocaleTimeString("es-CL"))}
+    </div>
+  </div>
+
+  <script>
+    window.addEventListener("load", function () {
+      setTimeout(function () { window.print(); }, 250);
+    });
+  </script>
+</body>
+</html>`;
+
+  win.document.write(html);
+  win.document.close();
+  return true;
+}
+
+export interface DatosDeclaracionReligionPDF {
+  colegioNombre?: string | null;
+  anio?: number | string | null;
+  comuna?: string | null;
+  cursoNombre?: string | null;
+  estudianteNombre?: string | null;
+  estudianteRut?: string | null;
+  apoderadoNombre?: string | null;
+  apoderadoRut?: string | null;
+  credo?: string | null;
+}
+
+/**
+ * Genera una Declaración Simple lista para imprimir o guardar como PDF y firmar por el apoderado,
+ * autorizando que el estudiante curse clases de Religión (Decreto Supremo N° 924/1983 MINEDUC).
+ */
+export function exportarDeclaracionReligionPDF(datos: DatosDeclaracionReligionPDF): boolean {
+  const win = window.open("", "_blank", "width=860,height=980");
+  if (!win) return false;
+
+  const nombreColegio = datos.colegioNombre?.trim() || "ESCUELA ESTACIÓN NUEVO PORVENIR";
+  const anio = datos.anio || new Date().getFullYear();
+  const comuna = datos.comuna?.trim() || "______________________";
+  const apoderadoNombre =
+    datos.apoderadoNombre?.trim() || "_____________________________________________";
+  const apoderadoRut = datos.apoderadoRut?.trim() || "____________________";
+  const estudianteNombre =
+    datos.estudianteNombre?.trim() || "_____________________________________________";
+  const estudianteRut = datos.estudianteRut?.trim() || "____________________";
+  const cursoNombre = datos.cursoNombre?.trim() || "______________";
+  const credo = datos.credo?.trim();
+  const fechaHoy = new Date().toLocaleDateString("es-CL", {
+    day: "numeric",
+    month: "long",
+    year: "numeric",
+  });
+
+  const titulo = `Declaración Simple Clases de Religión ${anio}${
+    datos.estudianteNombre?.trim() ? ` — ${datos.estudianteNombre.trim()}` : ""
+  }`;
+
+  const html = `<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8" />
+  <title>${esc(titulo)}</title>
+  <style>
+    @page { size: A4 portrait; margin: 18mm; }
+    * { box-sizing: border-box; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif;
+      color: #0f172a;
+      background: #fff;
+      margin: 0;
+      padding: 20px;
+      font-size: 11pt;
+      line-height: 1.6;
+    }
+    .toolbar {
+      display: flex;
+      justify-content: flex-end;
+      gap: 8px;
+      margin-bottom: 18px;
+      padding-bottom: 12px;
+      border-bottom: 1px solid #e2e8f0;
+    }
+    .toolbar button {
+      background: #0f4c5c;
+      color: #fff;
+      border: none;
+      border-radius: 8px;
+      padding: 8px 16px;
+      font-size: 12.5px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .toolbar button.sec {
+      background: #f1f5f9;
+      color: #0f172a;
+      border: 1px solid #cbd5e1;
+    }
+    .doc {
+      max-width: 720px;
+      margin: 0 auto;
+      border: 1.5px solid #cbd5e1;
+      border-radius: 10px;
+      overflow: hidden;
+    }
+    .banner {
+      background: #0f4c5c;
+      color: #fff;
+      padding: 18px 24px;
+      border-bottom: 4px solid #0f172a;
+    }
+    .banner .school {
+      font-size: 12pt;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.03em;
+      margin: 0;
+    }
+    .banner .sub {
+      font-size: 9pt;
+      color: #e0f2f1;
+      margin: 3px 0 0;
+    }
+    .body {
+      padding: 28px 30px 32px;
+    }
+    .doc-title {
+      text-align: center;
+      margin: 0 0 6px;
+      font-size: 14pt;
+      font-weight: 700;
+      color: #0f172a;
+      text-transform: uppercase;
+      letter-spacing: 0.03em;
+    }
+    .doc-ref {
+      text-align: center;
+      margin: 0 0 22px;
+      font-size: 9pt;
+      color: #0f4c5c;
+      font-weight: 600;
+    }
+    .meta-bar {
+      display: flex;
+      justify-content: space-between;
+      font-size: 9.5pt;
+      color: #475569;
+      margin-bottom: 20px;
+      padding: 8px 12px;
+      background: #f8fafc;
+      border: 1px solid #e2e8f0;
+      border-radius: 6px;
+    }
+    .paragraph {
+      text-align: justify;
+      margin: 0 0 16px;
+      font-size: 10.8pt;
+    }
+    .data-box {
+      background: #f8fafc;
+      border: 1px solid #cbd5e1;
+      border-left: 4px solid #0f4c5c;
+      border-radius: 6px;
+      padding: 12px 16px;
+      margin: 18px 0 22px;
+      font-size: 9.8pt;
+    }
+    .data-row {
+      display: flex;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 3px 0;
+      border-bottom: 1px dashed #e2e8f0;
+    }
+    .data-row:last-child { border-bottom: none; }
+    .data-lbl { font-weight: 700; color: #0f4c5c; }
+    .mono { font-family: ui-monospace, Consolas, monospace; }
+    .sign-area {
+      margin-top: 56px;
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 40px;
+      text-align: center;
+    }
+    .sign-line {
+      border-top: 1.5px solid #0f4c5c;
+      padding-top: 8px;
+    }
+    .sign-name {
+      font-weight: 700;
+      font-size: 10pt;
+      text-transform: uppercase;
+      margin: 0;
+    }
+    .sign-sub {
+      font-size: 8.5pt;
+      color: #475569;
+      margin: 2px 0 0;
+    }
+    .footer {
+      margin-top: 28px;
+      padding-top: 10px;
+      border-top: 1px solid #e2e8f0;
+      text-align: center;
+      font-size: 8pt;
+      color: #64748b;
+    }
+    @media print {
+      body { padding: 0; }
+      .toolbar { display: none !important; }
+      .doc { border: none; border-radius: 0; }
+    }
+  </style>
+</head>
+<body>
+  <div class="toolbar">
+    <button type="button" onclick="window.print()">Imprimir / Guardar PDF</button>
+    <button type="button" class="sec" onclick="window.close()">Cerrar</button>
+  </div>
+
+  <div class="doc">
+    <div class="banner">
+      <p class="school">${esc(nombreColegio)}</p>
+      <p class="sub">Proceso de Matrícula y Registro Escolar · Año Académico ${esc(anio)}</p>
+    </div>
+
+    <div class="body">
+      <h1 class="doc-title">Declaración Simple — Clases de Religión</h1>
+      <p class="doc-ref">Decreto Supremo N° 924 de 1983 · Ministerio de Educación de Chile</p>
+
+      <div class="meta-bar">
+        <span><strong>Lugar:</strong> ${esc(comuna)}</span>
+        <span><strong>Fecha:</strong> ${esc(fechaHoy)}</span>
+      </div>
+
+      <p class="paragraph">
+        Yo, <strong>${esc(apoderadoNombre)}</strong>, cédula nacional de identidad (RUN)
+        <strong class="mono">${esc(apoderadoRut)}</strong>, en mi calidad de apoderado/a titular
+        del/de la estudiante <strong>${esc(estudianteNombre)}</strong>, RUN
+        <strong class="mono">${esc(estudianteRut)}</strong>, matriculado/a en el curso
+        <strong>${esc(cursoNombre)}</strong> de <strong>${esc(nombreColegio)}</strong>,
+        mediante la presente declaración simple manifiesto libre y voluntariamente que
+        <strong>AUTORIZO</strong> a mi pupilo/a para participar y cursar las clases de la
+        asignatura de <strong>Religión${credo ? ` (${esc(credo)})` : ""}</strong> durante el año
+        escolar <strong>${esc(anio)}</strong>.
+      </p>
+
+      <div class="data-box">
+        <div class="data-row">
+          <span class="data-lbl">Estudiante</span>
+          <span>${esc(estudianteNombre)}</span>
+        </div>
+        <div class="data-row">
+          <span class="data-lbl">RUN Estudiante</span>
+          <span class="mono">${esc(estudianteRut)}</span>
+        </div>
+        <div class="data-row">
+          <span class="data-lbl">Curso / Año Escolar</span>
+          <span>${esc(cursoNombre)} · ${esc(anio)}</span>
+        </div>
+        <div class="data-row">
+          <span class="data-lbl">Opción Clases de Religión</span>
+          <span><strong>SÍ, AUTORIZO${credo ? ` (${esc(credo)})` : ""}</strong></span>
+        </div>
+      </div>
+
+      <p class="paragraph">
+        Extiendo y firmo la presente declaración simple para ser presentada y archivada junto con la
+        ficha de matrícula del establecimiento educacional.
+      </p>
+
+      <div class="sign-area">
+        <div class="sign-line">
+          <p class="sign-name">${esc(apoderadoNombre)}</p>
+          <p class="sign-sub mono">RUN: ${esc(apoderadoRut)}</p>
+          <p class="sign-sub"><strong>Nombre y RUN del Apoderado/a</strong></p>
+        </div>
+        <div class="sign-line">
+          <p class="sign-name">&nbsp;</p>
+          <p class="sign-sub">&nbsp;</p>
+          <p class="sign-sub"><strong>Firma del Apoderado/a</strong></p>
+        </div>
+      </div>
+
+      <div class="footer">
+        Documento generado por HorarioES · ${esc(nombreColegio)} · Emisión: ${esc(
+    new Date().toLocaleDateString("es-CL")
+  )}
+      </div>
     </div>
   </div>
 

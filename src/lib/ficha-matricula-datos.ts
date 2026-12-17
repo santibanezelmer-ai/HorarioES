@@ -243,6 +243,8 @@ export const FichaMatriculaExtendidaSchema = z.object({
 
   // 8. Clases de religión: "si" | "no"; "" = sin respuesta (fichas anteriores a esta pregunta).
   opta_religion: z.enum(OPCIONES_RELIGION).default(""),
+  religion_credo: texto(80).default(""),
+  religion_declaracion_aceptada: z.boolean().default(false),
 });
 
 export type FichaMatriculaExtendida = z.infer<typeof FichaMatriculaExtendidaSchema>;
@@ -309,6 +311,8 @@ export function crearFichaExtendidaVacia(anioActual = new Date().getFullYear()):
     declara_adhesion_pei_rice_sae: false,
     nombre_apoderado_firma: "",
     opta_religion: "",
+    religion_credo: "",
+    religion_declaracion_aceptada: false,
   };
 }
 
@@ -391,6 +395,9 @@ export function limpiarFichaParaGuardar(ficha: FichaMatriculaExtendida): FichaMa
       : "",
     vive_con_otro: ficha.vive_con_opciones.includes("OTRO") ? ficha.vive_con_otro.trim() : "",
     personas_autorizadas_retiro: autorizadas,
+    religion_credo: ficha.opta_religion === "si" ? ficha.religion_credo.trim() : "",
+    religion_declaracion_aceptada:
+      ficha.opta_religion === "si" ? Boolean(ficha.religion_declaracion_aceptada) : false,
   };
 }
 

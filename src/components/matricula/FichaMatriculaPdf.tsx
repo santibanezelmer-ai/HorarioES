@@ -27,10 +27,28 @@ import {
   RECUADRO_FIRMA,
   RELLENOS,
   ROTULOS,
-  VERDE,
   type CeldaDato,
   type Rango,
 } from "@/lib/matricula-plantilla-ficha";
+
+/**
+ * Paleta institucional del sitio web HorarioES (sincronizada con src/styles.css):
+ * azul petróleo (--primary), petróleo suave (--primary-soft), azul marino (--navy / --foreground),
+ * grafito (--muted-foreground) y blanco (--primary-foreground).
+ */
+const PALETA_SITIO = {
+  primary: "#0F4C5C",
+  primarySoft: "#E0F2F1",
+  primaryForeground: "#FFFFFF",
+  navy: "#0F172A",
+  border: "#334155",
+  muted: "#64748B",
+} as const;
+
+/** Filas con barra de sección (fondo azul petróleo y rótulo blanco). */
+const FILAS_SECCION = new Set(
+  RELLENOS.filter(([f1, , , , color]) => color === "verde" && f1 >= 7).map(([f1]) => f1),
+);
 
 Font.registerHyphenationCallback((palabra) => [palabra]);
 
@@ -148,7 +166,7 @@ function TextoCelda({
         style={{
           fontFamily: negrita ? "Helvetica-Bold" : "Helvetica",
           fontSize: tam,
-          color: estilo.col ?? "#000000",
+          color: estilo.col ?? PALETA_SITIO.navy,
           textAlign: h,
           lineHeight: 1.1,
         }}
@@ -168,11 +186,11 @@ function Casilla({ r, marcada, desde }: { r: Rango; marcada: boolean; desde: num
     <Svg style={{ position: "absolute", left: x, top: y, width: lado, height: lado }} viewBox="0 0 10 10">
       {marcada ? (
         <>
-          <Rect x={0} y={0} width={10} height={10} rx={1.2} fill="#5F6368" />
-          <Polyline points="2.2,5.2 4.2,7.2 7.9,3" stroke="#FFFFFF" strokeWidth={1.4} fill="none" />
+          <Rect x={0} y={0} width={10} height={10} rx={1.2} fill={PALETA_SITIO.primary} />
+          <Polyline points="2.2,5.2 4.2,7.2 7.9,3" stroke={PALETA_SITIO.primaryForeground} strokeWidth={1.4} fill="none" />
         </>
       ) : (
-        <Rect x={0.5} y={0.5} width={9} height={9} rx={1.2} stroke="#5F6368" strokeWidth={1} fill="#FFFFFF" />
+        <Rect x={0.5} y={0.5} width={9} height={9} rx={1.2} stroke={PALETA_SITIO.muted} strokeWidth={1} fill="#FFFFFF" />
       )}
     </Svg>
   );
@@ -191,7 +209,7 @@ function LineaFirma({ desde }: { desde: number }) {
       style={{ position: "absolute", left: 0, top: 0, width: PAGINA.ancho, height: PAGINA.alto }}
       viewBox={`0 0 ${PAGINA.ancho} ${PAGINA.alto}`}
     >
-      <Line x1={k.left + margen} x2={k.left + k.width - margen} y1={y} y2={y} stroke="#000000" strokeWidth={0.6} />
+      <Line x1={k.left + margen} x2={k.left + k.width - margen} y1={y} y2={y} stroke={PALETA_SITIO.border} strokeWidth={0.6} />
     </Svg>
   );
 }
@@ -213,13 +231,21 @@ function PaginaPlanilla({
   const noOficial = e.franja.includes(MARCA_NO_OFICIAL);
   return (
     <Page size={FORMATO_FICHA.size} orientation={FORMATO_FICHA.orientation} style={{ fontFamily: "Helvetica" }}>
-      {/* Rellenos verdes */}
-      {RELLENOS.filter(([f]) => enPagina(f, filas)).map(([f1, c1, f2, c2, color], i) => (
-        <View
-          key={`r${i}`}
-          style={{ position: "absolute", ...caja([f1, c1, f2, c2], desde), backgroundColor: color === "verde" ? VERDE : color }}
-        />
-      ))}
+      {/* Rellenos institucionales (paleta del sitio web: azul petróleo y petróleo suave) */}
+      {RELLENOS.filter(([f]) => enPagina(f, filas)).map(([f1, c1, f2, c2, color], i) => {
+        const bg =
+          color === "verde"
+            ? f1 === 5
+              ? PALETA_SITIO.primarySoft
+              : PALETA_SITIO.primary
+            : color;
+        return (
+          <View
+            key={`r${i}`}
+            style={{ position: "absolute", ...caja([f1, c1, f2, c2], desde), backgroundColor: bg }}
+          />
+        );
+      })}
       {/* Bordes */}
       <Svg
         style={{ position: "absolute", left: 0, top: 0, width: PAGINA.ancho, height: PAGINA.alto }}
@@ -234,7 +260,7 @@ function PaginaPlanilla({
               x2={X0 + colX[c2] * ESCALA}
               y1={y}
               y2={y}
-              stroke="#000000"
+              stroke={PALETA_SITIO.border}
               strokeWidth={GROSOR}
             />
           );
@@ -251,7 +277,7 @@ function PaginaPlanilla({
               x2={x}
               y1={Y0 + (filaY[a - 1] - filaY[desde - 1]) * ESCALA}
               y2={Y0 + (filaY[z] - filaY[desde - 1]) * ESCALA}
-              stroke="#000000"
+              stroke={PALETA_SITIO.border}
               strokeWidth={GROSOR}
             />
           );
@@ -259,16 +285,50 @@ function PaginaPlanilla({
       </Svg>
       {/* Rótulos fijos de la planilla */}
       {ROTULOS.filter((r) => enPagina(r.r[0], filas)).map((r, i) => (
-        <TextoCelda key={`t${i}`} r={r.r} texto={r.t} desde={desde} estilo={r} />
+        <TextoCelda
+          key={`t${i}`}
+          r={r.r}
+          texto={r.t}
+          desde={desde}
+          estilo={FILAS_SECCION.has(r.r[0]) ? { ...r, col: PALETA_SITIO.primaryForeground } : r}
+        />
       ))}
       {/* Encabezado del colegio (solo primera página) */}
       {desde === 1 && (
         <>
-          <TextoCelda r={enc.B1.r} anchoExtra={[1, 2, 1, 6]} texto={e.nombre} desde={desde} estilo={{ ...est.B1, ...enc.B1 }} />
-          <TextoCelda r={enc.B2.r} anchoExtra={[2, 2, 2, 3]} texto={e.direccion} desde={desde} estilo={{ ...est.B2, ...enc.B2 }} />
-          <TextoCelda r={enc.B3.r} anchoExtra={[3, 2, 3, 6]} texto={e.telefono} desde={desde} estilo={{ ...est.B3, ...enc.B3 }} />
-          <TextoCelda r={enc.D2.r} texto={e.titulo} desde={desde} estilo={{ ...est.D2, ...enc.D2 }} />
-          <TextoCelda r={enc.A5.r} texto={e.franja} desde={desde} estilo={{ b: true, s: 9, h: "center", v: "center" }} />
+          <TextoCelda
+            r={enc.B1.r}
+            anchoExtra={[1, 2, 1, 6]}
+            texto={e.nombre}
+            desde={desde}
+            estilo={{ ...est.B1, ...enc.B1, b: true, col: PALETA_SITIO.primaryForeground }}
+          />
+          <TextoCelda
+            r={enc.B2.r}
+            anchoExtra={[2, 2, 2, 3]}
+            texto={e.direccion}
+            desde={desde}
+            estilo={{ ...est.B2, ...enc.B2, col: PALETA_SITIO.primarySoft }}
+          />
+          <TextoCelda
+            r={enc.B3.r}
+            anchoExtra={[3, 2, 3, 6]}
+            texto={e.telefono}
+            desde={desde}
+            estilo={{ ...est.B3, ...enc.B3, col: PALETA_SITIO.primarySoft }}
+          />
+          <TextoCelda
+            r={enc.D2.r}
+            texto={e.titulo}
+            desde={desde}
+            estilo={{ ...est.D2, ...enc.D2, col: PALETA_SITIO.primaryForeground }}
+          />
+          <TextoCelda
+            r={enc.A5.r}
+            texto={e.franja}
+            desde={desde}
+            estilo={{ b: true, s: 9, h: "center", v: "center", col: PALETA_SITIO.navy }}
+          />
           {logo && (
             <Image
               src={logo.src}
@@ -318,7 +378,7 @@ function PaginaPlanilla({
             width: ANCHO_TOTAL * ESCALA,
             fontFamily: "Helvetica-Bold",
             fontSize: 8,
-            color: "#000000",
+            color: PALETA_SITIO.primary,
             textAlign: "right",
           }}
         >
@@ -334,7 +394,7 @@ function PaginaPlanilla({
             top: Y0 + alto + 10,
             width: ANCHO_TOTAL * ESCALA,
             fontSize: 6,
-            color: "#666666",
+            color: PALETA_SITIO.muted,
             textAlign: "right",
           }}
           render={({ pageNumber, totalPages }) => `${ficha.pie} · Página ${pageNumber} de ${totalPages}`}

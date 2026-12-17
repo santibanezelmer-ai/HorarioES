@@ -1845,6 +1845,18 @@ function MatriculaAdminPage() {
                   ficha={nuevaFicha}
                   onChange={setNuevaFicha}
                   nombreColegio={colegioActual?.nombre}
+                  contextoDeclaracion={{
+                    anio: periodoActivo?.anio || 2026,
+                    comuna: nuevaForm.estudiante_comuna,
+                    cursoNombre: resolverCursoSeleccionado(
+                      nuevaForm.curso_id,
+                      opcionesCursoMatricula
+                    ).label,
+                    estudianteNombre: `${nuevaForm.estudiante_nombres} ${nuevaForm.estudiante_apellidos}`.trim(),
+                    estudianteRut: nuevaForm.estudiante_rut,
+                    apoderadoNombre: `${nuevaForm.apoderado_titular_nombres} ${nuevaForm.apoderado_titular_apellidos}`.trim(),
+                    apoderadoRut: nuevaForm.apoderado_titular_rut,
+                  }}
                 />
 
                 <div>

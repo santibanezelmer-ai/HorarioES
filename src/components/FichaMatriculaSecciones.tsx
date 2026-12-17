@@ -2,8 +2,10 @@
 // (Planilla Excel Admisión 2026), usados tanto en el portal público (/c/$slug/matricula)
 // como en el modal de matrícula presencial (/matricula).
 import type { ReactNode } from "react";
-import { Plus, Trash2, Copy, Check, X, Info, Clock } from "lucide-react";
+import { Plus, Trash2, Copy, Check, X, Info, Clock, FileText, Printer } from "lucide-react";
+import { toast } from "sonner";
 import { formatRut, validateRut } from "@/lib/rut";
+import { exportarDeclaracionReligionPDF } from "@/lib/ficha-matricula-pdf";
 import {
   OPCIONES_MODALIDAD_ALMUERZO,
   OPCIONES_NIVEL_EDUCACIONAL,
@@ -1023,16 +1025,28 @@ export function BloqueProgenitor({
   );
 }
 
+export interface ContextoDeclaracionReligion {
+  anio?: number | string | null;
+  comuna?: string | null;
+  cursoNombre?: string | null;
+  estudianteNombre?: string | null;
+  estudianteRut?: string | null;
+  apoderadoNombre?: string | null;
+  apoderadoRut?: string | null;
+}
+
 interface SeccionAutorizacionesProps {
   ficha: FichaMatriculaExtendida;
   onChange: (next: FichaMatriculaExtendida) => void;
   nombreColegio?: string;
+  contextoDeclaracion?: ContextoDeclaracionReligion;
 }
 
 export function SeccionAutorizaciones({
   ficha,
   onChange,
   nombreColegio,
+  contextoDeclaracion,
 }: SeccionAutorizacionesProps) {
   const items: Array<{
     key:
@@ -1125,38 +1139,176 @@ export function SeccionAutorizaciones({
         })}
       </div>
 
-      {/* Clases de religión */}
+      {/* Clases de religión (Sí/No + documento de Declaración Simple firmable solo si elige Sí) */}
       <div
-        className={`p-3.5 border rounded-xl space-y-2 transition-colors ${
+        className={`p-3.5 border rounded-xl space-y-3 transition-colors ${
           ficha.opta_religion === ""
             ? "bg-warning/5 border-warning/40"
-            : "bg-surface-2/40 border-border"
+            : ficha.opta_religion === "si"
+              ? "bg-primary/5 border-primary/30"
+              : "bg-surface-2/40 border-border"
         }`}
       >
         <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
-          <span className="text-xs font-medium text-foreground leading-relaxed">
-            ¿El estudiante optará a clases de religión? *
-          </span>
+          <div>
+            <span className="text-xs font-semibold text-foreground leading-relaxed block">
+              ¿El estudiante optará a clases de religión? *
+            </span>
+            <span className="text-[11px] text-muted-foreground block mt-0.5">
+              Si seleccionas «Sí», se habilita la Declaración Simple imprimible para firma del apoderado. Si no deseas clases de religión, solo marca «No».
+            </span>
+          </div>
           <SelectorSiNoBotones
             ariaLabel="¿El estudiante optará a clases de religión?"
             valor={ficha.opta_religion === "" ? null : ficha.opta_religion === "si"}
-            onChange={(v) => onChange({ ...ficha, opta_religion: v ? "si" : "no" })}
+            onChange={(v) =>
+              onChange({
+                ...ficha,
+                opta_religion: v ? "si" : "no",
+                religion_credo: v ? ficha.religion_credo : "",
+                religion_declaracion_aceptada: v ? ficha.religion_declaracion_aceptada : false,
+              })
+            }
           />
         </div>
-        <p
-          className={`text-[11px] flex items-start gap-1.5 ${
-            ficha.opta_religion === "" ? "text-warning" : "text-muted-foreground"
-          }`}
-        >
-          <Info className="w-3.5 h-3.5 shrink-0 mt-0.5" />
-          <span>
-            {ficha.opta_religion === "si"
-              ? "Optará a clases de religión."
-              : ficha.opta_religion === "no"
-                ? "No optará a clases de religión."
+
+        {ficha.opta_religion === "si" ? (
+          <div className="space-y-3 pt-2.5 border-t border-primary/20">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label className="block text-[11px] font-semibold text-foreground mb-1">
+                  Credo / Religión (Opcional)
+                </label>
+                <select
+                  value={
+                    ["", "Católica", "Evangélica"].includes(ficha.religion_credo)
+                      ? ficha.religion_credo
+                      : "Otra"
+                  }
+                  onChange={(e) =>
+                    onChange({
+                      ...ficha,
+                      religion_credo: e.target.value === "Otra" ? "Otra" : e.target.value,
+                    })
+                  }
+                  className={inputCls}
+                >
+                  <option value="">Sin especificar / General</option>
+                  <option value="Católica">Católica</option>
+                  <option value="Evangélica">Evangélica</option>
+                  <option value="Otra">Otra (especificar)</option>
+                </select>
+              </div>
+              {ficha.religion_credo !== "" &&
+                !["Católica", "Evangélica"].includes(ficha.religion_credo) && (
+                  <div>
+                    <label className="block text-[11px] font-semibold text-foreground mb-1">
+                      Especificar credo
+                    </label>
+                    <input
+                      type="text"
+                      placeholder="Indicar credo o confesión…"
+                      value={ficha.religion_credo === "Otra" ? "" : ficha.religion_credo}
+                      onChange={(e) =>
+                        onChange({ ...ficha, religion_credo: e.target.value || "Otra" })
+                      }
+                      className={inputCls}
+                    />
+                  </div>
+                )}
+            </div>
+
+            {/* Recuadro de Declaración Simple + botón para generar el documento firmable */}
+            <div className="p-3.5 rounded-xl bg-surface border border-primary/25 space-y-2.5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="text-[11px] font-bold uppercase tracking-wider text-primary flex items-center gap-1.5">
+                  <FileText className="w-3.5 h-3.5" />
+                  Declaración Simple — Autorización Clases de Religión
+                </span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const apoderadoNom =
+                      ficha.nombre_apoderado_firma.trim() ||
+                      contextoDeclaracion?.apoderadoNombre?.trim() ||
+                      "";
+                    const ok = exportarDeclaracionReligionPDF({
+                      colegioNombre: nombreColegio,
+                      anio: contextoDeclaracion?.anio,
+                      comuna: contextoDeclaracion?.comuna,
+                      cursoNombre: contextoDeclaracion?.cursoNombre,
+                      estudianteNombre: contextoDeclaracion?.estudianteNombre,
+                      estudianteRut: contextoDeclaracion?.estudianteRut,
+                      apoderadoNombre: apoderadoNom,
+                      apoderadoRut: contextoDeclaracion?.apoderadoRut,
+                      credo:
+                        ficha.religion_credo && ficha.religion_credo !== "Otra"
+                          ? ficha.religion_credo
+                          : "",
+                    });
+                    if (!ok) {
+                      toast.error(
+                        "Habilita las ventanas emergentes en tu navegador para descargar/imprimir la declaración simple."
+                      );
+                    } else {
+                      toast.success("Declaración Simple de Religión generada para firma");
+                    }
+                  }}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-primary text-primary-foreground hover:bg-primary/90 text-[11px] font-semibold shadow-sm transition-colors cursor-pointer"
+                >
+                  <Printer className="w-3.5 h-3.5" />
+                  Descargar / Imprimir Declaración (PDF)
+                </button>
+              </div>
+
+              <p className="text-[11px] text-foreground leading-relaxed bg-surface-2/60 p-2.5 rounded-lg border border-border">
+                Yo,{" "}
+                <strong>
+                  {ficha.nombre_apoderado_firma.trim() ||
+                    contextoDeclaracion?.apoderadoNombre?.trim() ||
+                    "el/la apoderado/a titular"}
+                </strong>
+                , autorizo libre y voluntariamente que mi pupilo/a{" "}
+                <strong>
+                  {contextoDeclaracion?.estudianteNombre?.trim() || "el/la estudiante"}
+                </strong>{" "}
+                curse las clases de <strong>Religión</strong>
+                {ficha.religion_credo && ficha.religion_credo !== "Otra"
+                  ? ` (${ficha.religion_credo})`
+                  : ""}{" "}
+                durante el año escolar {contextoDeclaracion?.anio || new Date().getFullYear()}{" "}
+                (Decreto Supremo N° 924/1983, MINEDUC).
+              </p>
+
+              <label className="flex items-start gap-2.5 cursor-pointer pt-0.5">
+                <input
+                  type="checkbox"
+                  checked={ficha.religion_declaracion_aceptada}
+                  onChange={(e) =>
+                    onChange({ ...ficha, religion_declaracion_aceptada: e.target.checked })
+                  }
+                  className="rounded border-primary text-primary focus:ring-primary w-4 h-4 mt-0.5 shrink-0"
+                />
+                <span className="text-[11px] font-medium text-foreground leading-snug">
+                  Confirmo esta declaración simple de autorización para clases de Religión (puedes descargar e imprimir el documento arriba para firmarlo y entregarlo en Secretaría).
+                </span>
+              </label>
+            </div>
+          </div>
+        ) : (
+          <p
+            className={`text-[11px] flex items-start gap-1.5 ${
+              ficha.opta_religion === "" ? "text-warning" : "text-muted-foreground"
+            }`}
+          >
+            <Info className="w-3.5 h-3.5 shrink-0 mt-0.5" />
+            <span>
+              {ficha.opta_religion === "no"
+                ? "Registrado: el estudiante no optará a clases de religión (no requiere declaración adjunta)."
                 : "Pendiente: selecciona Sí o No."}
-          </span>
-        </p>
+            </span>
+          </p>
+        )}
       </div>
 
       {/* Declaración PEI / RICE / SAE */}

@@ -44,7 +44,10 @@ import {
   mensajeErrorMatricula,
   sePuedeOficializar,
 } from "@/lib/matricula-revision";
-import { exportarFichaMatriculaPDF } from "@/lib/ficha-matricula-pdf";
+import {
+  exportarDeclaracionReligionPDF,
+  exportarFichaMatriculaPDF,
+} from "@/lib/ficha-matricula-pdf";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import type {
   Matricula,
@@ -1364,17 +1367,68 @@ function FichaMatriculaAdminPage() {
                   </span>
                 </div>
               ))}
-              <div className="flex items-center justify-between gap-3 p-2.5 rounded-lg bg-surface-2/40 border border-border">
-                <span className="text-foreground">Optará a clases de religión</span>
-                <span
-                  className={`px-2 py-0.5 rounded-full text-[11px] font-bold shrink-0 ${
-                    ficha.opta_religion === ""
-                      ? "bg-warning/15 text-warning"
-                      : "bg-muted text-foreground"
-                  }`}
-                >
-                  {textoReligion(ficha.opta_religion)}
-                </span>
+              <div className="flex flex-wrap items-center justify-between gap-3 p-2.5 rounded-lg bg-surface-2/40 border border-border">
+                <div className="space-y-0.5">
+                  <span className="text-foreground block">
+                    Optará a clases de religión
+                    {ficha.opta_religion === "si" && ficha.religion_credo.trim()
+                      ? ` (${ficha.religion_credo})`
+                      : ""}
+                  </span>
+                  {ficha.opta_religion === "si" && (
+                    <span className="text-[11px] text-muted-foreground block">
+                      {ficha.religion_declaracion_aceptada
+                        ? "Declaración simple confirmada por el apoderado."
+                        : "Declaración simple disponible para impresión y firma."}
+                    </span>
+                  )}
+                </div>
+                <div className="flex items-center gap-2 shrink-0">
+                  {ficha.opta_religion === "si" && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const ok = exportarDeclaracionReligionPDF({
+                          colegioNombre: colegioData?.nombre,
+                          anio: matricula.periodos_matricula?.anio || 2026,
+                          comuna: matricula.estudiante_comuna,
+                          cursoNombre:
+                            matricula.cursos_asignado?.nombre ||
+                            matricula.cursos_postula?.nombre ||
+                            ficha.curso_postula_nombre,
+                          estudianteNombre: `${matricula.estudiante_nombres} ${matricula.estudiante_apellidos}`.trim(),
+                          estudianteRut: matricula.estudiante_rut,
+                          apoderadoNombre:
+                            ficha.nombre_apoderado_firma.trim() ||
+                            `${matricula.apoderado_titular_nombres} ${matricula.apoderado_titular_apellidos}`.trim(),
+                          apoderadoRut: matricula.apoderado_titular_rut,
+                          credo: ficha.religion_credo,
+                        });
+                        if (!ok) {
+                          toast.error(
+                            "Habilita las ventanas emergentes en tu navegador para generar la declaración simple."
+                          );
+                        } else {
+                          toast.success("Declaración Simple de Religión generada en PDF");
+                        }
+                      }}
+                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md border border-primary/30 bg-primary/10 text-primary hover:bg-primary/20 text-[11px] font-semibold transition-colors cursor-pointer"
+                    >
+                      <Printer className="w-3 h-3" /> Declaración (PDF)
+                    </button>
+                  )}
+                  <span
+                    className={`px-2 py-0.5 rounded-full text-[11px] font-bold ${
+                      ficha.opta_religion === ""
+                        ? "bg-warning/15 text-warning"
+                        : ficha.opta_religion === "si"
+                          ? "bg-success/15 text-success"
+                          : "bg-muted text-foreground"
+                    }`}
+                  >
+                    {textoReligion(ficha.opta_religion)}
+                  </span>
+                </div>
               </div>
             </div>
           </div>
@@ -1882,6 +1936,18 @@ function FichaMatriculaAdminPage() {
                   ficha={editFicha}
                   onChange={setEditFicha}
                   nombreColegio={colegioData?.nombre}
+                  contextoDeclaracion={{
+                    anio: matricula.periodos_matricula?.anio || 2026,
+                    comuna: matricula.estudiante_comuna,
+                    cursoNombre:
+                      matricula.cursos_asignado?.nombre ||
+                      matricula.cursos_postula?.nombre ||
+                      editFicha.curso_postula_nombre,
+                    estudianteNombre: `${matricula.estudiante_nombres} ${matricula.estudiante_apellidos}`.trim(),
+                    estudianteRut: matricula.estudiante_rut,
+                    apoderadoNombre: `${matricula.apoderado_titular_nombres} ${matricula.apoderado_titular_apellidos}`.trim(),
+                    apoderadoRut: matricula.apoderado_titular_rut,
+                  }}
                 />
               </div>
             </div>
