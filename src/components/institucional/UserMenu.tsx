@@ -1,7 +1,7 @@
 // Menú del usuario: identidad, rol, colegio, tema (solo personal), cambio de contraseña, ajustes y cierre de sesión.
 import { useState } from "react";
 import { Link } from "@tanstack/react-router";
-import { ChevronDown, KeyRound, LogOut, Moon, Settings, Sun } from "lucide-react";
+import { ChevronDown, KeyRound, LogOut, Moon, Settings, Sun, User } from "lucide-react";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -87,10 +87,16 @@ export function UserMenu({
         >
           <KeyRound className="h-4 w-4" /> Cambiar contraseña
         </DropdownMenuItem>
-        {puedeAjustes && (
+        {puedeAjustes ? (
           <DropdownMenuItem asChild className="gap-2 rounded-lg">
             <Link to="/ajustes">
-              <Settings className="h-4 w-4" /> Ajustes
+              <Settings className="h-4 w-4" /> Ajustes y perfil
+            </Link>
+          </DropdownMenuItem>
+        ) : (
+          <DropdownMenuItem asChild className="gap-2 rounded-lg">
+            <Link to="/ajustes">
+              <User className="h-4 w-4" /> Mi perfil
             </Link>
           </DropdownMenuItem>
         )}

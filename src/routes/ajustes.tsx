@@ -3,10 +3,12 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
-import { ImagePlus, Save, Trash2 as QuitarIcono, UserPlus } from "lucide-react";
+import { ImagePlus, KeyRound, Save, Trash2 as QuitarIcono, UserPlus } from "lucide-react";
 import { InvitarDocentesPanel } from "@/components/InvitarDocentesPanel";
+import { CambiarContrasenaDialog } from "@/components/institucional/CambiarContrasenaDialog";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/lib/auth-context";
+import { useUserRoles } from "@/lib/use-role";
 import { getColegioData, subirLogoColegio, updateColegio } from "@/lib/school.functions";
 import { LOGO_TIPOS_ACEPTADOS, logoComoPngBase64 } from "@/lib/logo-subida";
 import { PageHeader } from "@/components/PageHeader";
@@ -20,14 +22,16 @@ export const Route = createFileRoute("/ajustes")({
 });
 
 function AjustesPage() {
-  const { profile, refreshProfile, session } = useAuth();
+  const { profile, user, refreshProfile, session } = useAuth();
+  const { data: roles = [] } = useUserRoles();
+  const esAdmin = roles.some((r) => ["admin", "superadmin", "direccion"].includes(r));
   const colegioId = profile?.colegio_id;
   const accessToken = session?.access_token;
   const qc = useQueryClient();
 
   const { data: colegio } = useQuery({
     queryKey: ["colegio", colegioId],
-    enabled: !!accessToken,
+    enabled: !!accessToken && esAdmin,
     retry: false,
     queryFn: async () => getColegioData({ data: { accessToken: accessToken! } }),
   });
@@ -35,6 +39,7 @@ function AjustesPage() {
   const [nombre, setNombre] = useState("");
   const [logoUrl, setLogoUrl] = useState("");
   const [displayName, setDisplayName] = useState("");
+  const [cambiarClaveAbierto, setCambiarClaveAbierto] = useState(false);
 
   useEffect(() => {
     if (colegio) {
@@ -96,10 +101,14 @@ function AjustesPage() {
 
   return (
     <div>
-      <PageHeader title="Ajustes" subtitle="Información del colegio y de tu perfil" />
+      <PageHeader
+        title="Ajustes"
+        subtitle={esAdmin ? "Información del colegio y de tu perfil" : "Configuración de tu perfil y seguridad"}
+      />
 
       <div className="grid gap-6 max-w-2xl">
-        <section className="bg-surface border border-border rounded-2xl p-5 shadow-card">
+        {esAdmin && (
+          <section className="bg-surface border border-border rounded-2xl p-5 shadow-card">
           <h2 className="text-sm font-semibold mb-4">Colegio</h2>
           <div className="space-y-4">
             <div className="space-y-2">
@@ -169,6 +178,7 @@ function AjustesPage() {
             </Button>
           </div>
         </section>
+        )}
 
         <section className="bg-surface border border-border rounded-2xl p-5 shadow-card">
           <h2 className="text-sm font-semibold mb-4">Mi perfil</h2>
@@ -179,16 +189,48 @@ function AjustesPage() {
             </div>
             <div className="space-y-2">
               <Label>Email</Label>
-              <Input value={profile?.email ?? ""} disabled />
+              <Input value={profile?.email ?? user?.email ?? ""} disabled />
             </div>
-            <Button onClick={() => saveProfile.mutate()} disabled={saveProfile.isPending || !displayName.trim()}>
-              <Save className="w-4 h-4 mr-2" />
-              {saveProfile.isPending ? "Guardando…" : "Guardar perfil"}
-            </Button>
+            <div className="flex flex-wrap items-center gap-2.5">
+              <Button onClick={() => saveProfile.mutate()} disabled={saveProfile.isPending || !displayName.trim()}>
+                <Save className="w-4 h-4 mr-2" />
+                {saveProfile.isPending ? "Guardando…" : "Guardar perfil"}
+              </Button>
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => setCambiarClaveAbierto(true)}
+              >
+                <KeyRound className="w-4 h-4 mr-2" />
+                Cambiar contraseña
+              </Button>
+            </div>
+            <div className="border-t border-border pt-4 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+              <div>
+                <p className="text-xs font-semibold text-foreground">Seguridad de la cuenta</p>
+                <p className="text-xs text-muted-foreground">
+                  Actualiza tu contraseña de acceso sin cerrar tu sesión actual.
+                </p>
+              </div>
+              <Button
+                type="button"
+                size="sm"
+                variant="secondary"
+                onClick={() => setCambiarClaveAbierto(true)}
+              >
+                <KeyRound className="w-3.5 h-3.5 mr-1.5" />
+                Actualizar clave
+              </Button>
+            </div>
           </div>
         </section>
 
-        {colegioId && accessToken && (
+        <CambiarContrasenaDialog
+          open={cambiarClaveAbierto}
+          onClose={() => setCambiarClaveAbierto(false)}
+        />
+
+        {esAdmin && colegioId && accessToken && (
           <section className="bg-surface border border-border rounded-2xl p-5 shadow-card">
             <h2 className="text-sm font-semibold mb-3 flex items-center gap-2">
               <UserPlus className="w-4 h-4" /> Inscripción de docentes con enlace
@@ -201,11 +243,11 @@ function AjustesPage() {
           </section>
         )}
 
-        {colegioId && accessToken && (
+        {esAdmin && colegioId && accessToken && (
           <InvitacionesSection colegioId={colegioId} accessToken={accessToken} />
         )}
 
-        {colegioId && accessToken && <CorreosPanel colegioId={colegioId} accessToken={accessToken} />}
+        {esAdmin && colegioId && accessToken && <CorreosPanel colegioId={colegioId} accessToken={accessToken} />}
       </div>
     </div>
   );

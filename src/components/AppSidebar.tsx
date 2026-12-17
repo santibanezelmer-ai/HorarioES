@@ -1,7 +1,8 @@
 // Navegación lateral institucional (azul marino con acento petróleo, inspirada en intranet_escuela).
 // Los enlaces provienen de navegacionVisible(): mismos permisos que el menú anterior.
 import { Link, useLocation } from "@tanstack/react-router";
-import { ChevronDown, ChevronLeft, ChevronRight, LogOut } from "lucide-react";
+import { ChevronDown, ChevronLeft, ChevronRight, KeyRound, LogOut } from "lucide-react";
+import { CambiarContrasenaDialog } from "@/components/institucional/CambiarContrasenaDialog";
 import { useEffect, useState } from "react";
 import { cn } from "@/lib/utils";
 import { navegacionVisible, rutaActiva, type EntradaVisible } from "@/lib/navegacion";
@@ -56,6 +57,7 @@ export function NavegacionLateral({
   const { pathname } = useLocation();
   const grupos = datos.rolesCargando ? [] : navegacionVisible(datos.roles);
   const [abiertos, setAbiertos] = useState<Record<string, boolean>>({});
+  const [cambiarClaveAbierto, setCambiarClaveAbierto] = useState(false);
 
   const estaAbierto = (e: EntradaVisible) =>
     abiertos[e.id] ?? !!e.hijos?.some((h) => rutaActiva(pathname, h.to));
@@ -317,6 +319,15 @@ export function NavegacionLateral({
             </Tooltip>
             <button
               type="button"
+              onClick={() => setCambiarClaveAbierto(true)}
+              aria-label="Cambiar contraseña"
+              title="Cambiar contraseña"
+              className="rounded-lg p-2 text-sidebar-muted transition hover:bg-sidebar-accent hover:text-white"
+            >
+              <KeyRound className="h-4 w-4" />
+            </button>
+            <button
+              type="button"
               onClick={datos.onCerrarSesion}
               aria-label="Cerrar sesión"
               title="Cerrar sesión"
@@ -347,6 +358,15 @@ export function NavegacionLateral({
             </div>
             <button
               type="button"
+              onClick={() => setCambiarClaveAbierto(true)}
+              aria-label="Cambiar contraseña"
+              title="Cambiar contraseña"
+              className="rounded-lg p-1.5 text-sidebar-muted transition hover:bg-sidebar-accent hover:text-white"
+            >
+              <KeyRound className="h-4 w-4" />
+            </button>
+            <button
+              type="button"
               onClick={datos.onCerrarSesion}
               aria-label="Cerrar sesión"
               title="Cerrar sesión"
@@ -357,6 +377,11 @@ export function NavegacionLateral({
           </div>
         )}
       </div>
+
+      <CambiarContrasenaDialog
+        open={cambiarClaveAbierto}
+        onClose={() => setCambiarClaveAbierto(false)}
+      />
     </div>
   );
 }
