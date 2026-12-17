@@ -1,6 +1,5 @@
-// Diálogo para que cualquier usuario autenticado cambie su propia contraseña dentro de la sesión.
-// Si la cuenta tiene proveedor de correo/clave, verifica primero la contraseña actual antes de
-// aplicar el cambio con `supabase.auth.updateUser({ password })`.
+// Diálogo para que cualquier usuario autenticado cambie su propia contraseña dentro de la sesión
+// activa, utilizando directamente `supabase.auth.updateUser({ password })`.
 import { useState, type FormEvent } from "react";
 import { Eye, EyeOff, KeyRound, Loader2, Lock, X } from "lucide-react";
 import { toast } from "sonner";
@@ -18,28 +17,16 @@ export function CambiarContrasenaDialog({ open, onClose }: CambiarContrasenaDial
   const { user } = useAuth();
   const correo = user?.email?.trim().toLowerCase() ?? "";
 
-  // Cuentas que solo ingresaron con Google/OAuth pueden no tener clave local previa.
-  const proveedores: string[] = Array.isArray(user?.app_metadata?.providers)
-    ? (user.app_metadata.providers as string[])
-    : user?.app_metadata?.provider
-      ? [String(user.app_metadata.provider)]
-      : ["email"];
-  const tieneClaveEmail = proveedores.includes("email") || proveedores.length === 0;
-
-  const [claveActual, setClaveActual] = useState("");
   const [claveNueva, setClaveNueva] = useState("");
   const [confirmacion, setConfirmacion] = useState("");
-  const [mostrarActual, setMostrarActual] = useState(false);
   const [mostrarNueva, setMostrarNueva] = useState(false);
   const [mostrarConf, setMostrarConf] = useState(false);
   const [aviso, setAviso] = useState<string | null>(null);
   const [guardando, setGuardando] = useState(false);
 
   const limpiarYCerrar = () => {
-    setClaveActual("");
     setClaveNueva("");
     setConfirmacion("");
-    setMostrarActual(false);
     setMostrarNueva(false);
     setMostrarConf(false);
     setAviso(null);
@@ -50,37 +37,14 @@ export function CambiarContrasenaDialog({ open, onClose }: CambiarContrasenaDial
     e.preventDefault();
     setAviso(null);
 
-    if (tieneClaveEmail && !claveActual.trim()) {
-      setAviso("Ingresa tu contraseña actual.");
-      return;
-    }
-
     const problema = validarNuevaClave(claveNueva, confirmacion);
     if (problema) {
       setAviso(problema);
       return;
     }
 
-    if (tieneClaveEmail && claveActual === claveNueva) {
-      setAviso("La nueva contraseña debe ser distinta de la contraseña actual.");
-      return;
-    }
-
     setGuardando(true);
     try {
-      // 1. Verificar contraseña actual si la cuenta usa correo y clave
-      if (tieneClaveEmail && correo) {
-        const { error: errVerif } = await supabase.auth.signInWithPassword({
-          email: correo,
-          password: claveActual,
-        });
-        if (errVerif) {
-          setAviso("La contraseña actual no es correcta.");
-          return;
-        }
-      }
-
-      // 2. Actualizar la contraseña de la cuenta autenticada
       const { error } = await supabase.auth.updateUser({ password: claveNueva });
       if (error) {
         setAviso(
@@ -138,26 +102,6 @@ export function CambiarContrasenaDialog({ open, onClose }: CambiarContrasenaDial
         </div>
 
         <form onSubmit={handleSubmit} className="mt-4 space-y-4" noValidate>
-          {!tieneClaveEmail && (
-            <p className="rounded-xl border border-primary/25 bg-primary/5 p-3 text-xs text-foreground">
-              Tu cuenta ingresó con un proveedor externo (por ejemplo Google). Puedes definir aquí
-              una contraseña para iniciar sesión también con tu correo.
-            </p>
-          )}
-
-          {tieneClaveEmail && (
-            <CampoClave
-              id="perfil-clave-actual"
-              etiqueta="Contraseña actual"
-              valor={claveActual}
-              onCambio={setClaveActual}
-              mostrar={mostrarActual}
-              onAlternarMostrar={() => setMostrarActual((v) => !v)}
-              autoComplete="current-password"
-              placeholder="Ingresa tu contraseña actual"
-            />
-          )}
-
           <CampoClave
             id="perfil-clave-nueva"
             etiqueta="Nueva contraseña"
