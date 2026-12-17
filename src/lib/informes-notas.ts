@@ -106,6 +106,19 @@ export function esConceptual(nombre: string): boolean {
   return /orientaci[oó]n|religi[oó]n/i.test(nombre);
 }
 
+/**
+ * Bloques horarios o talleres complementarios que no corresponden a asignaturas calificables
+ * en Informes de notas ni en Actas Anuales (p. ej. «Lectura», «Taller», «Taller jec»).
+ */
+export function esExcluidaDeInformes(nombre: string): boolean {
+  const normalizado = nombre
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .trim()
+    .toLowerCase();
+  return /\blectura\b|\btaller(?:es)?\b/.test(normalizado);
+}
+
 export function semestreDeFecha(fecha: string, anio: AnioEscolar): "s1" | "s2" | null {
   if (fecha >= anio.s1.inicio && fecha <= anio.s1.fin) return "s1";
   if (fecha >= anio.s2.inicio && fecha <= anio.s2.fin) return "s2";
@@ -189,12 +202,14 @@ export function calcularNotas(
     (a.descripcion ?? "").localeCompare(b.descripcion ?? "", "es-CL", { numeric: true }) ||
     (a.created_at ?? "").localeCompare(b.created_at ?? "");
 
-  const filas: FilaAsignatura[] = asignaturas.map((asignatura) => {
-    const conceptual = esConceptual(asignatura.nombre);
-    const g = porAsig.get(asignatura.id) ?? { s1: [], s2: [] };
-    if (conceptual) {
-      return { asignatura, conceptual, notas: [], promedio: null, s1: null, s2: null, anual: null };
-    }
+  const filas: FilaAsignatura[] = asignaturas
+    .filter((asignatura) => !esExcluidaDeInformes(asignatura.nombre))
+    .map((asignatura) => {
+      const conceptual = esConceptual(asignatura.nombre);
+      const g = porAsig.get(asignatura.id) ?? { s1: [], s2: [] };
+      if (conceptual) {
+        return { asignatura, conceptual, notas: [], promedio: null, s1: null, s2: null, anual: null };
+      }
     const s1 = promedioPonderado(g.s1);
     const s2 = promedioPonderado(g.s2);
     const delPeriodo = periodo === "s2" ? g.s2 : g.s1;

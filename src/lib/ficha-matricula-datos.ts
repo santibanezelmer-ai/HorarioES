@@ -170,6 +170,12 @@ export const FichaMatriculaExtendidaSchema = z.object({
   anio_ingreso: texto(10).default(""),
   es_estudiante_nuevo: z.boolean().default(false),
   curso_repetido: texto(80).default(""),
+  curso_procedencia_id: texto(64).default(""),
+  curso_procedencia_nombre: texto(80).default(""),
+  anio_procedencia: texto(10).default(""),
+  situacion_academica_origen: z
+    .enum(["", "promovido", "repite", "retirado", "trasladado", "pendiente"])
+    .default(""),
   entrega_carpeta_pie: z.boolean().default(false),
   credencial_discapacidad: z.enum(ESTADOS_TRAMITE).default("no"),
 
@@ -260,6 +266,10 @@ export function crearFichaExtendidaVacia(anioActual = new Date().getFullYear()):
     anio_ingreso: String(anioActual),
     es_estudiante_nuevo: false,
     curso_repetido: "",
+    curso_procedencia_id: "",
+    curso_procedencia_nombre: "",
+    anio_procedencia: "",
+    situacion_academica_origen: "",
     entrega_carpeta_pie: false,
     credencial_discapacidad: "no",
     requiere_movilizacion_rural: false,

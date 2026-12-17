@@ -19,13 +19,14 @@ import { useColegioActual } from "@/lib/use-colegio-actual";
 import { aniosConPeriodos, semestresDelAnio } from "@/lib/informes-config";
 import {
   fechaMaximaCorte,
+  finDelPeriodo,
   NOMBRE_PERIODO,
   rangoDelPeriodo,
   validarFechaCorte,
   type PeriodoInforme,
 } from "@/lib/informes-notas";
-import { construirFicha, fechaCorta, hoyLocal, type FichaInforme } from "@/lib/informes-fichas";
-import { cargarAlumnos, cargarCursos, cargarDatosCurso } from "@/lib/informes-datos";
+import { construirFicha, fechaCorta, hoyChile, type FichaInforme } from "@/lib/informes-fichas";
+import { cargarAlumnosHistoricos, cargarCursos, cargarDatosCurso } from "@/lib/informes-datos";
 import { cursosPermitidos, validarGeneracion } from "@/lib/informes-permisos";
 import { cargarLogoParaPdf } from "@/lib/informes-logo";
 
@@ -64,25 +65,57 @@ function InformesNotasPage() {
   );
 
   const anios = useMemo(() => aniosConPeriodos(cfg.data?.periodos), [cfg.data?.periodos]);
-  const hoy = hoyLocal();
+  const [hoy, setHoy] = useState(() => hoyChile());
   const [anio, setAnio] = useState<number | null>(null);
   const [cursoId, setCursoId] = useState("");
   const [periodo, setPeriodo] = useState<PeriodoInforme>("s2");
-  const [corte, setCorte] = useState(hoy);
+  const [corte, setCorte] = useState(() => hoyChile());
+  const [corteManual, setCorteManual] = useState(false);
   const [seleccion, setSeleccion] = useState<Set<string>>(new Set());
   const [generando, setGenerando] = useState(false);
   const [generado, setGenerado] = useState<Generado | null>(null);
   const iframe = useRef<HTMLIFrameElement>(null);
 
+  // Sincroniza automáticamente la fecha local de Chile al ingresar, al volver a la pestaña
+  // y al iniciar una nueva consulta (sin pisar una fecha modificada manualmente).
+  const sincronizarFechaChile = (forzarAutomatica = false) => {
+    const actual = hoyChile();
+    setHoy(actual);
+    if (forzarAutomatica || !corteManual) {
+      setCorte(actual);
+      if (forzarAutomatica) setCorteManual(false);
+    }
+    return actual;
+  };
+
+  useEffect(() => {
+    const alVolver = () => {
+      if (document.visibilityState === "hidden") return;
+      const actual = hoyChile();
+      setHoy(actual);
+      if (!corteManual) setCorte(actual);
+    };
+    window.addEventListener("focus", alVolver);
+    document.addEventListener("visibilitychange", alVolver);
+    return () => {
+      window.removeEventListener("focus", alVolver);
+      document.removeEventListener("visibilitychange", alVolver);
+    };
+  }, [corteManual]);
+
   const anioSel = anio ?? anios.find((a) => a === Number(hoy.slice(0, 4))) ?? anios[0] ?? null;
   const semestres = anioSel ? semestresDelAnio(cfg.data?.periodos, anioSel) : null;
   const curso = permitidos.find((c) => c.id === cursoId) ?? null;
-  const desdePeriodo = semestres?.ok ? rangoDelPeriodo(periodo, semestres.anio, corte).desde : null;
+  const rangoActual = semestres?.ok ? rangoDelPeriodo(periodo, semestres.anio, corte) : null;
+  const desdePeriodo = rangoActual?.desde ?? null;
+  const hastaPeriodo = rangoActual?.hasta ?? null;
+  const finPeriodo = semestres?.ok ? finDelPeriodo(periodo, semestres.anio) : null;
 
   const alumnosQ = useQuery({
-    queryKey: ["informes-alumnos", curso?.id, desdePeriodo],
-    enabled: !!curso && !!desdePeriodo,
-    queryFn: () => cargarAlumnos(curso!.id, desdePeriodo!),
+    queryKey: ["informes-alumnos", colegioId, curso?.id, desdePeriodo, hastaPeriodo, anioSel],
+    enabled: !!colegioId && !!curso && !!desdePeriodo && !!hastaPeriodo && !!anioSel,
+    queryFn: () =>
+      cargarAlumnosHistoricos(colegioId!, curso!.id, desdePeriodo!, hastaPeriodo!, anioSel!),
   });
 
   // Al cambiar de curso se seleccionan todos sus estudiantes; si solo se recarga la lista (p. ej.
@@ -120,7 +153,10 @@ function InformesNotasPage() {
   const errorCorte = semestres?.ok ? validarFechaCorte(corte, periodo, semestres.anio, hoy) : null;
 
   const generar = async () => {
-    if (!colegioId || !curso || !semestres?.ok || !anioSel || errorCorte) return;
+    const hoyActual = sincronizarFechaChile();
+    const corteEfectivo = corteManual ? corte : hoyActual;
+    if (!colegioId || !curso || !semestres?.ok || !anioSel) return;
+    if (validarFechaCorte(corteEfectivo, periodo, semestres.anio, hoyActual)) return;
     const alumnos = alumnosQ.data ?? [];
     const ids = alumnos.filter((a) => seleccion.has(a.id)).map((a) => a.id);
     // Validación de permisos antes de generar (también para la generación masiva)
@@ -131,7 +167,7 @@ function InformesNotasPage() {
     }
     setGenerando(true);
     try {
-      const rango = rangoDelPeriodo(periodo, semestres.anio, corte);
+      const rango = rangoDelPeriodo(periodo, semestres.anio, corteEfectivo);
       const elegidos = alumnos.filter((a) => seleccion.has(a.id));
       const [datos, logo, { pdf }, { DocumentoInformes }] = await Promise.all([
         cargarDatosCurso(colegioId, curso, elegidos, rango.desde, rango.hasta),
@@ -144,8 +180,8 @@ function InformesNotasPage() {
           periodo,
           anioNumero: anioSel,
           anio: semestres.anio,
-          corte,
-          emision: hoy,
+          corte: corteEfectivo,
+          emision: hoyActual,
           config: informes!,
           nombreColegio: colegio.data?.nombre ?? "",
           cursoNombre: curso.nombre,
@@ -222,7 +258,10 @@ function InformesNotasPage() {
                 id="inf-anio"
                 className={SELECT}
                 value={anioSel ?? ""}
-                onChange={(e) => setAnio(Number(e.target.value))}
+                onChange={(e) => {
+                  setAnio(Number(e.target.value));
+                  sincronizarFechaChile();
+                }}
               >
                 {anios.length === 0 && <option value="">Sin períodos configurados</option>}
                 {anios.map((a) => (
@@ -238,7 +277,10 @@ function InformesNotasPage() {
                 id="inf-curso"
                 className={SELECT}
                 value={cursoId}
-                onChange={(e) => setCursoId(e.target.value)}
+                onChange={(e) => {
+                  setCursoId(e.target.value);
+                  sincronizarFechaChile();
+                }}
               >
                 <option value="">Selecciona un curso</option>
                 {permitidos.map((c) => (
@@ -257,7 +299,10 @@ function InformesNotasPage() {
                     type="button"
                     role="radio"
                     aria-checked={periodo === p}
-                    onClick={() => setPeriodo(p)}
+                    onClick={() => {
+                      setPeriodo(p);
+                      sincronizarFechaChile();
+                    }}
                     className={`min-h-10 rounded-xl border px-2 text-xs font-semibold transition ${
                       periodo === p
                         ? "border-primary bg-primary/10 text-primary"
@@ -270,16 +315,50 @@ function InformesNotasPage() {
               </div>
             </fieldset>
             <div className="space-y-1.5">
-              <Label htmlFor="inf-corte">Fecha de corte</Label>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <Label htmlFor="inf-corte">Fecha de corte</Label>
+                <div className="flex items-center gap-2">
+                  {corte !== hoy && (
+                    <button
+                      type="button"
+                      onClick={() => sincronizarFechaChile(true)}
+                      className="text-xs font-semibold text-primary hover:underline"
+                    >
+                      Hoy ({fechaCorta(hoy)})
+                    </button>
+                  )}
+                  {finPeriodo && finPeriodo > hoy && corte !== finPeriodo && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setCorte(finPeriodo);
+                        setCorteManual(true);
+                      }}
+                      className="text-xs font-semibold text-primary hover:underline"
+                    >
+                      Cierre ({fechaCorta(finPeriodo)})
+                    </button>
+                  )}
+                </div>
+              </div>
               <Input
                 id="inf-corte"
                 type="date"
                 value={corte}
                 max={maxCorte}
-                onChange={(e) => setCorte(e.target.value || hoy)}
+                onChange={(e) => {
+                  const valor = e.target.value;
+                  if (!valor) {
+                    sincronizarFechaChile(true);
+                  } else {
+                    setCorte(valor);
+                    setCorteManual(true);
+                  }
+                }}
               />
               <p className="text-xs text-muted-foreground">
-                Se usan las notas y la asistencia registradas hasta esta fecha (incluida).
+                Fecha automática según horario de Chile (America/Santiago); puedes modificarla para
+                consultas históricas o cierre oficial del período.
               </p>
             </div>
 

@@ -146,8 +146,24 @@ export function fechaCorta(iso: string): string {
   return `${d}/${m}/${a}`;
 }
 
-/** Fecha local de hoy en formato YYYY-MM-DD (Chile usa la hora local del navegador). */
+export const ZONA_HORARIA_CHILE = "America/Santiago";
+
+/**
+ * Fecha actual en zona horaria oficial de Chile (America/Santiago), formato YYYY-MM-DD.
+ * Evita desfases cuando el navegador o el servidor operan en UTC u otra zona horaria.
+ */
+export function hoyChile(ahora = new Date()): string {
+  const partes = new Intl.DateTimeFormat("en-CA", {
+    timeZone: ZONA_HORARIA_CHILE,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).formatToParts(ahora);
+  const get = (t: string) => partes.find((p) => p.type === t)?.value ?? "";
+  return `${get("year")}-${get("month")}-${get("day")}`;
+}
+
+/** Alias compatible: fecha de hoy en horario de Chile (YYYY-MM-DD). */
 export function hoyLocal(ahora = new Date()): string {
-  const p = (n: number) => String(n).padStart(2, "0");
-  return `${ahora.getFullYear()}-${p(ahora.getMonth() + 1)}-${p(ahora.getDate())}`;
+  return hoyChile(ahora);
 }
