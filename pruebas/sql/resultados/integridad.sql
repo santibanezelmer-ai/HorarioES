@@ -6,8 +6,26 @@ select colegio_id, anio_escolar, alumno_id, curso_actual_id, curso_acta_id, 'x',
 \echo '-- 1b duplicado de estudiante histórico'
 insert into public.resultados_anuales (colegio_id, anio_escolar, estudiante_historico_id, nivel_acta, modalidad, nombre_acta, documento_origen)
 values (pc.c('a'), 2026, '00000000-0000-4000-8000-00000000a002', 'x', 'adultos', 'x', 'x');
-\echo '-- 1c estudiante histórico repetido (mismo nombre, otra capitalización)'
-insert into public.estudiantes_historicos (colegio_id, nombres, apellidos, modalidad) values (pc.c('a'), 'HIST', 'adulto a', 'adultos');
+\echo '-- 1c estudiante histórico repetido (mismo nombre con mayúsculas, tildes y espacios distintos)'
+insert into public.estudiantes_historicos (colegio_id, nombres, apellidos, modalidad) values (pc.c('a'), ' HÍST', 'adulto   á', 'adultos');
+\echo '-- 1d mismo nombre en OTRO colegio: permitido (aislado por colegio)'
+begin;
+insert into public.estudiantes_historicos (colegio_id, nombres, apellidos, modalidad) values (pc.c('b'), 'Hist', 'Adulto A', 'adultos');
+select 'permitido' as otro_colegio;
+rollback;
+\echo '-- 1e varios años: el mismo estudiante histórico y el mismo alumno con resultados 2025, 2026 y 2027 (permitido)'
+begin;
+insert into public.resultados_anuales (colegio_id, anio_escolar, estudiante_historico_id, nivel_acta, modalidad, nombre_acta, documento_origen)
+values (pc.c('a'), 2025, '00000000-0000-4000-8000-00000000a002', 'x', 'adultos', 'x', 'x'),
+       (pc.c('a'), 2027, '00000000-0000-4000-8000-00000000a002', 'x', 'adultos', 'x', 'x');
+insert into public.resultados_anuales (colegio_id, anio_escolar, alumno_id, curso_actual_id, curso_acta_id, nivel_acta, modalidad, nombre_acta, documento_origen)
+select colegio_id, 2027, alumno_id, curso_actual_id, curso_acta_id, 'x', 'basica_regular', 'x', 'x' from public.resultados_anuales where alumno_id is not null order by alumno_id limit 1;
+select count(*) as anios_del_historico from public.resultados_anuales where estudiante_historico_id = '00000000-0000-4000-8000-00000000a002';
+select count(*) as historicos_sin_duplicar from public.estudiantes_historicos where apellidos = 'Adulto A';
+\echo '-- 1f ... pero el mismo año dos veces se rechaza'
+insert into public.resultados_anuales (colegio_id, anio_escolar, estudiante_historico_id, nivel_acta, modalidad, nombre_acta, documento_origen)
+values (pc.c('a'), 2027, '00000000-0000-4000-8000-00000000a002', 'x', 'adultos', 'x', 'x');
+rollback;
 \echo '-- 2 alumno de otro colegio'
 insert into public.resultados_anuales (colegio_id, anio_escolar, alumno_id, curso_actual_id, curso_acta_id, nivel_acta, modalidad, nombre_acta, documento_origen)
 select pc.c('a'), 2025, a.id, (select id from cursos where nombre='A1'), (select id from cursos where nombre='A1'), 'x', 'basica_regular', 'x', 'x' from alumnos a join cursos c on c.id=a.curso_id where c.nombre='B1' limit 1;

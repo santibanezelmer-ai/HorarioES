@@ -71,3 +71,27 @@ select format('%s | ve: %s | históricos: %s | insert: %s | update: %s | delete:
   case m.actualiza when -1 then 'denegado' else m.actualiza::text end,
   case m.borra when -1 then 'denegado' else m.borra::text end)
 from matriz m order by m.cuenta;
+
+-- Escenarios adicionales (en transacción y revertidos): qué ve una cuenta «viewer» que no es personal
+-- invitado ni familia reconocida. Debe ver NADA (en calificaciones vería todo el colegio).
+create or replace function pg_temp.mirar(_nombre text, _n int) returns void language plpgsql as $$
+declare r int; h int;
+begin
+  perform set_config('request.jwt.claims', json_build_object('sub', pc.u(_n), 'role', 'authenticated')::text, true);
+  set local role authenticated;
+  select count(*) into r from public.resultados_anuales;
+  select count(*) into h from public.estudiantes_historicos;
+  reset role;
+  raise notice 'ESCENARIO % | cuenta % | resultados visibles: % | históricos visibles: %', _nombre, _n, r, h;
+end $$;
+begin;
+select pg_temp.mirar('viewer invitado (antes)', 9);
+delete from public.invitaciones where role::text = 'viewer';
+select pg_temp.mirar('viewer SIN invitación', 9);
+rollback;
+begin;
+select pg_temp.mirar('familia reconocida (antes)', 20);
+update public.alumnos set apoderado = null
+ where apoderado ilike '%' || (select email from auth.users where id = pc.u(20)) || '%';
+select pg_temp.mirar('familia con vínculo eliminado', 20);
+rollback;

@@ -12,4 +12,5 @@ begin
   drop table public.resultados_anuales;
   drop table public.estudiantes_historicos;
   drop function private.resultados_anuales_coherencia();
+  drop function private.resultados_colegios_lectura();
 end $$;
