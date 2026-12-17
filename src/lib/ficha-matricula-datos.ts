@@ -148,6 +148,15 @@ export const DatosProgenitorSchema = z.object({
 });
 export type DatosProgenitor = z.infer<typeof DatosProgenitorSchema>;
 
+/** Respuesta a «¿Optará a clases de religión?»; "" = no respondida. */
+export const OPCIONES_RELIGION = ["si", "no", ""] as const;
+export type OpcionReligion = (typeof OPCIONES_RELIGION)[number];
+
+/** Texto para mostrar la opción de religión. */
+export function textoReligion(v: OpcionReligion | undefined | null): string {
+  return v === "si" ? "Sí" : v === "no" ? "No" : "Sin respuesta";
+}
+
 export const FichaMatriculaExtendidaSchema = z.object({
   // 1. Antecedentes estudiante (adicionales a columnas base)
   estudiante_telefono: texto(40).default(""),
@@ -231,6 +240,9 @@ export const FichaMatriculaExtendidaSchema = z.object({
   autoriza_evaluacion_especialista: z.boolean().default(false),
   declara_adhesion_pei_rice_sae: z.boolean().default(false),
   nombre_apoderado_firma: texto(160).default(""),
+
+  // 8. Clases de religión: "si" | "no"; "" = sin respuesta (fichas anteriores a esta pregunta).
+  opta_religion: z.enum(OPCIONES_RELIGION).default(""),
 });
 
 export type FichaMatriculaExtendida = z.infer<typeof FichaMatriculaExtendidaSchema>;
@@ -296,6 +308,7 @@ export function crearFichaExtendidaVacia(anioActual = new Date().getFullYear()):
     autoriza_evaluacion_especialista: false,
     declara_adhesion_pei_rice_sae: false,
     nombre_apoderado_firma: "",
+    opta_religion: "",
   };
 }
 

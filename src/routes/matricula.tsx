@@ -363,6 +363,9 @@ function MatriculaAdminPage() {
       if (!colegioId) throw new Error("Colegio no identificado");
       if (!periodoActivo) throw new Error("No hay un período de matrícula activo configurado");
       const faltan = erroresParaGuardar(nuevaForm);
+      if (nuevaFicha.opta_religion === "") {
+        faltan.push("Indica si el estudiante optará a clases de religión (Sí o No)");
+      }
       if (faltan.length) throw new Error(faltan.join(". "));
       const oficializar = nuevaForm.aprobar_inmediato && permisos.aprobar;
 
@@ -650,6 +653,7 @@ function MatriculaAdminPage() {
       "Autoriza_Vacunacion_CESFAM",
       "Autoriza_Evaluacion_Especialista",
       "Adhesion_PEI_RICE_SAE",
+      "Opta_Religion",
       "Fecha_Aprobacion",
     ];
 
@@ -734,6 +738,7 @@ function MatriculaAdminPage() {
         ficha.autoriza_vacunacion_cesfam ? "SI" : "NO",
         ficha.autoriza_evaluacion_especialista ? "SI" : "NO",
         ficha.declara_adhesion_pei_rice_sae ? "SI" : "NO",
+        ficha.opta_religion === "si" ? "SI" : ficha.opta_religion === "no" ? "NO" : "",
         m.fecha_aprobacion ? m.fecha_aprobacion.split("T")[0] : "",
       ];
     });
