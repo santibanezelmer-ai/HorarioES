@@ -1,6 +1,7 @@
-// Menú del usuario: identidad, rol, colegio, tema (solo personal), ajustes y cierre de sesión.
+// Menú del usuario: identidad, rol, colegio, tema (solo personal), cambio de contraseña, ajustes y cierre de sesión.
+import { useState } from "react";
 import { Link } from "@tanstack/react-router";
-import { ChevronDown, LogOut, Moon, Settings, Sun } from "lucide-react";
+import { ChevronDown, KeyRound, LogOut, Moon, Settings, Sun } from "lucide-react";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -11,6 +12,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { useTema } from "@/lib/tema";
 import { Avatar } from "./Avatar";
+import { CambiarContrasenaDialog } from "./CambiarContrasenaDialog";
 
 interface Props {
   nombre: string;
@@ -32,8 +34,10 @@ export function UserMenu({
   onCerrarSesion,
 }: Props) {
   const { efectivo, puedeCambiar, cambiar } = useTema();
+  const [cambiarClaveAbierto, setCambiarClaveAbierto] = useState(false);
   return (
-    <DropdownMenu>
+    <>
+      <DropdownMenu>
       <DropdownMenuTrigger asChild>
         <button
           type="button"
@@ -77,6 +81,12 @@ export function UserMenu({
             {efectivo === "oscuro" ? "Usar tema claro" : "Usar tema oscuro"}
           </DropdownMenuItem>
         )}
+        <DropdownMenuItem
+          onSelect={() => setCambiarClaveAbierto(true)}
+          className="gap-2 rounded-lg"
+        >
+          <KeyRound className="h-4 w-4" /> Cambiar contraseña
+        </DropdownMenuItem>
         {puedeAjustes && (
           <DropdownMenuItem asChild className="gap-2 rounded-lg">
             <Link to="/ajustes">
@@ -92,6 +102,12 @@ export function UserMenu({
           <LogOut className="h-4 w-4" /> Cerrar sesión
         </DropdownMenuItem>
       </DropdownMenuContent>
-    </DropdownMenu>
+      </DropdownMenu>
+
+      <CambiarContrasenaDialog
+        open={cambiarClaveAbierto}
+        onClose={() => setCambiarClaveAbierto(false)}
+      />
+    </>
   );
 }
