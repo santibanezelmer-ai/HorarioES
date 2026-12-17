@@ -529,6 +529,10 @@ export function exportarFichaMatriculaPDF(datos: DatosExportarFichaPDF): boolean
             <td class="center">${ficha.autoriza_evaluacion_especialista ? "☑ SÍ" : "☐ NO"}</td>
           </tr>
           <tr>
+            <td>¿EL ESTUDIANTE OPTARÁ A CLASES DE RELIGIÓN?</td>
+            <td class="center">${ficha.opta_religion === "si" ? "☑ SÍ" : ficha.opta_religion === "no" ? "☑ NO" : "☐ SÍ ☐ NO"}</td>
+          </tr>
+          <tr>
             <td colspan="2" style="text-align:justify; font-size:7.3pt;">
               <strong>${ficha.declara_adhesion_pei_rice_sae ? "☑ " : "☐ "}DECLARO RECIBIR, CONOCER Y ADHERIRME AL PROYECTO EDUCATIVO INSTITUCIONAL (PEI), REGLAMENTO INTERNO DE CONVIVENCIA ESCOLAR (RICE), Y EL PROCESO DE POSTULACIÓN COMO ESTUDIANTE NUEVO AL ESTABLECIMIENTO EDUCACIONAL, COMO ES EL CASO DEL SISTEMA DE ADMISIÓN ESCOLAR (SAE).</strong>
             </td>

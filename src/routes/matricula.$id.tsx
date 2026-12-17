@@ -56,6 +56,7 @@ import {
   empaquetarObservacionesConFicha,
   etiquetaEstadoTramite,
   extraerFichaExtendida,
+  textoReligion,
   limpiarFichaParaGuardar,
   resumirSaludLegado,
   resumirViveCon,
@@ -1363,6 +1364,18 @@ function FichaMatriculaAdminPage() {
                   </span>
                 </div>
               ))}
+              <div className="flex items-center justify-between gap-3 p-2.5 rounded-lg bg-surface-2/40 border border-border">
+                <span className="text-foreground">Optará a clases de religión</span>
+                <span
+                  className={`px-2 py-0.5 rounded-full text-[11px] font-bold shrink-0 ${
+                    ficha.opta_religion === ""
+                      ? "bg-warning/15 text-warning"
+                      : "bg-muted text-foreground"
+                  }`}
+                >
+                  {textoReligion(ficha.opta_religion)}
+                </span>
+              </div>
             </div>
           </div>
         </div>

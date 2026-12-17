@@ -20,7 +20,8 @@ const inputCls =
 
 interface SelectorSiNoBotonesProps {
   ariaLabel: string;
-  valor: boolean;
+  /** null = sin responder (ninguna opción marcada) */
+  valor: boolean | null;
   onChange: (v: boolean) => void;
   labelSi?: string;
   labelNo?: string;
@@ -42,7 +43,7 @@ export function SelectorSiNoBotones({
       <button
         type="button"
         role="radio"
-        aria-checked={valor}
+        aria-checked={valor === true}
         onClick={() => onChange(true)}
         className={`inline-flex items-center gap-1 px-3 py-1.5 rounded-md text-xs font-semibold transition-all cursor-pointer ${
           valor
@@ -56,15 +57,15 @@ export function SelectorSiNoBotones({
       <button
         type="button"
         role="radio"
-        aria-checked={!valor}
+        aria-checked={valor === false}
         onClick={() => onChange(false)}
         className={`inline-flex items-center gap-1 px-3 py-1.5 rounded-md text-xs font-semibold transition-all cursor-pointer ${
-          !valor
+          valor === false
             ? "bg-foreground text-background shadow-sm"
             : "text-muted-foreground hover:text-foreground hover:bg-surface-2"
         }`}
       >
-        {!valor && <X className="w-3 h-3 shrink-0" />}
+        {valor === false && <X className="w-3 h-3 shrink-0" />}
         {labelNo}
       </button>
     </div>
@@ -1122,6 +1123,40 @@ export function SeccionAutorizaciones({
             </div>
           );
         })}
+      </div>
+
+      {/* Clases de religión */}
+      <div
+        className={`p-3.5 border rounded-xl space-y-2 transition-colors ${
+          ficha.opta_religion === ""
+            ? "bg-warning/5 border-warning/40"
+            : "bg-surface-2/40 border-border"
+        }`}
+      >
+        <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
+          <span className="text-xs font-medium text-foreground leading-relaxed">
+            ¿El estudiante optará a clases de religión? *
+          </span>
+          <SelectorSiNoBotones
+            ariaLabel="¿El estudiante optará a clases de religión?"
+            valor={ficha.opta_religion === "" ? null : ficha.opta_religion === "si"}
+            onChange={(v) => onChange({ ...ficha, opta_religion: v ? "si" : "no" })}
+          />
+        </div>
+        <p
+          className={`text-[11px] flex items-start gap-1.5 ${
+            ficha.opta_religion === "" ? "text-warning" : "text-muted-foreground"
+          }`}
+        >
+          <Info className="w-3.5 h-3.5 shrink-0 mt-0.5" />
+          <span>
+            {ficha.opta_religion === "si"
+              ? "Optará a clases de religión."
+              : ficha.opta_religion === "no"
+                ? "No optará a clases de religión."
+                : "Pendiente: selecciona Sí o No."}
+          </span>
+        </p>
       </div>
 
       {/* Declaración PEI / RICE / SAE */}

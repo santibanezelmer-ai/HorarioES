@@ -391,6 +391,9 @@ function PublicMatriculaPortal() {
       if (!validateRut(formData.apoderado_titular_rut)) {
         throw new Error("El RUT del apoderado titular no es válido.");
       }
+      if (fichaExtendida.opta_religion === "") {
+        throw new Error("Indica si el estudiante optará a clases de religión (Sí o No).");
+      }
       if (!fichaExtendida.declara_adhesion_pei_rice_sae) {
         throw new Error(
           "Debes marcar la declaración de conocimiento y adhesión al PEI, RICE y proceso SAE para enviar la matrícula."
