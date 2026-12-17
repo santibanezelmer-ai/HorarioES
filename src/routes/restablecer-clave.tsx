@@ -3,7 +3,8 @@
 // muestra el formulario si la sesión viene de ese enlace. updateUser cambia únicamente la contraseña
 // de la cuenta de la sesión. Al terminar se cierra la sesión y se vuelve al inicio de sesión.
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
+import type { Session } from "@supabase/supabase-js";
 import { AlertTriangle, ArrowLeft, CheckCircle2, KeyRound, Loader2, Lock } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/lib/auth-context";
@@ -13,6 +14,7 @@ import {
   destinoTrasRecuperacion,
   errorDelEnlace,
   esSesionDeRecuperacion,
+  extraerParametrosRecuperacion,
   LARGO_MINIMO_CLAVE,
   portalDesdeBusqueda,
   validarNuevaClave,
@@ -29,12 +31,113 @@ function RestablecerClavePage() {
   const [portal] = useState(() =>
     portalDesdeBusqueda(typeof window === "undefined" ? "" : window.location.search),
   );
-  // El error del enlace se lee una vez al montar (supabase-js limpia la URL después)
-  const [errorEnlace] = useState(() =>
+  // Parámetros y errores del enlace se leen una sola vez al montar (antes de limpiar la URL)
+  const [paramsIniciales] = useState(() =>
+    typeof window === "undefined"
+      ? extraerParametrosRecuperacion("", "")
+      : extraerParametrosRecuperacion(window.location.hash, window.location.search),
+  );
+  const [errorEnlace, setErrorEnlace] = useState<"expirado" | "invalido" | null>(() =>
     typeof window === "undefined"
       ? null
       : errorDelEnlace(window.location.hash, window.location.search),
   );
+  const [procesandoEnlace, setProcesandoEnlace] = useState(
+    () => !errorEnlace && paramsIniciales.tieneCredencialesEnUrl,
+  );
+  const [sesionLocal, setSesionLocal] = useState<Session | null>(null);
+  const [recuperacionLocal, setRecuperacionLocal] = useState(
+    () => paramsIniciales.esRecuperacionEnUrl,
+  );
+  const procesadoRef = useRef(false);
+
+  // Procesa explícitamente cualquier formato de enlace de Supabase Auth:
+  // 1) ?token_hash=...&type=recovery (verifyOtp)
+  // 2) ?code=... (PKCE exchangeCodeForSession)
+  // 3) #access_token=...&refresh_token=...&type=recovery (setSession de respaldo)
+  useEffect(() => {
+    if (procesadoRef.current) return;
+    procesadoRef.current = true;
+    if (errorEnlace || !paramsIniciales.tieneCredencialesEnUrl) {
+      setProcesandoEnlace(false);
+      return;
+    }
+
+    let activo = true;
+    (async () => {
+      try {
+        if (paramsIniciales.tokenHash) {
+          const { data, error } = await supabase.auth.verifyOtp({
+            token_hash: paramsIniciales.tokenHash,
+            type: "recovery",
+          });
+          if (!activo) return;
+          if (error || !data.session) {
+            setErrorEnlace(
+              error && /expired|invalid|already/i.test(error.message) ? "expirado" : "invalido",
+            );
+            return;
+          }
+          setSesionLocal(data.session);
+          setRecuperacionLocal(true);
+        } else if (paramsIniciales.code) {
+          // detectSessionInUrl puede haber intercambiado el código en paralelo; revisamos primero
+          const existente = await supabase.auth.getSession();
+          if (!activo) return;
+          if (existente.data.session) {
+            setSesionLocal(existente.data.session);
+            setRecuperacionLocal(true);
+          } else {
+            const { data, error } = await supabase.auth.exchangeCodeForSession(paramsIniciales.code);
+            if (!activo) return;
+            if (error || !data.session) {
+              setErrorEnlace(
+                error && /expired|already|used/i.test(error.message) ? "expirado" : "invalido",
+              );
+              return;
+            }
+            setSesionLocal(data.session);
+            setRecuperacionLocal(true);
+          }
+        } else if (paramsIniciales.accessToken && paramsIniciales.refreshToken) {
+          const existente = await supabase.auth.getSession();
+          if (!activo) return;
+          if (existente.data.session) {
+            setSesionLocal(existente.data.session);
+            setRecuperacionLocal(true);
+          } else {
+            const { data, error } = await supabase.auth.setSession({
+              access_token: paramsIniciales.accessToken,
+              refresh_token: paramsIniciales.refreshToken,
+            });
+            if (!activo) return;
+            if (error || !data.session) {
+              setErrorEnlace("expirado");
+              return;
+            }
+            setSesionLocal(data.session);
+            setRecuperacionLocal(true);
+          }
+        }
+
+        // Limpiar tokens sensibles de la barra de direcciones tras establecer la sesión
+        if (typeof window !== "undefined") {
+          const destinoLimpio =
+            window.location.pathname + (portal === "apoderados" ? "?portal=apoderados" : "");
+          window.history.replaceState({}, document.title, destinoLimpio);
+        }
+      } catch {
+        if (activo) setErrorEnlace("invalido");
+      } finally {
+        if (activo) setProcesandoEnlace(false);
+      }
+    })();
+
+    return () => {
+      activo = false;
+    };
+  }, [errorEnlace, paramsIniciales, portal]);
+
   const [clave, setClave] = useState("");
   const [confirmacion, setConfirmacion] = useState("");
   const [enviando, setEnviando] = useState(false);
@@ -45,8 +148,12 @@ function RestablecerClavePage() {
   // Destino: cuentas de familia (solo apoderado) vuelven a su portal; el resto, al acceso institucional
   const { data: roles = [] } = useUserRoles();
   const volver = destinoTrasRecuperacion(portal === "apoderados" || esFamilia(roles) ? "apoderados" : "funcionarios");
+  const sesionActiva = session ?? sesionLocal;
+  const verificando = loading || procesandoEnlace;
   const habilitado =
-    !errorEnlace && !!session && esSesionDeRecuperacion(enRecuperacion, session.access_token);
+    !errorEnlace &&
+    !!sesionActiva &&
+    esSesionDeRecuperacion(enRecuperacion || recuperacionLocal, sesionActiva.access_token);
 
   useEffect(() => {
     if (!listo || !destinoFinal) return;
@@ -110,7 +217,7 @@ function RestablecerClavePage() {
                 Te llevamos al inicio de sesión para ingresar con tu nueva contraseña…
               </p>
             </div>
-          ) : loading ? (
+          ) : verificando ? (
             <div
               role="status"
               className="flex items-center justify-center gap-2 py-8 text-sm text-muted-foreground"

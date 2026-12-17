@@ -1,4 +1,4 @@
-import { Outlet, Link, createRootRoute, HeadContent, Scripts, useLocation } from "@tanstack/react-router";
+import { Outlet, Link, createRootRoute, HeadContent, Scripts, useLocation, useNavigate } from "@tanstack/react-router";
 import { QueryClient, QueryClientProvider, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import { Toaster } from "sonner";
@@ -9,6 +9,7 @@ import { ProveedorTema, SCRIPT_TEMA_INICIAL, rutaSiempreClara, useTema } from "@
 import { useUserRoles } from "@/lib/use-role";
 import { ErrorBoundary } from "@/components/ErrorBoundary";
 import { useSupabaseKeepAlive } from "@/lib/use-supabase-keep-alive";
+import { extraerParametrosRecuperacion } from "@/lib/recuperacion";
 
 import appCss from "../styles.css?url";
 
@@ -142,8 +143,26 @@ function ToasterConTema() {
 }
 
 function AuthGate() {
-  const { user, loading } = useAuth();
+  const { user, loading, enRecuperacion } = useAuth();
   const location = useLocation();
+  const navigate = useNavigate();
+
+  // Si Supabase redirige al Site URL (/) en vez de /restablecer-clave con un enlace de recuperación
+  // (p. ej. #access_token=...&type=recovery o ?token_hash=...&type=recovery), llevamos al usuario
+  // automáticamente al formulario de nueva contraseña preservando los parámetros del enlace.
+  useEffect(() => {
+    if (typeof window === "undefined" || location.pathname === "/restablecer-clave") return;
+    const params = extraerParametrosRecuperacion(window.location.hash, window.location.search);
+    if (params.esRecuperacionEnUrl) {
+      window.location.replace(
+        `/restablecer-clave${window.location.search}${window.location.hash}`,
+      );
+      return;
+    }
+    if (enRecuperacion) {
+      navigate({ to: "/restablecer-clave", replace: true });
+    }
+  }, [location.pathname, enRecuperacion, navigate]);
 
   // Inscripción docente: la página no depende de la sesión para mostrarse (si hay sesión,
   // cambia sola cuando termina de cargar), así el docente no espera la verificación de auth.

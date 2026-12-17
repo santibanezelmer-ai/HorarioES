@@ -3,6 +3,7 @@ import type { Session, User } from "@supabase/supabase-js";
 import { supabase } from "@/integrations/supabase/client";
 import { getMyProfile } from "@/lib/profile.functions";
 import { linkPendingInvitations } from "@/lib/tenant.functions";
+import { esSesionDeRecuperacion, extraerParametrosRecuperacion } from "@/lib/recuperacion";
 
 interface Profile {
   id: string;
@@ -124,7 +125,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
   const [profile, setProfile] = useState<Profile | null>(null);
   const [loading, setLoading] = useState(true);
-  const [enRecuperacion, setEnRecuperacion] = useState(false);
+  const [enRecuperacion, setEnRecuperacion] = useState(() =>
+    typeof window !== "undefined" &&
+    extraerParametrosRecuperacion(window.location.hash, window.location.search).esRecuperacionEnUrl,
+  );
 
   // Un solo perfil por usuario: las solicitudes simultáneas o repetidas del mismo usuario
   // (INITIAL_SESSION, SIGNED_IN de restauración, getSession, TOKEN_REFRESHED) comparten la misma
@@ -182,7 +186,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setSession(newSession);
       setUser(newSession?.user ?? null);
       // Supabase emite PASSWORD_RECOVERY al abrir el enlace de recuperación del correo
-      if (event === "PASSWORD_RECOVERY") setEnRecuperacion(true);
+      if (
+        event === "PASSWORD_RECOVERY" ||
+        (newSession && esSesionDeRecuperacion(false, newSession.access_token))
+      ) {
+        setEnRecuperacion(true);
+      }
       if (!newSession) setEnRecuperacion(false);
       if (newSession?.user) {
         setLoading(false);

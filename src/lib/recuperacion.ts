@@ -33,7 +33,9 @@ function metodosDeAutenticacion(accessToken: string | null | undefined): string[
   try {
     const partes = accessToken.split(".");
     if (partes.length !== 3) return [];
-    const json = atob(partes[1].replace(/-/g, "+").replace(/_/g, "/"));
+    const base64 = partes[1].replace(/-/g, "+").replace(/_/g, "/");
+    const padded = base64.padEnd(base64.length + ((4 - (base64.length % 4)) % 4), "=");
+    const json = atob(padded);
     const amr = (JSON.parse(json) as { amr?: Array<{ method?: string } | string> }).amr ?? [];
     return amr.map((m) => (typeof m === "string" ? m : (m.method ?? ""))).filter(Boolean);
   } catch {
@@ -62,6 +64,44 @@ export function errorDelEnlace(hash: string, busqueda: string): "expirado" | "in
   const error = p.get("error") ?? q.get("error");
   if (!codigo && !error) return null;
   return codigo === "otp_expired" ? "expirado" : "invalido";
+}
+
+export interface ParametrosRecuperacionUrl {
+  tokenHash: string | null;
+  code: string | null;
+  accessToken: string | null;
+  refreshToken: string | null;
+  tipo: string | null;
+  esRecuperacionEnUrl: boolean;
+  tieneCredencialesEnUrl: boolean;
+}
+
+/**
+ * Extrae parámetros de recuperación de contraseña tanto del hash (#access_token=...&type=recovery)
+ * como de la query (?token_hash=...&type=recovery o ?code=...).
+ */
+export function extraerParametrosRecuperacion(
+  hash: string,
+  busqueda: string,
+): ParametrosRecuperacionUrl {
+  const p = new URLSearchParams(hash.replace(/^#/, ""));
+  const q = new URLSearchParams(busqueda);
+  const tokenHash = q.get("token_hash") ?? p.get("token_hash");
+  const code = q.get("code");
+  const accessToken = p.get("access_token");
+  const refreshToken = p.get("refresh_token");
+  const tipo = p.get("type") ?? q.get("type");
+  const esRecuperacionEnUrl = tipo === "recovery";
+  const tieneCredencialesEnUrl = Boolean(tokenHash || code || (accessToken && refreshToken));
+  return {
+    tokenHash,
+    code,
+    accessToken,
+    refreshToken,
+    tipo,
+    esRecuperacionEnUrl,
+    tieneCredencialesEnUrl,
+  };
 }
 
 /** Valida la nueva contraseña antes de enviarla. Devuelve un mensaje o null si es válida. */

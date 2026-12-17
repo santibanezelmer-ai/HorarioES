@@ -43,7 +43,7 @@ export interface ResultadoEnvio {
 export function sitioPublico(origen?: string | null): string {
   const o = (origen ?? "").trim().replace(/\/+$/, "");
   if (/^https:\/\/(www\.)?horarioes\.cloud$/.test(o)) return o;
-  if (/^https:\/\/horario-[a-z0-9-]+\.vercel\.app$/.test(o)) return o;
+  if (/^https:\/\/horario[a-z0-9-]*\.vercel\.app$/.test(o)) return o;
   if (/^http:\/\/localhost(:\d+)?$/.test(o)) return o;
   const env = (process.env.SITIO_URL ?? "").trim().replace(/\/+$/, "");
   return env || SITIO_POR_DEFECTO;
