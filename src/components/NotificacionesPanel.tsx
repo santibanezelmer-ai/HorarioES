@@ -1,9 +1,9 @@
 import { Link } from "@tanstack/react-router";
-import { Bell, AlertTriangle, AlertCircle, Info, CheckCircle2 } from "lucide-react";
+import { Bell, AlertTriangle, AlertCircle, Info, CheckCircle2, X } from "lucide-react";
 import { useNotificaciones } from "@/lib/use-notificaciones";
 
 export function NotificacionesPanel() {
-  const { data: notifs = [], isLoading } = useNotificaciones();
+  const { data: notifs = [], isLoading, marcarVista } = useNotificaciones();
 
   if (isLoading) return null;
 
@@ -63,6 +63,7 @@ export function NotificacionesPanel() {
                   {n.secondaryTo && n.secondaryActionLabel && (
                     <Link
                       to={n.secondaryTo}
+                      onClick={() => marcarVista(n)}
                       className="inline-flex items-center justify-center px-2.5 py-1 text-[11px] font-medium rounded-lg border border-border bg-surface hover:bg-muted text-foreground transition-colors"
                     >
                       {n.secondaryActionLabel}
@@ -71,11 +72,21 @@ export function NotificacionesPanel() {
                   {n.to && (
                     <Link
                       to={n.to}
+                      onClick={() => marcarVista(n)}
                       className={`inline-flex items-center justify-center px-2.5 py-1 text-[11px] font-medium rounded-lg shadow-xs transition-colors ${btnPrimaryStyles}`}
                     >
                       {n.actionLabel || "Ver detalle"}
                     </Link>
                   )}
+                  <button
+                    type="button"
+                    aria-label="Marcar como vista"
+                    title="Marcar como vista"
+                    onClick={() => marcarVista(n)}
+                    className="p-1 rounded-md text-muted-foreground hover:bg-surface-2 hover:text-foreground transition-colors"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
                 </div>
               </div>
             );

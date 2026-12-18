@@ -1,4 +1,6 @@
-// Calcula notificaciones automáticas a partir de los datos existentes.
+// Calcula notificaciones automáticas a partir de los datos existentes y oculta
+// automáticamente las que el usuario ya vio (persistido por usuario y colegio).
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/lib/auth-context";
@@ -18,13 +20,72 @@ export interface Notif {
   count?: number;
 }
 
+const EVENTO_NOTIFS_VISTAS = "horarioes:notifs-vistas-cambio";
+const MAX_FIRMAS_GUARDADAS = 200;
+
+function claveStorage(userId: string | undefined, colegioId: string | null | undefined): string | null {
+  if (!userId || !colegioId) return null;
+  return `horarioes:notifs-vistas:${userId}:${colegioId}`;
+}
+
+/** Identifica una notificación por día y contenido: si cambia el conteo o al día siguiente, vuelve a avisar. */
+export function firmaNotificacion(n: Notif): string {
+  const hoy = new Date().toISOString().slice(0, 10);
+  return `${hoy}|${n.id}|${n.title}|${n.detail ?? ""}|${n.count ?? ""}`;
+}
+
+function leerFirmasVistas(clave: string | null): Set<string> {
+  if (!clave || typeof window === "undefined") return new Set();
+  try {
+    const raw = localStorage.getItem(clave);
+    if (!raw) return new Set();
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? new Set(parsed.filter((x): x is string => typeof x === "string")) : new Set();
+  } catch {
+    return new Set();
+  }
+}
+
+function guardarFirmasVistas(clave: string | null, firmas: Set<string>) {
+  if (!clave || typeof window === "undefined") return;
+  try {
+    const arr = Array.from(firmas).slice(-MAX_FIRMAS_GUARDADAS);
+    localStorage.setItem(clave, JSON.stringify(arr));
+    window.dispatchEvent(new CustomEvent(EVENTO_NOTIFS_VISTAS, { detail: clave }));
+  } catch {
+    // Sin almacenamiento disponible
+  }
+}
+
 export function useNotificaciones() {
-  const { profile } = useAuth();
+  const { user, profile } = useAuth();
   const colegioId = profile?.colegio_id;
   const { data: cfg } = useColegioConfig();
   const qc = useQueryClient();
+  const storageKey = claveStorage(user?.id, colegioId);
+  const [vistas, setVistas] = useState<Set<string>>(() => leerFirmasVistas(storageKey));
 
-  return useQuery({
+  useEffect(() => {
+    setVistas(leerFirmasVistas(storageKey));
+    if (!storageKey || typeof window === "undefined") return;
+    const onCambio = (e: Event) => {
+      const detail = (e as CustomEvent<string>).detail;
+      if (!detail || detail === storageKey) {
+        setVistas(leerFirmasVistas(storageKey));
+      }
+    };
+    const onStorage = (e: StorageEvent) => {
+      if (e.key === storageKey) setVistas(leerFirmasVistas(storageKey));
+    };
+    window.addEventListener(EVENTO_NOTIFS_VISTAS, onCambio);
+    window.addEventListener("storage", onStorage);
+    return () => {
+      window.removeEventListener(EVENTO_NOTIFS_VISTAS, onCambio);
+      window.removeEventListener("storage", onStorage);
+    };
+  }, [storageKey]);
+
+  const query = useQuery({
     queryKey: ["notificaciones", colegioId, cfg],
     enabled: !!colegioId && !!cfg,
     staleTime: 60_000,
@@ -128,4 +189,40 @@ export function useNotificaciones() {
       return out;
     },
   });
+
+  const pendientes = useMemo(
+    () => (query.data ?? []).filter((n) => !vistas.has(firmaNotificacion(n))),
+    [query.data, vistas],
+  );
+
+  const marcarVista = useCallback(
+    (notif: Notif) => {
+      if (!storageKey) return;
+      const next = leerFirmasVistas(storageKey);
+      next.add(firmaNotificacion(notif));
+      setVistas(new Set(next));
+      guardarFirmasVistas(storageKey, next);
+    },
+    [storageKey],
+  );
+
+  const marcarTodasVistas = useCallback(
+    (lista?: Notif[]) => {
+      if (!storageKey) return;
+      const objetivo = lista ?? pendientes;
+      if (objetivo.length === 0) return;
+      const next = leerFirmasVistas(storageKey);
+      for (const n of objetivo) next.add(firmaNotificacion(n));
+      setVistas(new Set(next));
+      guardarFirmasVistas(storageKey, next);
+    },
+    [storageKey, pendientes],
+  );
+
+  return {
+    ...query,
+    data: pendientes,
+    marcarVista,
+    marcarTodasVistas,
+  };
 }
