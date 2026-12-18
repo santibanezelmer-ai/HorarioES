@@ -84,7 +84,10 @@ function RestablecerClavePage() {
           // detectSessionInUrl puede haber intercambiado el código en paralelo; revisamos primero
           const existente = await supabase.auth.getSession();
           if (!activo) return;
-          if (existente.data.session) {
+          if (
+            existente.data.session &&
+            esSesionDeRecuperacion(enRecuperacion, existente.data.session.access_token)
+          ) {
             setSesionLocal(existente.data.session);
             setRecuperacionLocal(true);
           } else {
@@ -102,7 +105,7 @@ function RestablecerClavePage() {
         } else if (paramsIniciales.accessToken && paramsIniciales.refreshToken) {
           const existente = await supabase.auth.getSession();
           if (!activo) return;
-          if (existente.data.session) {
+          if (existente.data.session?.access_token === paramsIniciales.accessToken) {
             setSesionLocal(existente.data.session);
             setRecuperacionLocal(true);
           } else {

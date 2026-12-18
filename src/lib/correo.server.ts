@@ -45,8 +45,13 @@ export function sitioPublico(origen?: string | null): string {
   if (/^https:\/\/(www\.)?horarioes\.cloud$/.test(o)) return o;
   if (/^https:\/\/horario[a-z0-9-]*\.vercel\.app$/.test(o)) return o;
   if (/^http:\/\/localhost(:\d+)?$/.test(o)) return o;
+  const vercelProd = (process.env.VERCEL_PROJECT_PRODUCTION_URL ?? "").trim().replace(/^https?:\/\//, "").replace(/\/+$/, "");
+  const vercelUrl = (process.env.VERCEL_URL ?? "").trim().replace(/^https?:\/\//, "").replace(/\/+$/, "");
+  if (vercelProd && o === `https://${vercelProd}`) return o;
+  if (vercelUrl && o === `https://${vercelUrl}`) return o;
   const env = (process.env.SITIO_URL ?? "").trim().replace(/\/+$/, "");
-  return env || SITIO_POR_DEFECTO;
+  if (env && o === env) return o;
+  return env || (vercelProd ? `https://${vercelProd}` : SITIO_POR_DEFECTO);
 }
 
 export function resendConfigurado(): boolean {
@@ -211,6 +216,24 @@ const NOMBRE_ROL: Record<string, string> = {
   viewer: "Lector",
   docente: "Docente",
 };
+
+/** Correo de recuperación de contraseña (enlace directo con token_hash, resistente a escáneres de correo). */
+export function correoRecuperacionClave(enlace: string) {
+  const asunto = "Restablecer contraseña — HorarioES";
+  const texto =
+    `Recibimos una solicitud para restablecer la contraseña de tu cuenta en HorarioES.\n\n` +
+    `Para crear una nueva contraseña, abre este enlace:\n${enlace}\n\n` +
+    `Este enlace es de un solo uso y tiene vigencia limitada.\n` +
+    `Si no solicitaste este cambio, puedes ignorar este correo con seguridad.`;
+  const html =
+    `<div style="font-family:Arial,Helvetica,sans-serif;font-size:15px;color:#0f172a;line-height:1.55;max-width:560px">` +
+    `<p>Recibimos una solicitud para restablecer la contraseña de tu cuenta en <b>HorarioES</b>.</p>` +
+    `<p>Haz clic en el siguiente botón para crear una nueva contraseña:</p>` +
+    `<p style="margin:20px 0"><a href="${esc(enlace)}" style="display:inline-block;background:#0f4c5c;color:#ffffff;padding:11px 20px;border-radius:8px;text-decoration:none;font-weight:bold">Restablecer contraseña</a></p>` +
+    `<p style="font-size:13px;color:#475569">O copia y pega esta dirección en tu navegador:<br><span style="word-break:break-all">${esc(enlace)}</span></p>` +
+    `<p style="font-size:12px;color:#64748b">Este enlace es de un solo uso y tiene vigencia limitada. Si no solicitaste este cambio, puedes ignorar este correo.</p></div>`;
+  return { asunto, texto, html };
+}
 
 /** Correo de invitación (sobrio, sin publicidad, un solo enlace). */
 export function correoInvitacion(colegio: string, rol: string, enlace: string) {

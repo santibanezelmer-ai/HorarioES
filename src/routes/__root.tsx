@@ -164,9 +164,9 @@ function AuthGate() {
     }
   }, [location.pathname, enRecuperacion, navigate]);
 
-  // Inscripción docente: la página no depende de la sesión para mostrarse (si hay sesión,
-  // cambia sola cuando termina de cargar), así el docente no espera la verificación de auth.
-  if (location.pathname.startsWith("/unirse/")) {
+  // Inscripción docente y restablecimiento de clave: no esperan el cargador global de AuthGate,
+  // así la página lee #access_token / ?token_hash / ?code / #error antes de que supabase-js limpie la URL.
+  if (location.pathname.startsWith("/unirse/") || location.pathname === "/restablecer-clave") {
     return (
       <ErrorBoundary>
         <Outlet />

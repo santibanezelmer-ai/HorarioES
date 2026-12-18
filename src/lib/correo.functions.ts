@@ -77,25 +77,84 @@ const recuperarSchema = z.object({
 });
 
 /**
- * Solicita el correo de recuperación de clave. Se hace en el servidor para dejar registro del
- * resultado (la administración ve si el proveedor lo rechazó). Al usuario solo se le informa el
- * límite de envíos; cualquier otro resultado muestra la misma respuesta, para no revelar si el
- * correo tiene cuenta.
+ * Solicita el correo de recuperación de clave.
+ * - Si Resend y service_role están configurados, genera un token de recuperación con
+ *   `auth.admin.generateLink({ type: "recovery" })` y envía un enlace directo a
+ *   `/restablecer-clave?token_hash=...&type=recovery` vía Resend (inmune a escáneres de correo
+ *   como SafeLinks y sin depender de la lista de Redirect URLs de Supabase).
+ * - Si Resend no está configurado (o no aplica), recurre a `resetPasswordForEmail` de Supabase Auth.
+ * Al usuario solo se le informa el límite de envíos; cualquier otro resultado muestra la misma
+ * respuesta para no revelar si el correo tiene cuenta.
  */
 export const solicitarRecuperacionClave = createServerFn({ method: "POST" })
   .inputValidator((i: z.infer<typeof recuperarSchema>) => recuperarSchema.parse(i))
   .handler(async ({ data }) => {
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-    const { registrarEnvio, resultadoAuth, sitioPublico } = await import("@/lib/correo.server");
+    const {
+      correoRecuperacionClave,
+      enviarPorResend,
+      registrarEnvio,
+      resendConfigurado,
+      resultadoAuth,
+      sitioPublico,
+    } = await import("@/lib/correo.server");
     const email = data.email.trim().toLowerCase();
-    const [{ error }, { data: perfil }] = await Promise.all([
-      supabaseAdmin.auth.resetPasswordForEmail(email, { redirectTo: `${sitioPublico(data.origen)}/restablecer-clave` }),
-      supabaseAdmin.from("profiles").select("colegio_id").ilike("email", patronIlike(email)).limit(1).maybeSingle(),
-    ]);
-    // Solo se registra si el correo pertenece a una cuenta (si no, Supabase no envía nada).
+    const base = sitioPublico(data.origen);
+    const redirectTo = `${base}/restablecer-clave`;
+
+    const { data: perfil } = await supabaseAdmin
+      .from("profiles")
+      .select("colegio_id")
+      .ilike("email", patronIlike(email))
+      .limit(1)
+      .maybeSingle();
+    const colegioId = (perfil as { colegio_id: string | null } | null)?.colegio_id ?? null;
+
+    // Vía preferida: generateLink + Resend con enlace directo ?token_hash=...&type=recovery
+    if (resendConfigurado() && process.env.SUPABASE_SERVICE_ROLE_KEY?.trim()) {
+      const { data: linkData, error: linkErr } = await supabaseAdmin.auth.admin.generateLink({
+        type: "recovery",
+        email,
+        options: { redirectTo },
+      });
+
+      const hashedToken = linkData?.properties?.hashed_token;
+      if (!linkErr && hashedToken) {
+        const enlaceDirecto = `${redirectTo}?token_hash=${encodeURIComponent(hashedToken)}&type=recovery`;
+        const msg = correoRecuperacionClave(enlaceDirecto);
+        const res = await enviarPorResend({
+          para: email,
+          asunto: msg.asunto,
+          html: msg.html,
+          texto: msg.texto,
+        });
+        await registrarEnvio({
+          colegioId,
+          tipo: "recuperacion_clave",
+          destinatario: email,
+          proveedor: "resend",
+          resultado: res,
+        });
+        if (res.estado === "rechazado" && /límite|429/i.test(res.error ?? "")) {
+          return { estado: "limite" as const };
+        }
+        return { estado: "ok" as const };
+      }
+
+      // Si el usuario no existe, respondemos igual sin revelar ni reintentar
+      if (linkErr && /not found|user_not_found/i.test(`${linkErr.code ?? ""} ${linkErr.message ?? ""}`)) {
+        return { estado: "ok" as const };
+      }
+      if (linkErr) {
+        console.warn("solicitarRecuperacionClave generateLink fallback", linkErr.code, linkErr.message);
+      }
+    }
+
+    // Respaldo: flujo estándar de Supabase Auth
+    const { error } = await supabaseAdmin.auth.resetPasswordForEmail(email, { redirectTo });
     if (perfil) {
       await registrarEnvio({
-        colegioId: (perfil as { colegio_id: string | null } | null)?.colegio_id ?? null,
+        colegioId,
         tipo: "recuperacion_clave",
         destinatario: email,
         proveedor: "supabase_auth",
