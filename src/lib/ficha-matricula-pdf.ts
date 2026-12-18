@@ -1,4 +1,4 @@
-// Generador de Ficha Oficial de Matrícula en PDF (impresión A4 / Guardar como PDF)
+// Generador de Ficha Oficial de Matrícula en PDF (impresión Tamaño Carta / Guardar como PDF)
 // basado íntegramente en la planilla "FICHA MATRÍCULA ADMISIÓN 2026".
 import {
   OPCIONES_VIVE_CON,
@@ -115,23 +115,23 @@ export function exportarFichaMatriculaPDF(datos: DatosExportarFichaPDF): boolean
   <meta charset="utf-8" />
   <title>${esc(tituloDoc)}</title>
   <style>
-    @page { size: A4 portrait; margin: 10mm; }
+    @page { size: letter portrait; margin: 9mm 10mm; }
     * { box-sizing: border-box; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
     body {
       font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif;
       color: #0f172a;
       background: #fff;
       margin: 0;
-      padding: 16px;
-      font-size: 8.5pt;
-      line-height: 1.25;
+      padding: 12px;
+      font-size: 8pt;
+      line-height: 1.2;
     }
     .toolbar {
       display: flex;
       justify-content: flex-end;
       gap: 8px;
-      margin-bottom: 12px;
-      padding-bottom: 10px;
+      margin-bottom: 10px;
+      padding-bottom: 8px;
       border-bottom: 1px solid #e2e8f0;
     }
     .toolbar button {
@@ -149,28 +149,29 @@ export function exportarFichaMatriculaPDF(datos: DatosExportarFichaPDF): boolean
       color: #0f172a;
       border: 1px solid #cbd5e1;
     }
-    .sheet { max-width: 780px; margin: 0 auto; }
+    /* Ancho útil de hoja Carta (215.9mm - 20mm márgenes = 195.9mm) */
+    .sheet { width: 100%; max-width: 195mm; margin: 0 auto; }
     .header {
       display: flex;
       justify-content: space-between;
       align-items: center;
-      gap: 12px;
+      gap: 10px;
       background: #0f4c5c;
       color: #fff;
       border-radius: 6px 6px 0 0;
       border-bottom: 3px solid #0f172a;
-      padding: 10px 12px;
-      margin-bottom: 10px;
+      padding: 8px 10px;
+      margin-bottom: 8px;
     }
-    .school h1 { margin: 0; font-size: 11.5pt; text-transform: uppercase; color: #fff; }
-    .school p { margin: 2px 0 0; font-size: 7.5pt; color: #e0f2f1; }
+    .school h1 { margin: 0; font-size: 11pt; text-transform: uppercase; color: #fff; }
+    .school p { margin: 2px 0 0; font-size: 7.2pt; color: #e0f2f1; }
     .badge-title {
       border: 1.5px solid #e0f2f1;
       background: #0a3642;
       color: #fff;
-      padding: 5px 10px;
+      padding: 4px 8px;
       font-weight: 700;
-      font-size: 9.5pt;
+      font-size: 9pt;
       text-transform: uppercase;
       text-align: center;
       border-radius: 4px;
@@ -180,27 +181,27 @@ export function exportarFichaMatriculaPDF(datos: DatosExportarFichaPDF): boolean
       background: #e0f2f1;
       color: #0f172a;
       border-radius: 4px;
-      padding: 4px 8px;
+      padding: 3px 7px;
       text-align: right;
-      min-width: 108px;
+      min-width: 102px;
     }
-    .num-box .lbl { font-size: 6.5pt; text-transform: uppercase; font-weight: 700; color: #0f4c5c; }
-    .num-box .val { font-size: 10pt; font-weight: 700; font-family: ui-monospace, Consolas, monospace; color: #0f172a; }
-    .num-box .sub { font-size: 6.5pt; font-family: ui-monospace, Consolas, monospace; color: #334155; }
-    .section { margin-bottom: 8px; break-inside: avoid; }
+    .num-box .lbl { font-size: 6.2pt; text-transform: uppercase; font-weight: 700; color: #0f4c5c; }
+    .num-box .val { font-size: 9.5pt; font-weight: 700; font-family: ui-monospace, Consolas, monospace; color: #0f172a; }
+    .num-box .sub { font-size: 6.2pt; font-family: ui-monospace, Consolas, monospace; color: #334155; }
+    .section { margin-bottom: 6px; break-inside: avoid; page-break-inside: avoid; }
     .sec-title {
       background: #0f4c5c;
       color: #fff;
       border: 1px solid #0f4c5c;
       border-bottom: none;
-      padding: 3.5px 7px;
+      padding: 3px 6px;
       font-weight: 700;
-      font-size: 8pt;
+      font-size: 7.6pt;
       text-transform: uppercase;
       letter-spacing: 0.02em;
     }
-    table { width: 100%; border-collapse: collapse; font-size: 7.8pt; }
-    th, td { border: 1px solid #64748b; padding: 3px 5px; vertical-align: top; text-align: left; color: #0f172a; }
+    table { width: 100%; border-collapse: collapse; font-size: 7.4pt; }
+    th, td { border: 1px solid #64748b; padding: 2.5px 5px; vertical-align: top; text-align: left; color: #0f172a; }
     th { background: #e6f1f3; color: #0a3642; font-weight: 700; }
     .lbl-cell { font-weight: 700; background: #f8fafc; color: #0f172a; }
     .center { text-align: center; font-weight: 700; color: #0f4c5c; }
@@ -208,32 +209,34 @@ export function exportarFichaMatriculaPDF(datos: DatosExportarFichaPDF): boolean
     .firmas {
       display: grid;
       grid-template-columns: 1fr 1fr;
-      gap: 36px;
-      margin-top: 32px;
+      gap: 32px;
+      margin-top: 24px;
       text-align: center;
-      font-size: 8pt;
+      font-size: 7.8pt;
       break-inside: avoid;
+      page-break-inside: avoid;
     }
-    .firma-box { border-top: 1.5px solid #0f4c5c; padding-top: 5px; }
+    .firma-box { border-top: 1.5px solid #0f4c5c; padding-top: 4px; }
     .firma-name { font-weight: 700; text-transform: uppercase; margin: 0; color: #0f172a; }
-    .firma-sub { font-size: 7pt; color: #475569; margin: 2px 0 0; }
+    .firma-sub { font-size: 6.8pt; color: #475569; margin: 2px 0 0; }
     .footer {
       text-align: center;
-      font-size: 6.8pt;
+      font-size: 6.5pt;
       color: #64748b;
-      margin-top: 14px;
-      padding-top: 5px;
+      margin-top: 10px;
+      padding-top: 4px;
       border-top: 1px solid #cbd5e1;
     }
     @media print {
       body { padding: 0; }
       .toolbar { display: none !important; }
+      .sheet { max-width: none; }
     }
   </style>
 </head>
 <body>
   <div class="toolbar">
-    <button type="button" onclick="window.print()">Imprimir / Guardar PDF</button>
+    <button type="button" onclick="window.print()">Imprimir / Guardar PDF (Carta)</button>
     <button type="button" class="sec" onclick="window.close()">Cerrar</button>
   </div>
 
@@ -643,23 +646,23 @@ export function exportarDeclaracionReligionPDF(datos: DatosDeclaracionReligionPD
   <meta charset="utf-8" />
   <title>${esc(titulo)}</title>
   <style>
-    @page { size: A4 portrait; margin: 18mm; }
+    @page { size: letter portrait; margin: 14mm 16mm; }
     * { box-sizing: border-box; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
     body {
       font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif;
       color: #0f172a;
       background: #fff;
       margin: 0;
-      padding: 20px;
-      font-size: 11pt;
-      line-height: 1.6;
+      padding: 16px;
+      font-size: 10.5pt;
+      line-height: 1.55;
     }
     .toolbar {
       display: flex;
       justify-content: flex-end;
       gap: 8px;
-      margin-bottom: 18px;
-      padding-bottom: 12px;
+      margin-bottom: 14px;
+      padding-bottom: 10px;
       border-bottom: 1px solid #e2e8f0;
     }
     .toolbar button {
@@ -677,8 +680,10 @@ export function exportarDeclaracionReligionPDF(datos: DatosDeclaracionReligionPD
       color: #0f172a;
       border: 1px solid #cbd5e1;
     }
+    /* Ancho útil de hoja Carta (215.9mm - 32mm márgenes = 183.9mm) */
     .doc {
-      max-width: 720px;
+      width: 100%;
+      max-width: 183mm;
       margin: 0 auto;
       border: 1.5px solid #cbd5e1;
       border-radius: 10px;
@@ -795,7 +800,7 @@ export function exportarDeclaracionReligionPDF(datos: DatosDeclaracionReligionPD
 </head>
 <body>
   <div class="toolbar">
-    <button type="button" onclick="window.print()">Imprimir / Guardar PDF</button>
+    <button type="button" onclick="window.print()">Imprimir / Guardar PDF (Carta)</button>
     <button type="button" class="sec" onclick="window.close()">Cerrar</button>
   </div>
 
